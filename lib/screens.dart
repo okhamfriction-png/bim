@@ -251,7 +251,9 @@ class _NowScreenState extends State<NowScreen> {
             margin: const EdgeInsets.fromLTRB(16, 6, 16, 6),
             header: PanelHead('À faire dans le sprint',
                 icon: Icons.flag_rounded, color: p.accent, count: '${queue.length}'),
-            children: [_DragList(queue, lanes: true)],
+            children: [
+              _DragList([...queue, ...store.sprintComplete(store.current)], sections: true)
+            ],
           ),
         if (store.sprints.contains(store.current)) SantePanel(store.current),
       ]),
@@ -710,31 +712,58 @@ class _BacklogScreenState extends State<BacklogScreen> {
 class _DragList extends StatelessWidget {
   final List<Task> tasks;
   final bool lanes;
-  const _DragList(this.tasks, {this.lanes = false});
+  final bool sections; // regroupe en En cours / À faire / Terminé, comme au bureau
+  const _DragList(this.tasks, {this.lanes = false, this.sections = false});
 
   static const laneNames = ['Non négociable', 'Important', 'Si le temps', 'Petite tâche', 'Parking'];
+  static const sectionNames = [
+    ('doing', 'En cours'),
+    ('todo', 'À faire'),
+    ('done', 'Terminé'),
+  ];
+
+  /// Dans quelle section ranger une tâche.
+  static String stateOf(Task t) => t.complete
+      ? 'done'
+      : (t.subs.any((s) => s.done) ? 'doing' : 'todo');
 
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
-    // Lignes affichées : un en-tête de couloir (tâche nulle) ou une tâche.
-    final rows = <(Task?, int)>[
-      if (lanes)
+    // Lignes affichées : un en-tête de section ou de couloir (tâche nulle), ou une tâche.
+    // Pour un en-tête, le couloir sert au glisser-déposer ; `sec` n'est rempli que pour
+    // un en-tête de section.
+    final rows = <(Task?, int, String?)>[
+      if (sections)
+        for (final (key, _) in sectionNames) ...[
+          () {
+            final l = tasks.where((t) => stateOf(t) == key);
+            return (null, l.isEmpty ? 0 : l.first.priority, key);
+          }(),
+          if (store.openSections.contains(key))
+            for (var i = 0; i <= 4; i++)
+              if (tasks.any((t) => stateOf(t) == key && t.priority == i)) ...[
+                (null, i, null),
+                for (final t in tasks.where((t) => stateOf(t) == key && t.priority == i))
+                  (t, i, null),
+              ],
+        ]
+      else if (lanes)
         for (var i = 0; i <= 4; i++) ...[
-          (null, i),
-          for (final t in tasks.where((t) => t.priority == i)) (t, i),
+          (null, i, null),
+          for (final t in tasks.where((t) => t.priority == i)) (t, i, null),
         ]
       else
-        for (final t in tasks) (t, t.priority),
+        for (final t in tasks) (t, t.priority, null),
     ];
     void drop(int from, int to) {
       final t = rows[from].$1;
       if (t == null) return;
       if (to > from) to--;
       final l = [...rows]..removeAt(from);
-      l.insert(to, (t, 0));
+      l.insert(to, (t, 0, null));
       Task? at(int i) => i >= 0 && i < l.length ? l[i].$1 : null;
-      if (!lanes) {
+      if (!lanes && !sections) {
         store.moveTask(tasks, tasks.indexOf(t), to);
         return;
       }
@@ -763,11 +792,42 @@ class _DragList extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: child),
       itemBuilder: (context, i) {
-        final (t, lane) = rows[i];
+        final (t, lane, sec) = rows[i];
+        if (sec != null) {
+          final name = sectionNames.firstWhere((x) => x.$1 == sec).$2;
+          final n = tasks.where((x) => stateOf(x) == sec).length;
+          final shown = store.openSections.contains(sec);
+          return InkWell(
+            key: ValueKey('section$sec'),
+            onTap: () => store.toggleSection(sec),
+            child: Container(
+              decoration: BoxDecoration(
+                  color: p.soft, border: Border(top: BorderSide(color: p.line))),
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              child: Row(children: [
+                Icon(shown ? Icons.expand_more_rounded : Icons.chevron_right_rounded,
+                    size: 20, color: p.sub),
+                const SizedBox(width: 6),
+                Text(name,
+                    style:
+                        TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: p.ink)),
+                const SizedBox(width: 7),
+                Text('($n)',
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: p.sub)),
+              ]),
+            ),
+          );
+        }
         if (t == null) {
-          final inLane = tasks.where((x) => x.priority == lane);
+          final inLane = sections
+              ? tasks.where((x) =>
+                  x.priority == lane &&
+                  stateOf(x) == rows.sublist(0, i).lastWhere((r) => r.$3 != null).$3)
+              : tasks.where((x) => x.priority == lane);
           return Container(
-            key: ValueKey('couloir$lane'),
+            key: ValueKey(sections
+                ? 'couloir${rows.sublist(0, i).lastWhere((r) => r.$3 != null).$3}$lane'
+                : 'couloir$lane'),
             decoration: BoxDecoration(
                 color: Color.alphaBlend(prioColors[lane].withValues(alpha: .10), p.soft),
                 border: i == 0 ? null : Border(top: BorderSide(color: p.line))),

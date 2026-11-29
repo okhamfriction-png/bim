@@ -37,6 +37,12 @@ class Store extends ChangeNotifier {
     return darkFrom > lightFrom ? (h >= darkFrom || h < lightFrom) : (h >= darkFrom && h < lightFrom);
   }
 
+  void toggleSection(String k) {
+    openSections.contains(k) ? openSections.remove(k) : openSections.add(k);
+    _prefs.setStringList('sections', openSections.toList());
+    notifyListeners();
+  }
+
   void setThemeHours({int? dark, int? light}) {
     if (dark != null) darkFrom = dark % 24;
     if (light != null) lightFrom = light % 24;
@@ -46,6 +52,8 @@ class Store extends ChangeNotifier {
   }
   int widgetOpacity = 100; // opacité du fond du widget Android, en %
   Set<int> widgetPrios = {0, 1, 2, 3, 4}; // priorités montrées dans le widget
+  /// Sections dépliées dans « À faire dans le sprint » : doing | todo | done.
+  Set<String> openSections = {'doing'};
   String agendaView = 'semaine'; // vue de l'agenda à l'ouverture : jour | semaine | mois | annee
   String syncState = 'off'; // off | sync | ok | error
   String syncError = '';
@@ -60,6 +68,7 @@ class Store extends ChangeNotifier {
     repo = _prefs.getString('repo') ?? '';
     token = _prefs.getString('token') ?? '';
     agendaView = _prefs.getString('agendaView') ?? 'semaine';
+    openSections = (_prefs.getStringList('sections') ?? ['doing']).toSet();
     themeMode = _prefs.getString('themeMode') ?? 'system';
     darkFrom = _prefs.getInt('darkFrom') ?? 19;
     lightFrom = _prefs.getInt('lightFrom') ?? 7;
