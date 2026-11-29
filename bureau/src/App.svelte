@@ -1,6 +1,6 @@
 <script>
   import {
-    app, sync, thisMonday, sprints, sprintTasks, looseTasks, doneThisWeek, dateOf, addDays,
+    app, sync, thisMonday, sprints, sprintTasks, sprintDone, looseTasks, doneThisWeek, dateOf, addDays,
     valueWeek, valueToday, healthTotal, HEALTH, santeLabel, bonus, BONUS_EVERY, targetOf, plannedIn, p0In,
     current, closedSprints, closureOf, velocityLabel, saveUi,
   } from './lib/store.svelte.js';
@@ -87,6 +87,8 @@
   // Un sprint se clôture une fois commencé : celui en cours, ou un sprint passé resté ouvert.
   const closable = (s) => s <= thisMonday();
   const lastClosed = $derived(closedSprints()[0]);
+  // Déjà listées dans la section « Terminé » du sprint : pas la peine de les répéter.
+  const doneElsewhere = $derived(doneThisWeek().filter((t) => t.sprint !== cur));
   // Le logo rafraîchit tout : il envoie et récupère les données, puis recharge la page.
   let refreshing = $state(false);
   async function refresh() {
@@ -158,13 +160,13 @@
           </div>
         {/if}
         <div class="scroll">
-          <Lanes tasks={sprintTasks(cur)} sprint={cur} />
-          {#if doneThisWeek().length}
+          <Lanes tasks={[...sprintTasks(cur), ...sprintDone(cur)]} sprint={cur} sections />
+          {#if doneElsewhere.length}
             <button class="fold" onclick={() => (showDone = !showDone)}>
-              {showDone ? '▾' : '▸'} Faites cette semaine · {doneThisWeek().length}
+              {showDone ? '▾' : '▸'} Faites cette semaine, hors sprint · {doneElsewhere.length}
             </button>
             {#if showDone}
-              {#each doneThisWeek() as t (t.id)}<Task {t} drag={false} />{/each}
+              {#each doneElsewhere as t (t.id)}<Task {t} drag={false} />{/each}
             {/if}
           {/if}
           <Sante sprint={cur} />

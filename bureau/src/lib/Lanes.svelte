@@ -1,9 +1,29 @@
 <script>
-  import { PRIO, LANES, app, place, addTask, lanePoints } from './store.svelte.js';
+  import { PRIO, LANES, app, place, addTask, lanePoints, isComplete, saveUi } from './store.svelte.js';
   import Task from './Task.svelte';
 
   // `sprint` : lundi du sprint, ou null pour les tâches hors sprint.
-  let { tasks, sprint, adder = true } = $props();
+  // `sections` : regroupe en En cours / À faire / Terminé (page Sprint et onglet Tout).
+  let { tasks, sprint, adder = true, sections = false } = $props();
+
+  // ---- Sections façon kanban : l'état déplié de chacune est gardé dans les réglages. ----
+  const SECTIONS = [
+    ['doing', 'En cours'],
+    ['todo', 'À faire'],
+    ['done', 'Terminé'],
+  ];
+  const stateOf = (t) =>
+    isComplete(t) ? 'done' : (t.subs ?? []).some((s) => s.done) ? 'doing' : 'todo';
+  const shown = (k) => (app.ui.kanban ?? {})[k] ?? k === 'doing';
+  function toggleSection(k) {
+    app.ui.kanban = { ...(app.ui.kanban ?? {}), [k]: !shown(k) };
+    saveUi();
+  }
+  const groups = $derived(
+    sections
+      ? SECTIONS.map(([key, name]) => ({ key, name, list: tasks.filter((t) => stateOf(t) === key) }))
+      : [{ key: null, name: '', list: tasks }],
+  );
   let over = $state(-1);
   let mark = $state(null); // où la tâche glissée tomberait : { id, after }
   let title = $state('');
@@ -45,36 +65,56 @@
     </select>
   </form>
 {/if}
-{#each PRIO as p, i}
-  <section
-    class="lane"
-    class:over={over === i}
-    role="list"
-    ondragover={(e) => { e.preventDefault(); over = i; }}
-    ondragleave={() => { over = -1; mark = null; }}
-    ondrop={(e) => drop(e, i, null)}
-  >
-    <header style="--c: var(--p{i})">
-      <span class="chip" style="background: var(--p{i})">{p}</span>
-      <span class="name">{LANES[i]}</span>
-      <span class="n">{lane(i).length ? lanePoints(lane(i)) : 'vide'}</span>
-    </header>
-    {#each lane(i) as t (t.id)}
-      <div
-        role="presentation"
-        class="slot"
-        class:before={mark?.id === t.id && !mark.after}
-        class:after={mark?.id === t.id && mark.after}
-        ondragover={(e) => hover(e, t)}
-        ondrop={(e) => dropOn(e, i, t)}
-      >
-        <Task {t} />
-      </div>
+{#each groups as g (g.key ?? 'tout')}
+  {#if g.key}
+    <button class="sec" onclick={() => toggleSection(g.key)} aria-expanded={shown(g.key)}>
+      <span class="chev">{shown(g.key) ? '▾' : '▸'}</span>
+      <b>{g.name}</b>
+      <span class="sn">({g.list.length})</span>
+    </button>
+  {/if}
+  {#if !g.key || shown(g.key)}
+    {#each PRIO as p, i}
+      {@const rows = g.key ? g.list.filter((t) => t.priority === i) : lane(i)}
+      {#if !g.key || rows.length}
+        <section
+          class="lane"
+          class:over={over === i}
+          role="list"
+          ondragover={(e) => { e.preventDefault(); over = i; }}
+          ondragleave={() => { over = -1; mark = null; }}
+          ondrop={(e) => drop(e, i, null)}
+        >
+          <header style="--c: var(--p{i})">
+            <span class="chip" style="background: var(--p{i})">{p}</span>
+            <span class="name">{LANES[i]}</span>
+            <span class="n">{rows.length ? lanePoints(rows) : 'vide'}</span>
+          </header>
+          {#each rows as t (t.id)}
+            <div
+              role="presentation"
+              class="slot"
+              class:before={mark?.id === t.id && !mark.after}
+              class:after={mark?.id === t.id && mark.after}
+              ondragover={(e) => hover(e, t)}
+              ondrop={(e) => dropOn(e, i, t)}
+            >
+              <Task {t} />
+            </div>
+          {/each}
+        </section>
+      {/if}
     {/each}
-  </section>
+  {/if}
 {/each}
 
 <style>
+  .sec {
+    width: 100%; display: flex; align-items: center; gap: 8px; padding: 9px 12px; text-align: left;
+    border-top: 1px solid var(--line); background: var(--soft); font-size: 14px;
+  }
+  .sec .chev { width: 12px; color: var(--sub); }
+  .sec .sn { color: var(--sub); font-weight: 700; }
   .adder { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
   .adder select { width: 70px; }
   .lane.over header { outline: 2px solid var(--accent); outline-offset: -2px; }

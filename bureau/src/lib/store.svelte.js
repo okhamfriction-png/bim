@@ -308,6 +308,9 @@ export function setResult(t, v) {
 }
 export const backlog = () => app.doc.tasks.filter(isOpen).sort(order);
 export const sprintTasks = (s) => backlog().filter((t) => !parked(t) && sprintOf(t) === s);
+/** Les tâches du sprint déjà terminées (section « Terminé »), les archivées comprises. */
+export const sprintDone = (s) =>
+  app.doc.tasks.filter((t) => !t.deleted && t.sprint === s && isComplete(t)).sort(order);
 export const looseTasks = () => backlog().filter((t) => parked(t) || sprintOf(t) == null);
 export const doneThisWeek = () => {
   const m = mondayOf(new Date(app.now)).getTime();
