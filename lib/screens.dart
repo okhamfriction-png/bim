@@ -722,10 +722,13 @@ class _DragList extends StatelessWidget {
     ('done', 'Terminé'),
   ];
 
-  /// Dans quelle section ranger une tâche.
+  /// Dans quelle section ranger une tâche. `meta['doing']` : section forcée à la main.
   static String stateOf(Task t) => t.complete
       ? 'done'
-      : (t.subs.any((s) => s.done) ? 'doing' : 'todo');
+      : (t.meta['doing'] == true ||
+              (t.meta['doing'] != false && t.subs.any((s) => s.done))
+          ? 'doing'
+          : 'todo');
 
   @override
   Widget build(BuildContext context) {
@@ -767,13 +770,23 @@ class _DragList extends StatelessWidget {
         store.moveTask(tasks, tasks.indexOf(t), to);
         return;
       }
-      var lane = 0;
+      // On remonte depuis le point de dépôt : le premier en-tête de couloir donne la
+      // priorité, le premier en-tête de section donne la section.
+      var lane = t.priority;
+      var found = false;
+      String? secTo;
       for (var i = to - 1; i >= 0; i--) {
-        if (l[i].$1 == null) {
-          lane = l[i].$2;
+        final r = l[i];
+        if (r.$3 != null) {
+          secTo = r.$3;
           break;
         }
+        if (r.$1 == null && !found) {
+          lane = r.$2;
+          found = true;
+        }
       }
+      if (secTo != null && secTo != stateOf(t)) store.setSection(t, secTo);
       store.placeTask(t, lane, at(to - 1), at(to + 1));
     }
 

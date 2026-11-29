@@ -39,7 +39,7 @@ class Store extends ChangeNotifier {
 
   void toggleSection(String k) {
     openSections.contains(k) ? openSections.remove(k) : openSections.add(k);
-    _prefs.setStringList('sections', openSections.toList());
+    _prefs.setStringList('sections2', openSections.toList());
     notifyListeners();
   }
 
@@ -68,7 +68,7 @@ class Store extends ChangeNotifier {
     repo = _prefs.getString('repo') ?? '';
     token = _prefs.getString('token') ?? '';
     agendaView = _prefs.getString('agendaView') ?? 'semaine';
-    openSections = (_prefs.getStringList('sections') ?? ['doing']).toSet();
+    openSections = (_prefs.getStringList('sections2') ?? ['doing']).toSet();
     themeMode = _prefs.getString('themeMode') ?? 'system';
     darkFrom = _prefs.getInt('darkFrom') ?? 19;
     lightFrom = _prefs.getInt('lightFrom') ?? 7;
@@ -816,8 +816,29 @@ class Store extends ChangeNotifier {
   void toggleSub(Task t, Sub s) {
     s.done = !s.done;
     s.doneAt = s.done ? nowMs() : null;
+    t.meta.remove('doing'); // cocher une case reprend la main sur la section
     _settle(t);
     touch(t);
+  }
+
+  /// Glisser une tâche d'une section à l'autre (En cours / À faire).
+  /// `meta['doing']` force la section tant qu'aucune sous-tâche n'est cochée ou décochée.
+  /// « Terminé » ne se donne pas à la main : il faut cocher les sous-tâches.
+  bool setSection(Task t, String key) {
+    if (key == 'done') return false;
+    final auto = t.subs.any((s) => s.done);
+    if (key == 'doing') {
+      auto ? t.meta.remove('doing') : t.meta['doing'] = true;
+    } else {
+      auto ? t.meta['doing'] = false : t.meta.remove('doing');
+    }
+    if (t.complete) {
+      t.status = 'todo';
+      t.doneAt = null;
+      t.archived = false;
+    }
+    touch(t);
+    return true;
   }
 
   void setSubData(Task t, Sub s, Map<String, dynamic> d) {

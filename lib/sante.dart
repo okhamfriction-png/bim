@@ -20,6 +20,10 @@ const _keys = [
   ('t', 'Téléphone', Color(0xFF14B8A6), Icons.smartphone_rounded),
 ];
 const _short = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'];
+const _mois = [
+  'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
+  'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'
+];
 
 DateTime _plus(DateTime d, int n) => DateTime(d.year, d.month, d.day + n);
 
@@ -65,17 +69,42 @@ class SantePanel extends StatefulWidget {
 
 class _SantePanelState extends State<SantePanel> {
   bool open = false;
+  DateTime? pick; // jour choisi à la main ; null = la veille
+
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
-    final sprint = widget.sprint;
-    final d0 = dateOf(sprint);
-    final today = ymd(DateTime.now());
-    final total = store.healthTotal(sprint);
-    // Replié : la veille seule (c'est elle qu'on remplit), même si elle tombe la semaine d'avant.
     final n = DateTime.now();
-    final eve = DateTime(n.year, n.month, n.day - 1);
-    final rows = open ? [for (var i = 0; i < 7; i++) _plus(d0, i)] : [eve];
+    final td = DateTime(n.year, n.month, n.day);
+    final today = ymd(td);
+    // Replié : la veille seule (c'est elle qu'on remplit), même si elle tombe la semaine d'avant.
+    final eve = _plus(td, -1);
+    final cur = pick ?? eve;
+    final mon = Schedule.mondayOf(cur);
+    final rows = open ? [for (var i = 0; i < 7; i++) _plus(mon, i)] : [cur];
+    final total = store.healthTotal(ymd(mon));
+    // Navigation : jour par jour quand c'est replié, semaine par semaine quand c'est déplié.
+    final step = open ? 7 : 1;
+    final sun = _plus(mon, 6);
+    final label = open
+        ? (mon.month == sun.month
+            ? '${mon.day} – ${sun.day} ${_mois[sun.month - 1]}'
+            : '${mon.day} ${_mois[mon.month - 1]} – ${sun.day} ${_mois[sun.month - 1]}')
+        : '${_short[cur.weekday - 1]} ${cur.day} ${_mois[cur.month - 1]}';
+    final next = _plus(cur, step);
+    final canNext = open
+        ? !Schedule.mondayOf(next).isAfter(Schedule.mondayOf(td))
+        : !next.isAfter(td);
+    void go(int days) => setState(() => pick = _plus(cur, days));
+    Widget arrow(IconData i, VoidCallback? onTap) => IconButton(
+          onPressed: onTap,
+          icon: Icon(i, size: 26),
+          color: p.ink,
+          disabledColor: p.line,
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+        );
     return Panel(
       header: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -88,6 +117,35 @@ class _SantePanelState extends State<SantePanel> {
                 color: p.sub)),
       ),
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+          child: Row(children: [
+            arrow(Icons.chevron_left_rounded, () => go(-step)),
+            Expanded(
+              child: Text(label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: p.ink)),
+            ),
+            if (cur != eve)
+              Padding(
+                padding: const EdgeInsets.only(right: 2),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => pick = null),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                        color: santeColor.withValues(alpha: .15),
+                        borderRadius: BorderRadius.circular(999)),
+                    child: const Text('Hier',
+                        style: TextStyle(
+                            fontSize: 12.5, fontWeight: FontWeight.w800, color: santeColor)),
+                  ),
+                ),
+              ),
+            arrow(Icons.chevron_right_rounded, canNext ? () => go(step) : null),
+          ]),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 8, 6),
           child: Row(children: [

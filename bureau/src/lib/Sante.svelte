@@ -5,15 +5,34 @@
   let { sprint } = $props();
   const KEYS = HEALTH;
   const SHORT = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'];
-  const today = $derived(ymd(new Date(app.now)));
-  const days = $derived(Array.from({ length: 7 }, (_, i) => addDays(dateOf(sprint), i)));
-  const score = $derived(healthTotal(sprint));
+  const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const today = $derived(new Date(new Date(app.now).setHours(0, 0, 0, 0)));
+  const td = $derived(ymd(today));
   // Replié par défaut : la veille seule (c'est elle qu'on remplit), même si elle tombe la semaine
   // d'avant. Un clic sur l'en-tête montre la semaine.
   let open = $state(false);
-  const eve = $derived(addDays(new Date(new Date(app.now).setHours(0, 0, 0, 0)), -1));
-  const shown = $derived(open ? days : [eve]);
+  let pick = $state(null); // jour choisi à la main ; null = la veille
+  const eve = $derived(addDays(today, -1));
+  const cur = $derived(pick ?? eve);
+  const monday = (d) => addDays(d, -((d.getDay() + 6) % 7));
+  const mon = $derived(monday(cur));
+  const sun = $derived(addDays(mon, 6));
+  const shown = $derived(open ? Array.from({ length: 7 }, (_, i) => addDays(mon, i)) : [cur]);
+  const score = $derived(healthTotal(ymd(mon)));
   const short = (day) => SHORT[(day.getDay() + 6) % 7];
+  // Navigation : jour par jour quand c'est replié, semaine par semaine quand c'est déplié.
+  const step = $derived(open ? 7 : 1);
+  const label = $derived(
+    open
+      ? mon.getMonth() === sun.getMonth()
+        ? `${mon.getDate()} – ${sun.getDate()} ${MOIS[sun.getMonth()]}`
+        : `${mon.getDate()} ${MOIS[mon.getMonth()]} – ${sun.getDate()} ${MOIS[sun.getMonth()]}`
+      : `${short(cur)} ${cur.getDate()} ${MOIS[cur.getMonth()]}`,
+  );
+  const canNext = $derived(
+    open ? ymd(monday(addDays(cur, 7))) <= ymd(monday(today)) : ymd(addDays(cur, 1)) <= td,
+  );
+  const go = (n) => (pick = addDays(cur, n));
 </script>
 
 <div class="sante">
@@ -21,6 +40,14 @@
     <div><b>🌱 Santé du jour</b></div>
     <span class="count">Santé : {score}/{7 * KEYS.length} {open ? '▾' : '▸'}</span>
   </button>
+  <div class="nav">
+    <button class="arrow" onclick={() => go(-step)} aria-label={open ? 'Semaine précédente' : 'Jour précédent'}>‹</button>
+    <span class="label">{label}</span>
+    {#if ymd(cur) !== ymd(eve)}
+      <button class="back" onclick={() => (pick = null)}>Hier</button>
+    {/if}
+    <button class="arrow" onclick={() => go(step)} disabled={!canNext} aria-label={open ? 'Semaine suivante' : 'Jour suivant'}>›</button>
+  </div>
   <div class="line head"><span></span>{#each KEYS as [, name, , icon]}<span class="ico" title={name} role="img" aria-label={name}>{icon}</span>{/each}</div>
   {#each shown as day}
     {@const d = ymd(day)}

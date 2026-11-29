@@ -1,5 +1,5 @@
 <script>
-  import { PRIO, LANES, app, place, addTask, lanePoints, isComplete, saveUi } from './store.svelte.js';
+  import { PRIO, LANES, app, place, addTask, lanePoints, sectionOf, setSection, saveUi } from './store.svelte.js';
   import Task from './Task.svelte';
 
   // `sprint` : lundi du sprint, ou null pour les tâches hors sprint.
@@ -12,11 +12,11 @@
     ['todo', 'À faire'],
     ['done', 'Terminé'],
   ];
-  const stateOf = (t) =>
-    isComplete(t) ? 'done' : (t.subs ?? []).some((s) => s.done) ? 'doing' : 'todo';
-  const shown = (k) => (app.ui.kanban ?? {})[k] ?? k === 'doing';
+  const stateOf = sectionOf;
+  // Par défaut : « En cours » seule dépliée.
+  const shown = (k) => (app.ui.sections ?? {})[k] ?? k === 'doing';
   function toggleSection(k) {
-    app.ui.kanban = { ...(app.ui.kanban ?? {}), [k]: !shown(k) };
+    app.ui.sections = { ...(app.ui.sections ?? {}), [k]: !shown(k) };
     saveUi();
   }
   const groups = $derived(
@@ -25,6 +25,7 @@
       : [{ key: null, name: '', list: tasks }],
   );
   let over = $state(-1);
+  let overSec = $state(null);
   let mark = $state(null); // où la tâche glissée tomberait : { id, after }
   let title = $state('');
   let prio = $state(2);
@@ -37,18 +38,33 @@
     const r = e.currentTarget.getBoundingClientRect();
     mark = { id: t.id, after: e.clientY > r.top + r.height / 2 };
   }
-  function dropOn(e, i, t) {
+  function dropOn(e, i, t, sec) {
     const after = mark?.id === t.id && mark.after;
     const l = lane(i);
-    drop(e, i, after ? l[l.indexOf(t) + 1] ?? null : t);
+    drop(e, i, after ? (l[l.indexOf(t) + 1] ?? null) : t, sec);
   }
-  function drop(e, i, before) {
+  const dragged = (e) => app.doc.tasks.find((x) => x.id === e.dataTransfer.getData('text/bim-task'));
+  function drop(e, i, before, sec) {
     e.preventDefault();
     e.stopPropagation();
     over = -1;
     mark = null;
-    const t = app.doc.tasks.find((x) => x.id === e.dataTransfer.getData('text/bim-task'));
-    if (t && t !== before) place(t, i, sprint, before, lane(i));
+    const t = dragged(e);
+    if (!t) return;
+    // « Terminé » ne se donne pas à la main : il faut cocher les sous-tâches.
+    if (sec === 'done' && stateOf(t) !== 'done') return;
+    if (sec && sec !== stateOf(t)) setSection(t, sec);
+    if (t !== before) place(t, i, sprint, before, lane(i));
+  }
+  // Déposer sur l'en-tête d'une section : la tâche y passe, sa priorité ne bouge pas.
+  function dropSec(e, key) {
+    e.preventDefault();
+    e.stopPropagation();
+    overSec = null;
+    over = -1;
+    mark = null;
+    const t = dragged(e);
+    if (t) setSection(t, key);
   }
   function submit(e) {
     e.preventDefault();
@@ -67,7 +83,15 @@
 {/if}
 {#each groups as g (g.key ?? 'tout')}
   {#if g.key}
-    <button class="sec" onclick={() => toggleSection(g.key)} aria-expanded={shown(g.key)}>
+    <button
+      class="sec"
+      class:overs={overSec === g.key}
+      onclick={() => toggleSection(g.key)}
+      aria-expanded={shown(g.key)}
+      ondragover={(e) => { if (g.key !== 'done') { e.preventDefault(); overSec = g.key; } }}
+      ondragleave={() => (overSec = null)}
+      ondrop={(e) => g.key !== 'done' && dropSec(e, g.key)}
+    >
       <span class="chev">{shown(g.key) ? '▾' : '▸'}</span>
       <b>{g.name}</b>
       <span class="sn">({g.list.length})</span>
@@ -83,7 +107,7 @@
           role="list"
           ondragover={(e) => { e.preventDefault(); over = i; }}
           ondragleave={() => { over = -1; mark = null; }}
-          ondrop={(e) => drop(e, i, null)}
+          ondrop={(e) => drop(e, i, null, g.key)}
         >
           <header style="--c: var(--p{i})">
             <span class="chip" style="background: var(--p{i})">{p}</span>
@@ -97,7 +121,7 @@
               class:before={mark?.id === t.id && !mark.after}
               class:after={mark?.id === t.id && mark.after}
               ondragover={(e) => hover(e, t)}
-              ondrop={(e) => dropOn(e, i, t)}
+              ondrop={(e) => dropOn(e, i, t, g.key)}
             >
               <Task {t} />
             </div>
@@ -114,6 +138,7 @@
     border-top: 1px solid var(--line); background: var(--soft); font-size: 14px;
   }
   .sec .chev { width: 12px; color: var(--sub); }
+  .sec.overs { outline: 2px solid var(--accent); outline-offset: -2px; }
   .sec .sn { color: var(--sub); font-weight: 700; }
   .adder { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
   .adder select { width: 70px; }

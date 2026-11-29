@@ -569,9 +569,36 @@ export function toggleSub(t, s) {
   s.done = !s.done;
   if (s.done) s.doneAt = Date.now();
   else delete s.doneAt;
+  if (t.meta) delete t.meta.doing; // cocher une case reprend la main sur la section
   settle(t);
   touch(t);
 }
+
+/** Glisser une tâche d'une section à l'autre (En cours / À faire).
+ *  `meta.doing` force la section tant qu'aucune sous-tâche n'est cochée ou décochée.
+ *  « Terminé » ne se donne pas à la main : il faut cocher les sous-tâches. */
+export function setSection(t, key) {
+  if (key === 'done') return false;
+  const auto = subs(t).some((s) => s.done);
+  t.meta = t.meta ?? {};
+  if (key === 'doing') {
+    if (auto) delete t.meta.doing;
+    else t.meta.doing = true;
+  } else {
+    if (auto) t.meta.doing = false;
+    else delete t.meta.doing;
+  }
+  if (isComplete(t)) reopen(t);
+  touch(t);
+  return true;
+}
+/** Section d'une tâche : En cours / À faire / Terminé. */
+export const sectionOf = (t) =>
+  isComplete(t)
+    ? 'done'
+    : t.meta?.doing === true || (t.meta?.doing !== false && subs(t).some((s) => s.done))
+      ? 'doing'
+      : 'todo';
 /** Ce qu'on note à la fin d'un bloc de rue : [clé, libellé, nombre ?]. */
 export const BLOCK_FIELDS = [
   ['approches', 'Approches (sur 20)', true],
