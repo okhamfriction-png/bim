@@ -11,13 +11,19 @@ import 'ui.dart';
 const santeColor = Color(0xFF22C55E);
 const santeP = Color(0xFF22C55E); // physique
 const santeM = Color(0xFF8B5CF6); // mentale
-// Colonnes : (clé, libellé, couleur, icône affichée en tête de colonne).
+// Colonnes : (clé, libellé, couleur, icône en tête de colonne, règle à tenir).
+// La règle s'affiche quand on touche l'icône.
 const _keys = [
-  ('p', 'Santé physique', santeP, Icons.favorite_rounded),
-  ('m', 'Santé mentale', santeM, Icons.psychology_rounded),
-  ('r', 'Réveil', Color(0xFFF59E0B), Icons.alarm_rounded),
-  ('l', 'Lecture', Color(0xFF0EA5E9), Icons.menu_book_rounded),
-  ('t', 'Téléphone', Color(0xFF14B8A6), Icons.smartphone_rounded),
+  ('p', 'Santé physique', santeP, Icons.favorite_rounded,
+      'Macros tenues sur la journée : ce qui était prévu, rien de plus.'),
+  ('m', 'Santé mentale', santeM, Icons.psychology_rounded,
+      'Main et bouche tenues toute la journée.'),
+  ('r', 'Réveil', Color(0xFFF59E0B), Icons.alarm_rounded,
+      'Debout à l\'heure prévue, sans repousser le réveil.'),
+  ('l', 'Lecture', Color(0xFF0EA5E9), Icons.menu_book_rounded,
+      'Lire dans la journée, même quelques pages.'),
+  ('t', 'Téléphone', Color(0xFF14B8A6), Icons.smartphone_rounded,
+      'Téléphone tenu : pas de scroll sans raison, pas de téléphone au lit.'),
 ];
 const _short = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'];
 const _mois = [
@@ -56,6 +62,31 @@ class _Box extends StatelessWidget {
       ),
     );
   }
+}
+
+/// La règle d'une colonne, quand on touche son icône.
+void _rule(BuildContext context, (String, String, Color, IconData, String) k) {
+  final p = Pal.of(context);
+  HapticFeedback.selectionClick();
+  showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      backgroundColor: p.card,
+      title: Row(children: [
+        Icon(k.$4, size: 26, color: k.$3),
+        const SizedBox(width: 10),
+        Expanded(
+            child: Text(k.$2.replaceAll('-\n', ''),
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900))),
+      ]),
+      content: Text(k.$5, style: TextStyle(fontSize: 15.5, height: 1.35, color: p.ink)),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Fermer', style: TextStyle(fontWeight: FontWeight.w800))),
+      ],
+    ),
+  );
 }
 
 /// Le bloc en bas du sprint : une ligne par jour, du lundi au dimanche.
@@ -152,7 +183,11 @@ class _SantePanelState extends State<SantePanel> {
             const SizedBox(width: 62),
             for (final k in _keys)
               Expanded(
-                child: Tooltip(message: k.$2, child: Icon(k.$4, size: 24, color: k.$3)),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _rule(context, k),
+                  child: Tooltip(message: k.$2, child: Icon(k.$4, size: 24, color: k.$3)),
+                ),
               ),
           ]),
         ),

@@ -104,7 +104,7 @@ class BimWidget : AppWidgetProvider() {
                 views.setViewVisibility(taskIds[i], View.VISIBLE)
             }
             if (data == null || tasks.isEmpty()) {
-                views.setTextViewText(taskIds[0], if (data == null) "Ouvre Bim pour remplir le widget" else "✅  Sprint : rien à faire")
+                views.setTextViewText(taskIds[0], if (data == null) "Ouvre Bim pour remplir le widget" else "✅  Rien en cours")
                 views.setViewVisibility(taskIds[0], View.VISIBLE)
             }
 

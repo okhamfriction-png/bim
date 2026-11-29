@@ -33,6 +33,7 @@
     open ? ymd(monday(addDays(cur, 7))) <= ymd(monday(today)) : ymd(addDays(cur, 1)) <= td,
   );
   const go = (n) => (pick = addDays(cur, n));
+  let rule = $state(null); // colonne dont la règle est affichée
 </script>
 
 <div class="sante">
@@ -48,7 +49,14 @@
     {/if}
     <button class="arrow" onclick={() => go(step)} disabled={!canNext} aria-label={open ? 'Semaine suivante' : 'Jour suivant'}>›</button>
   </div>
-  <div class="line head"><span></span>{#each KEYS as [, name, , icon]}<span class="ico" title={name} role="img" aria-label={name}>{icon}</span>{/each}</div>
+  <div class="line head"><span></span>{#each KEYS as [k, name, , icon]}<button class="ico" title={name} aria-label="{name} : la règle" onclick={() => (rule = rule === k ? null : k)}>{icon}</button>{/each}</div>
+  {#if rule}
+    {@const [, name, color, icon, text] = KEYS.find(([k]) => k === rule)}
+    <button class="rule" style="--c: {color}" onclick={() => (rule = null)}>
+      <span>{icon}</span>
+      <span><b>{name}</b> — {text}</span>
+    </button>
+  {/if}
   {#each shown as day}
     {@const d = ymd(day)}
     <div class="line" class:now={d === ymd(eve)} class:future={d > today}>
@@ -73,7 +81,13 @@
   .line > span { text-align: center; }
   .line .day { text-align: left; font-weight: 600; }
   .head { font-size: 12.5px; font-weight: 800; color: var(--sub); padding-top: 8px; }
-  .ico { font-size: 22px; line-height: 1; }
+  .ico { font-size: 22px; line-height: 1; background: none; border: none; padding: 0; cursor: pointer; }
+  .rule {
+    display: flex; gap: 10px; align-items: flex-start; text-align: left; width: 100%;
+    padding: 9px 14px; font-size: 13.5px; line-height: 1.35;
+    background: color-mix(in srgb, var(--c) 12%, transparent);
+    border-left: 3px solid var(--c);
+  }
   .now { background: color-mix(in srgb, #22c55e 10%, transparent); }
   .now .day { font-weight: 900; }
   .future { opacity: .35; }

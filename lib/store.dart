@@ -556,7 +556,8 @@ class Store extends ChangeNotifier {
   Future<void> _feedWidget() async {
     if (kIsWeb) return;
     String h(int m) => m % 60 == 0 ? '${m ~/ 60} h' : '${m ~/ 60} h ${(m % 60).toString().padLeft(2, '0')}';
-    final q = queue; // le widget filtre lui-même les priorités choisies
+    // Seules les tâches en cours : le widget filtre ensuite les priorités choisies.
+    final q = [for (final t in queue) if (sectionOf(t) == 'doing') t];
     final now = DateTime.now();
     final days = <String, dynamic>{};
     for (var i = 0; i < 14; i++) {
@@ -821,6 +822,15 @@ class Store extends ChangeNotifier {
     touch(t);
   }
 
+  /// La section d'une tâche : doing (en cours) | todo (à faire) | done (terminé).
+  /// `meta['doing']` : section forcée à la main, jusqu'à la prochaine case cochée.
+  String sectionOf(Task t) => t.complete
+      ? 'done'
+      : (t.meta['doing'] == true ||
+              (t.meta['doing'] != false && t.subs.any((s) => s.done))
+          ? 'doing'
+          : 'todo');
+
   /// Glisser une tâche d'une section à l'autre (En cours / À faire).
   /// `meta['doing']` force la section tant qu'aucune sous-tâche n'est cochée ou décochée.
   /// « Terminé » ne se donne pas à la main : il faut cocher les sous-tâches.
@@ -925,15 +935,17 @@ class Store extends ChangeNotifier {
 
   // ---- Rappels ----
 
-  /// Dans Maintenant : les rappels du jour, et ceux d'avant restés sans coche.
+  /// Dans Maintenant : les rappels du jour et ceux d'avant, tant qu'ils ne sont pas cochés.
+  /// Une fois coché, un rappel disparaît d'ici ; il reste visible dans l'agenda.
   List<Map<String, dynamic>> get remindersNow {
     final d = ymd(DateTime.now());
     return schedule.events
         .where((e) =>
             e['rappel'] == true &&
             e['deleted'] != true &&
+            e['done'] != true &&
             '${e['date']}'.isNotEmpty &&
-            (e['date'] == d || (e['done'] != true && '${e['date']}'.compareTo(d) < 0)))
+            '${e['date']}'.compareTo(d) <= 0)
         .toList()
       ..sort((a, b) => '${a['date']}${'${a['start']}'.padLeft(4, '0')}'
           .compareTo('${b['date']}${'${b['start']}'.padLeft(4, '0')}'));

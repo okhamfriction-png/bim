@@ -451,12 +451,13 @@ export function cycleHealth(day, k) {
   touchReminder(e);
 }
 /** Colonnes de la santé du jour : [clé enregistrée, libellé, couleur, icône de la colonne]. */
+// [clé, libellé, couleur, icône, règle à tenir] — la règle s'affiche au clic sur l'icône.
 export const HEALTH = [
-  ['p', 'Santé physique', '#22c55e', '💚'],
-  ['m', 'Santé mentale', '#8b5cf6', '🧠'],
-  ['r', 'Réveil', '#f59e0b', '⏰'],
-  ['l', 'Lecture', '#0ea5e9', '📖'],
-  ['t', 'Téléphone', '#14b8a6', '📱'],
+  ['p', 'Santé physique', '#22c55e', '💚', 'Macros tenues sur la journée : ce qui était prévu, rien de plus.'],
+  ['m', 'Santé mentale', '#8b5cf6', '🧠', 'Main et bouche tenues toute la journée.'],
+  ['r', 'Réveil', '#f59e0b', '⏰', "Debout à l'heure prévue, sans repousser le réveil."],
+  ['l', 'Lecture', '#0ea5e9', '📖', 'Lire dans la journée, même quelques pages.'],
+  ['t', 'Téléphone', '#14b8a6', '📱', 'Téléphone tenu : pas de scroll sans raison, pas de téléphone au lit.'],
 ];
 /** Cases tenues dans la semaine du sprint, par colonne : 7 chacune au plus. */
 export function healthIn(sprint) {

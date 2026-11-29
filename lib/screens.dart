@@ -230,7 +230,6 @@ class _NowScreenState extends State<NowScreen> {
               ]),
             ),
         ]),
-        const RemindersPanel(),
         if (ask != null) pad(_CutAsk(ask)),
         if (review)
           pad(Padding(
@@ -256,6 +255,7 @@ class _NowScreenState extends State<NowScreen> {
             ],
           ),
         if (store.sprints.contains(store.current)) SantePanel(store.current),
+        const RemindersPanel(), // tout en bas : ce qui reste à cocher aujourd'hui
       ]),
     );
   }
@@ -722,13 +722,8 @@ class _DragList extends StatelessWidget {
     ('done', 'Terminé'),
   ];
 
-  /// Dans quelle section ranger une tâche. `meta['doing']` : section forcée à la main.
-  static String stateOf(Task t) => t.complete
-      ? 'done'
-      : (t.meta['doing'] == true ||
-              (t.meta['doing'] != false && t.subs.any((s) => s.done))
-          ? 'doing'
-          : 'todo');
+  /// Dans quelle section ranger une tâche.
+  static String stateOf(Task t) => store.sectionOf(t);
 
   @override
   Widget build(BuildContext context) {
