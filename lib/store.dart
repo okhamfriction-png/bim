@@ -756,6 +756,13 @@ class Store extends ChangeNotifier {
   int p0In(String sprint) =>
       tasks.where((t) => !t.deleted && t.sprint == sprint && t.priority == 0).length;
 
+  /// Le total affiché sous le score : tous les points engagés dans le sprint en cours.
+  /// La cible reste un repère à côté, elle ne borne plus la barre.
+  int get sprintTotal {
+    final p = plannedIn(current);
+    return p > 0 ? p : targetOf(current);
+  }
+
   /// « Il manque 12 points, soit 4 blocs de rue. », vide si la cible est atteinte.
   String get gapText {
     final gap = targetOf(current) - valueWeek;

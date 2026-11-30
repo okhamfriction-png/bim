@@ -1,7 +1,7 @@
 <script>
   import {
     app, sync, thisMonday, sprints, sprintTasks, sprintDone, looseTasks, doneThisWeek, dateOf, addDays,
-    valueWeek, valueToday, healthTotal, HEALTH, santeLabel, bonus, BONUS_EVERY, targetOf, plannedIn, p0In,
+    valueWeek, valueToday, sprintTotal, healthTotal, HEALTH, santeLabel, bonus, BONUS_EVERY, targetOf, plannedIn, p0In,
     current, closedSprints, closureOf, velocityLabel, saveUi,
   } from './lib/store.svelte.js';
   import Cloture from './lib/Cloture.svelte';
@@ -69,6 +69,7 @@
   const now = $derived(new Date(app.now));
   const cur = $derived(current());
   const target = $derived(targetOf(cur));
+  const total = $derived(sprintTotal(cur));
   const value = $derived(valueWeek());
   const sante = $derived(healthTotal(cur));
   const tokens = $derived(bonus());
@@ -111,9 +112,9 @@
     <button class="logo" class:spin={refreshing} onclick={refresh} disabled={refreshing}
       title="Synchroniser puis recharger toute la page" aria-label="Rafraîchir Bim">bim <i>↻</i></button>
     <span class="date">{fmtDate.format(now)}</span>
-    <div class="value" title="Points de valeur gagnés cette semaine">
-      <span><b>{value}</b> / {target} pts <small>+{valueToday()} aujourd'hui</small></span>
-      <div class="bar"><i style="width: {target ? Math.min(100, (100 * value) / target) : 0}%"></i></div>
+    <div class="value" title="Points gagnés dans le sprint en cours, sur tous ses points engagés">
+      <span><b>{value}</b> / {total} pts <small>+{valueToday()} aujourd'hui</small></span>
+      <div class="bar"><i style="width: {total ? Math.min(100, (100 * value) / total) : 0}%"></i></div>
       <span class="bonus" class:has={tokens.left > 0} title="Un jeton tous les {BONUS_EVERY} points d'abordage de rue ; il se dépense dans l'appli du téléphone">
         🎟️ {tokens.left > 0 ? `${tokens.left} jeton${tokens.left > 1 ? 's' : ''} bonus à dépenser` : `Jeton bonus : ${tokens.progress} / ${BONUS_EVERY} pts de rue`}
       </span>
@@ -144,11 +145,11 @@
           <span class="plan" class:warn={warn(cur)}>{plan(cur)}</span>
           {#if closable(cur)}<button class="btn primary" onclick={() => (closing = cur)}>Clôturer le sprint</button>{/if}
         </div>
-        <div class="score" title="Points gagnés cette semaine, sur la cible du sprint">
+        <div class="score" title="Points gagnés dans le sprint en cours, sur tous ses points engagés ; la cible reste un repère">
           <span class="ball">🏀</span>
-          <div class="num">{#key value}<b>{value}</b>{/key}<span>/ {target} pts</span></div>
+          <div class="num">{#key value}<b>{value}</b>{/key}<span>/ {total} pts</span></div>
           <div class="track">
-            <div class="bar"><i style="width: {target ? Math.min(100, (100 * value) / target) : 0}%"></i></div>
+            <div class="bar"><i style="width: {total ? Math.min(100, (100 * value) / total) : 0}%"></i></div>
             <small>+{valueToday()} aujourd'hui · reste {Math.max(0, target - value)} pour la cible</small>
           </div>
           <span class="chip">🌱 Santé {sante}/{7 * HEALTH.length}</span>

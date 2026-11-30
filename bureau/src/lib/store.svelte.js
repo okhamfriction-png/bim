@@ -358,6 +358,9 @@ export const valueToday = () => {
 };
 export const plannedIn = (s) =>
   app.doc.tasks.filter((t) => !t.deleted && t.sprint === s).reduce((a, t) => a + plannedOf(t), 0);
+/** Le total affiché sous le score : tous les points engagés dans le sprint en cours.
+ * La cible reste un repère à côté, elle ne borne plus la barre. */
+export const sprintTotal = (s) => plannedIn(s) || targetOf(s);
 export const p0In = (s) =>
   app.doc.tasks.filter((t) => !t.deleted && t.sprint === s && t.priority === 0).length;
 export function targetOf(s) {

@@ -179,7 +179,7 @@ class _NowScreenState extends State<NowScreen> {
                                   height: 1,
                                   fontWeight: FontWeight.w900,
                                   color: _statusColors['tenu'])),
-                          TextSpan(text: '  / ${store.targetOf(store.current)} pts'),
+                          TextSpan(text: '  / ${store.sprintTotal} pts'),
                         ]),
                         style: TextStyle(
                             fontSize: 15, fontWeight: FontWeight.w800, color: p.sub)),
@@ -192,9 +192,9 @@ class _NowScreenState extends State<NowScreen> {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(99),
                   child: LinearProgressIndicator(
-                      value: store.targetOf(store.current) == 0
+                      value: store.sprintTotal == 0
                           ? 0
-                          : (store.valueWeek / store.targetOf(store.current)).clamp(0, 1),
+                          : (store.valueWeek / store.sprintTotal).clamp(0, 1),
                       minHeight: 6,
                       backgroundColor: p.line,
                       color: _statusColors['tenu']),
@@ -1994,7 +1994,7 @@ class ReviewPage extends StatelessWidget {
                             color: p.ink)),
                     Padding(
                       padding: const EdgeInsets.only(left: 6, bottom: 6),
-                      child: Text('/ ${store.targetOf(store.current)} pts',
+                      child: Text('/ ${store.sprintTotal} pts',
                           style: TextStyle(
                               fontSize: 18, fontWeight: FontWeight.w800, color: p.sub)),
                     ),
@@ -2004,9 +2004,9 @@ class ReviewPage extends StatelessWidget {
                     ClipRRect(
                     borderRadius: BorderRadius.circular(99),
                     child: LinearProgressIndicator(
-                        value: store.targetOf(store.current) == 0
+                        value: store.sprintTotal == 0
                             ? 0
-                            : (store.valueWeek / store.targetOf(store.current)).clamp(0, 1),
+                            : (store.valueWeek / store.sprintTotal).clamp(0, 1),
                         minHeight: 7,
                         backgroundColor: p.line,
                         color: _statusColors['tenu']),
