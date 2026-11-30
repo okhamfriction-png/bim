@@ -710,21 +710,34 @@ class Store extends ChangeNotifier {
   int _value(Map<String, int> units) =>
       units.entries.fold(0, (a, e) => a + e.value * (schedule.coef[e.key] ?? 0));
 
-  (int, int) get _weekSpan {
-    final m = Schedule.mondayOf(DateTime.now());
-    return (m.millisecondsSinceEpoch, DateTime(m.year, m.month, m.day + 7).millisecondsSinceEpoch);
+  /// Unités livrées dans le sprint en cours, par type : ce qu'ont rapporté ses tâches, peu
+  /// importe le jour où elles ont été cochées (le dimanche soir d'avant compris). Même compte
+  /// que le bilan de clôture, qui ne regarde que les tâches du sprint.
+  Map<String, int> get weekUnits {
+    final out = <String, int>{};
+    for (final t in tasks) {
+      if (t.deleted || t.sprint != current || t.kindOf.isEmpty || coefOf(t) == 0) continue;
+      final n = _deliveries(t).length;
+      if (n > 0) out[t.kindOf] = (out[t.kindOf] ?? 0) + n;
+    }
+    return out;
   }
 
-  /// Unités livrées depuis lundi, par type.
-  Map<String, int> get weekUnits => unitsBetween(_weekSpan.$1, _weekSpan.$2);
-
-  /// Points de valeur gagnés depuis lundi.
+  /// Points de valeur gagnés dans le sprint en cours.
   int get valueWeek => _value(weekUnits);
 
+  /// Ce que la journée a rapporté au sprint en cours.
   int get valueToday {
     final n = DateTime.now();
-    return _value(unitsBetween(DateTime(n.year, n.month, n.day).millisecondsSinceEpoch,
-        DateTime(n.year, n.month, n.day + 1).millisecondsSinceEpoch));
+    final from = DateTime(n.year, n.month, n.day).millisecondsSinceEpoch;
+    final to = DateTime(n.year, n.month, n.day + 1).millisecondsSinceEpoch;
+    final out = <String, int>{};
+    for (final t in tasks) {
+      if (t.deleted || t.sprint != current || t.kindOf.isEmpty || coefOf(t) == 0) continue;
+      final k = _deliveries(t).where((d) => d >= from && d < to).length;
+      if (k > 0) out[t.kindOf] = (out[t.kindOf] ?? 0) + k;
+    }
+    return _value(out);
   }
 
   bool kidsWeek(String sprint) =>

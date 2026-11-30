@@ -327,11 +327,16 @@ function deliveries(t) {
     .filter((s) => s.done)
     .map((s) => s.doneAt ?? t.doneAt ?? t.updatedAt);
 }
+/** Points gagnés dans le sprint en cours, entre deux instants (tout le sprint si from vaut 0).
+ * Seules ses tâches comptent, comme dans le bilan de clôture : une case cochée le dimanche soir
+ * d'avant, après la clôture du sprint précédent, compte bien pour la semaine qui démarre. */
 function valueBetween(from, to) {
+  const cur = current();
   let n = 0;
   for (const t of app.doc.tasks) {
-    if (t.deleted || !kindOf(t)) continue;
-    n += coefOf(t) * deliveries(t).filter((d) => d >= from && d < to).length;
+    if (t.deleted || t.sprint !== cur || !kindOf(t)) continue;
+    const ds = deliveries(t);
+    n += coefOf(t) * (from ? ds.filter((d) => d >= from && d < to).length : ds.length);
   }
   return n;
 }
@@ -345,10 +350,7 @@ export const bonus = () => {
   const spent = sched().points?.spent?.length ?? 0;
   return { left: Math.max(0, Math.floor(rue / BONUS_EVERY) - spent), progress: rue % BONUS_EVERY };
 };
-export const valueWeek = () => {
-  const m = mondayOf(new Date(app.now));
-  return valueBetween(m.getTime(), addDays(m, 7).getTime());
-};
+export const valueWeek = () => valueBetween(0, 0);
 export const valueToday = () => {
   const d = new Date(app.now);
   const a = new Date(d.getFullYear(), d.getMonth(), d.getDate());
