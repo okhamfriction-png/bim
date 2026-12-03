@@ -359,6 +359,55 @@ Future<T?> sheet<T>(BuildContext context, Widget child) => showModalBottomSheet<
       ),
     );
 
+/// Le descriptif en grand, pour le relire à voix haute : lignes gardées, interligne aéré,
+/// lignes « - » en liste. Le texte enregistré ne change pas, c'est seulement l'affichage.
+Widget noteBody(BuildContext context, String text,
+    {double size = 18, TextAlign align = TextAlign.start}) {
+  final p = Pal.of(context);
+  final style = TextStyle(fontSize: size, height: 1.5, color: p.ink);
+  final out = <Widget>[];
+  for (final line in text.split('\n')) {
+    final item = RegExp(r'^\s*[-–•]\s+(.*)$').firstMatch(line);
+    out.add(Padding(
+      padding: EdgeInsets.only(bottom: line.trim().isEmpty ? 0 : 7, left: item != null ? 12 : 0),
+      child: item == null
+          ? SelectableText(line, textAlign: align, style: style)
+          : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('•  ', style: style.copyWith(color: p.sub)),
+              Expanded(child: SelectableText(item.group(1)!, style: style)),
+            ]),
+    ));
+  }
+  return Column(
+      crossAxisAlignment:
+          align == TextAlign.center ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: out);
+}
+
+/// Ouvre le descriptif en plein écran. Retour ou « Fermer » pour revenir à la tâche.
+void openNote(BuildContext context, String title, String text) {
+  final p = Pal.of(context);
+  Navigator.of(context).push(MaterialPageRoute<void>(
+    builder: (context) => Scaffold(
+      backgroundColor: p.bg,
+      appBar: AppBar(
+        backgroundColor: p.card,
+        title: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Fermer', style: TextStyle(fontWeight: FontWeight.w800))),
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 40),
+        child: noteBody(context, text),
+      ),
+    ),
+  ));
+}
+
 Widget _label(BuildContext c, String s) => Padding(
       padding: const EdgeInsets.only(top: 18, bottom: 8),
       child: Text(s,
@@ -467,14 +516,33 @@ class _TaskSheetState extends State<TaskSheet> {
             Pick('${k.value.$1} · ${store.schedule.coef[k.key]}', kind == k.key,
                 () => setState(() => kind = k.key)),
         ]),
-        _label(context, 'DESCRIPTIF'),
-        TextField(
-          controller: note,
-          minLines: 1,
-          maxLines: 12,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: InputDecoration(
-              hintText: 'Descriptif, script, contexte', isDense: true, hintStyle: TextStyle(color: p.sub)),
+        Row(children: [
+          Expanded(child: _label(context, 'DESCRIPTIF')),
+          if (note.text.trim().isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: TextButton.icon(
+                  onPressed: () => openNote(context, title.text, note.text),
+                  icon: const Icon(Icons.open_in_full_rounded, size: 17),
+                  label: const Text('Plein écran',
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800))),
+            ),
+        ]),
+        // Le champ grandit avec son texte, 4 lignes au moins, 70 % de l'écran au plus.
+        ConstrainedBox(
+          constraints:
+              BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .7),
+          child: TextField(
+            controller: note,
+            minLines: 4,
+            maxLines: null,
+            textCapitalization: TextCapitalization.sentences,
+            keyboardType: TextInputType.multiline,
+            style: const TextStyle(height: 1.5),
+            onChanged: (_) => setState(() {}), // fait apparaître « Plein écran » dès qu'il y a du texte
+            decoration: InputDecoration(
+                hintText: 'Descriptif, script, contexte', isDense: true, hintStyle: TextStyle(color: p.sub)),
+          ),
         ),
         _label(context, 'LIENS ET VIDÉOS'),
         TextField(
@@ -957,10 +1025,19 @@ class TaskBody extends StatelessWidget {
             align == TextAlign.center ? CrossAxisAlignment.center : CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (t.note.isNotEmpty)
-            SelectableText(t.note,
-                textAlign: align,
-                style: TextStyle(fontSize: 15.5, height: 1.45, color: p.ink)),
+          if (t.note.isNotEmpty) noteBody(context, t.note, size: 15.5, align: align),
+          if (t.note.length > 160)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: TextButton.icon(
+                  onPressed: () => openNote(context, t.title, t.note),
+                  icon: const Icon(Icons.open_in_full_rounded, size: 16),
+                  label: const Text('Plein écran',
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                  style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 32))),
+            ),
           for (final u in t.links)
             Padding(
               padding: const EdgeInsets.only(top: 10),
