@@ -1,11 +1,52 @@
 <script>
+  import { tick } from 'svelte';
   import {
     PRIO, CATS, KINDS, iconOf, pointsLabel, unitsLabel, sprints, dateOf, catOf,
     complete, reopen, toggleSub, addSub, removeSub, renameSub, duplicate, remove, touch, whole, setPrise, priseSummary, noted, kindOf, BLOCK_FIELDS, blockSummary, hasData, setSubField,
   } from './store.svelte.js';
+  import Note from './Note.svelte';
 
   let { t, drag = true } = $props();
   let open = $state(false);
+  let editing = $state(false); // descriptif : édition tant que le champ a le focus
+  let reading = $state(false); // descriptif en plein écran, pour relire à voix haute
+  let area = $state(null);
+
+  /** Le champ grandit avec son texte : 4 lignes au moins, 70 % de la fenêtre au plus. */
+  function autogrow(node) {
+    const fit = () => {
+      const cs = getComputedStyle(node);
+      const line = parseFloat(cs.lineHeight) || 20;
+      const edges =
+        parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) +
+        parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
+      const min = line * 4 + edges;
+      const max = Math.round(window.innerHeight * 0.7);
+      node.style.height = 'auto';
+      const want = node.scrollHeight + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
+      node.style.height = Math.min(max, Math.max(min, want)) + 'px';
+      node.style.overflowY = want > max ? 'auto' : 'hidden';
+    };
+    node.fitNote = fit; // Svelte pose la valeur après l'action : on refait la mesure ensuite
+    fit();
+    requestAnimationFrame(fit);
+    node.addEventListener('input', fit);
+    window.addEventListener('resize', fit);
+    return {
+      destroy() {
+        node.removeEventListener('input', fit);
+        window.removeEventListener('resize', fit);
+      },
+    };
+  }
+
+  /** Un clic sur le texte en lecture repasse en édition, curseur dans le champ. */
+  async function edit() {
+    editing = true;
+    await tick();
+    area?.focus();
+    area?.fitNote?.();
+  }
   let sub = $state('');
   let noting = $state(-1); // bloc de rue dont on remplit le bilan
   const done = $derived(t.status === 'done');
@@ -28,6 +69,8 @@
     sub = '';
   }
 </script>
+
+<svelte:window onkeydown={(e) => { if (reading && e.key === 'Escape') reading = false; }} />
 
 <div
   class="task"
@@ -115,9 +158,23 @@
         <label class="wide">Titre
           <input bind:value={t.title} onchange={() => touch(t)} />
         </label>
-        <label class="wide">Descriptif
-          <textarea rows="3" bind:value={t.note} onchange={() => touch(t)}></textarea>
-        </label>
+        <div class="wide note">
+          <div class="note-head">
+            <span>Descriptif</span>
+            <button class="btn small" onclick={() => (reading = true)}
+              title="Relire le descriptif en grand">Plein écran</button>
+          </div>
+          {#if editing || !t.note}
+            <textarea bind:this={area} use:autogrow bind:value={t.note}
+              onblur={() => { editing = false; touch(t); }}
+              onchange={() => touch(t)}></textarea>
+          {:else}
+            <div class="note-read" role="button" tabindex="0" title="Cliquer pour modifier"
+              onclick={edit} onkeydown={(e) => { if (e.key === 'Enter') edit(); }}>
+              <Note text={t.note} />
+            </div>
+          {/if}
+        </div>
         <label>Priorité
           <select bind:value={t.priority} onchange={() => touch(t)}>
             {#each PRIO as p, i}<option value={i}>{p}</option>{/each}
@@ -145,6 +202,18 @@
             onchange={(e) => { t.result = e.currentTarget.value.trim(); touch(t); }} />
         </label>
       </div>
+      {#if reading}
+        <div class="sheet">
+          <button class="sheet-bg" aria-label="Fermer le plein écran" onclick={() => (reading = false)}></button>
+          <div class="sheet-in">
+            <div class="sheet-head">
+              <b>{t.title}</b>
+              <button class="btn" onclick={() => (reading = false)}>Fermer</button>
+            </div>
+            <div class="sheet-text"><Note text={t.note} /></div>
+          </div>
+        </div>
+      {/if}
       <div class="actions">
         <button class="btn" onclick={() => duplicate(t)} title="Créer une copie de cette tâche">Dupliquer</button>
         <button class="btn" onclick={() => remove(t)}>Supprimer</button>
@@ -205,5 +274,22 @@
   .grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; color: var(--sub); }
   .grid .wide { grid-column: 1 / -1; }
   textarea { resize: vertical; }
+  .note { display: flex; flex-direction: column; gap: 4px; }
+  .note-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; font-weight: 700; color: var(--sub); }
+  .btn.small { padding: 1px 8px; font-size: 11.5px; }
+  .note-read {
+    max-width: 80ch; padding: 7px 10px; cursor: text; text-align: left;
+    border: 1px solid var(--line); border-radius: 10px; background: var(--card);
+    font-size: 14px; font-weight: 400; color: var(--ink); max-height: 70vh; overflow: auto;
+  }
+  .note-read:hover { border-color: var(--accent); }
+  .sheet { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, .45); display: grid; place-items: center; padding: 20px; }
+  .sheet-bg { position: absolute; inset: 0; background: none; border: none; cursor: default; }
+  .sheet-in {
+    position: relative; width: min(900px, 94vw); max-height: 86vh; display: flex; flex-direction: column;
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
+  }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--soft); }
+  .sheet-text { padding: 18px 22px; overflow: auto; font-size: 18px; max-width: 80ch; }
   .actions { display: flex; gap: 8px; justify-content: flex-end; }
 </style>
