@@ -129,6 +129,9 @@ class _NowScreenState extends State<NowScreen> {
 
     return LayoutBuilder(
       builder: (context, box) => ListView(padding: const EdgeInsets.only(bottom: 28), children: [
+        // Le sprint en cours passe à la semaine suivante tout seul ; si le précédent n'a pas
+        // été clôturé, un rappel doux en haut, avec de quoi le faire tout de suite.
+        if (store.lateSprint != null) _LateSprint(store.lateSprint!),
         // Où j'en suis : la date, le compte des blocs, la ligne d'agenda.
         Panel(margin: const EdgeInsets.fromLTRB(16, 2, 16, 6), children: [
           Padding(
@@ -184,9 +187,16 @@ class _NowScreenState extends State<NowScreen> {
                         style: TextStyle(
                             fontSize: 15, fontWeight: FontWeight.w800, color: p.sub)),
                   ),
-                  Text('+${store.valueToday} aujourd\'hui',
-                      style: TextStyle(
-                          fontSize: 13.5, fontWeight: FontWeight.w700, color: p.sub)),
+                  Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Text('+${store.valueToday} aujourd\'hui',
+                        style: TextStyle(
+                            fontSize: 13.5, fontWeight: FontWeight.w700, color: p.sub)),
+                    Text(store.paceLabel,
+                        style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: store.sprintAhead < 0 ? prioColors[0] : _statusColors['tenu'])),
+                  ]),
                 ]),
                 const SizedBox(height: 8),
                 ClipRRect(
@@ -384,6 +394,38 @@ class _Card extends StatelessWidget {
             ),
           ),
         ),
+      ]),
+    );
+  }
+}
+
+/// Rappel doux : le sprint d'avant n'a pas été clôturé. Rien n'est bloqué, le sprint en
+/// cours a bien pris la suite ; c'est juste qu'il manque son bilan.
+class _LateSprint extends StatelessWidget {
+  final String sprint;
+  const _LateSprint(this.sprint);
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final color = prioColors[1];
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+      padding: const EdgeInsets.fromLTRB(13, 10, 10, 10),
+      decoration: BoxDecoration(
+          color: Color.alphaBlend(color.withValues(alpha: .12), p.card),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: color.withValues(alpha: .45))),
+      child: Row(children: [
+        Icon(Icons.flag_circle_rounded, size: 21, color: color),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Text('Le sprint du ${_range(dateOf(sprint))} n\'est pas clôturé.',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: p.ink)),
+        ),
+        TextButton(
+            onPressed: () => openClose(context, sprint),
+            child: const Text('Clôturer', style: TextStyle(fontWeight: FontWeight.w900))),
       ]),
     );
   }

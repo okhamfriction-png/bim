@@ -264,6 +264,13 @@ class Store extends ChangeNotifier {
       .toList()
     ..sort();
 
+  /// Le dernier sprint passé qu'il reste à clôturer : le sprint en cours passe à la semaine
+  /// suivante tout seul, mais un sprint fini sans bilan doit se rappeler à nous.
+  String? get lateSprint {
+    final late = schedule.sprints.where(_late).toList()..sort();
+    return late.isEmpty ? null : late.last;
+  }
+
   /// Sprints clôturés, le plus récent d'abord.
   List<String> get closedSprints =>
       schedule.closures.keys.where(closed).toList()..sort((a, b) => b.compareTo(a));
@@ -580,6 +587,11 @@ class Store extends ChangeNotifier {
         'widget',
         jsonEncode({
           'count': q.length,
+          // Les points du sprint, mis en avant dans le widget : gagnés, engagés, rythme du jour.
+          'pts': valueWeek,
+          'total': sprintTotal,
+          'ahead': sprintAhead,
+          'late': lateSprint != null,
           'tasks': [for (final t in q.take(40)) {'p': t.priority, 't': t.title, 'c': t.cat, 'k': t.kindOf, 'call': t.call}],
           'days': days,
         }));
@@ -761,6 +773,25 @@ class Store extends ChangeNotifier {
   int get sprintTotal {
     final p = plannedIn(current);
     return p > 0 ? p : targetOf(current);
+  }
+
+  /// Le rythme du sprint en cours : les points qu'il faudrait avoir à cet instant pour finir
+  /// ses points engagés dimanche soir, au prorata du temps écoulé depuis lundi 0 h.
+  int get sprintPace {
+    final m = dateOf(current);
+    final part = DateTime.now().difference(m).inMinutes / (7 * 24 * 60);
+    return (sprintTotal * part.clamp(0, 1)).round();
+  }
+
+  /// Points d'avance (positif) ou de retard (négatif) sur ce rythme.
+  int get sprintAhead => valueWeek - sprintPace;
+
+  /// « 3 pts d'avance », « 12 pts de retard », « dans le rythme ».
+  String get paceLabel {
+    final n = sprintAhead;
+    if (n == 0) return 'dans le rythme';
+    final pts = 'pt${n.abs() > 1 ? 's' : ''}';
+    return n > 0 ? '$n $pts d\'avance' : '${-n} $pts de retard';
   }
 
   /// « Il manque 12 points, soit 4 blocs de rue. », vide si la cible est atteinte.

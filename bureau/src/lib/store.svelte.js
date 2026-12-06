@@ -185,6 +185,25 @@ export const current = () => {
 const late = (s) =>
   s < thisMonday() && !closed(s) && (sched().sprints ?? []).includes(s) &&
   app.doc.tasks.some((t) => !t.deleted && t.sprint === s);
+/** Le dernier sprint passé qu'il reste à clôturer (le sprint en cours, lui, avance tout seul). */
+export const lateSprint = () => {
+  const l = (sched().sprints ?? []).filter(late).sort();
+  return l.length ? l[l.length - 1] : null;
+};
+/** Rythme du sprint : les points qu'il faudrait avoir à cet instant, au prorata du temps
+ * écoulé depuis lundi 0 h, pour finir les points engagés dimanche soir. */
+export function sprintPace(s) {
+  const part = (new Date(app.now) - dateOf(s)) / (7 * 86400000);
+  return Math.round(sprintTotal(s) * Math.min(1, Math.max(0, part)));
+}
+/** « 3 pts d'avance », « 12 pts de retard », « dans le rythme ». */
+export function paceLabel(s) {
+  const n = valueWeek() - sprintPace(s);
+  if (n === 0) return 'dans le rythme';
+  const pts = `pt${Math.abs(n) > 1 ? 's' : ''}`;
+  return n > 0 ? `${n} ${pts} d'avance` : `${-n} ${pts} de retard`;
+}
+export const sprintAhead = (s) => valueWeek() - sprintPace(s);
 export const sprintOf = (t) => {
   const s = t.sprint;
   if (!s || closed(s)) return null;

@@ -29,6 +29,17 @@
         android:layout_height="match_parent"
         android:layout_weight="4"
         android:orientation="vertical">
+        <!-- Les points du sprint, en tête : gagnés sur engagés, puis l'avance ou le retard. -->
+        <TextView
+            android:id="@+id/score"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingBottom="6dp"
+            android:textColor="@color/bim_widget_ink"
+            android:textSize="25sp"
+            android:textStyle="bold" />
         <TextView
             android:id="@+id/t1"
             android:layout_width="match_parent"

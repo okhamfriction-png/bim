@@ -1,7 +1,7 @@
 <script>
   import {
     app, sync, thisMonday, sprints, sprintTasks, sprintDone, looseTasks, doneThisWeek, dateOf, addDays,
-    valueWeek, valueToday, sprintTotal, healthTotal, HEALTH, santeLabel, bonus, BONUS_EVERY, targetOf, plannedIn, p0In,
+    valueWeek, valueToday, sprintTotal, lateSprint, paceLabel, sprintAhead, healthTotal, HEALTH, santeLabel, bonus, BONUS_EVERY, targetOf, plannedIn, p0In,
     current, closedSprints, closureOf, velocityLabel, saveUi,
   } from './lib/store.svelte.js';
   import Cloture from './lib/Cloture.svelte';
@@ -70,6 +70,9 @@
   const cur = $derived(current());
   const target = $derived(targetOf(cur));
   const total = $derived(sprintTotal(cur));
+  const tard = $derived(lateSprint()); // sprint passé dont le bilan manque encore
+  const pace = $derived(paceLabel(cur));
+  const ahead = $derived(sprintAhead(cur));
   const value = $derived(valueWeek());
   const sante = $derived(healthTotal(cur));
   const tokens = $derived(bonus());
@@ -145,12 +148,18 @@
           <span class="plan" class:warn={warn(cur)}>{plan(cur)}</span>
           {#if closable(cur)}<button class="btn primary" onclick={() => (closing = cur)}>Clôturer le sprint</button>{/if}
         </div>
+        {#if tard}
+          <div class="tard">
+            <span>🏁 Le sprint du {fmtLong.format(dateOf(tard))} n'est pas clôturé.</span>
+            <button class="btn" onclick={() => (closing = tard)}>Clôturer</button>
+          </div>
+        {/if}
         <div class="score" title="Points gagnés dans le sprint en cours, sur tous ses points engagés ; la cible reste un repère">
           <span class="ball">🏀</span>
           <div class="num">{#key value}<b>{value}</b>{/key}<span>/ {total} pts</span></div>
           <div class="track">
             <div class="bar"><i style="width: {total ? Math.min(100, (100 * value) / total) : 0}%"></i></div>
-            <small>+{valueToday()} aujourd'hui · reste {Math.max(0, target - value)} pour la cible</small>
+            <small>+{valueToday()} aujourd'hui · reste {Math.max(0, target - value)} pour la cible · <b class:retard={ahead < 0} class:avance={ahead >= 0}>{pace}</b></small>
           </div>
           <span class="chip">🌱 Santé {sante}/{7 * HEALTH.length}</span>
         </div>
@@ -270,6 +279,14 @@
   h2 { margin: 0; font-size: 16px; }
   .plan { font-size: 12.5px; font-weight: 700; color: var(--sub); text-align: right; }
   .plan.warn { color: var(--p0); }
+  .tard {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 9px 14px; font-size: 13.5px; font-weight: 700;
+    background: color-mix(in srgb, var(--p1) 14%, var(--card));
+    border-bottom: 1px solid var(--line);
+  }
+  .avance { color: var(--ok); }
+  .retard { color: var(--p0); }
   .score { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
   .score .ball { font-size: 34px; line-height: 1; }
   .score .num { display: flex; align-items: baseline; gap: 7px; white-space: nowrap; }
