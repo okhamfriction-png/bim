@@ -11,6 +11,7 @@
   import Panier from './lib/Panier.svelte';
   import Dictee from './lib/Dictee.svelte';
   import Lanes from './lib/Lanes.svelte';
+  import Jour from './lib/Jour.svelte';
   import Task from './lib/Task.svelte';
   import Agenda from './lib/Agenda.svelte';
   import Settings from './lib/Settings.svelte';
@@ -80,7 +81,7 @@
   const fmtShort = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
   const range = (s) => `${fmtShort.format(dateOf(s))} – ${fmtShort.format(addDays(dateOf(s), 6))}`;
   // Onglets : un bloc seul, ou « Tout » pour ceux cochés dans les réglages.
-  const TABS = [['sprint', 'Sprint'], ['backlog', 'Backlog'], ['agenda', 'Agenda'], ['notes', 'Notes'], ['kpi', 'KPI']];
+  const TABS = [['jour', 'Tout'], ['agenda', 'Agenda'], ['notes', 'Notes'], ['kpi', 'KPI']];
   const show = (k) => (app.ui.focus ? app.ui.focus === k : app.ui.blocks[k]);
   const cols = $derived(TABS.filter(([k]) => show(k)).length);
   function focus(k) {
@@ -123,7 +124,7 @@
       </span>
     </div>
     <nav class="tabs" aria-label="Blocs affichés">
-      <button class:on={!app.ui.focus} onclick={() => focus('')} title="Les blocs cochés dans les réglages">Tout</button>
+      <button class:on={!app.ui.focus} onclick={() => focus('')} title="Les blocs cochés dans les réglages">Mes blocs</button>
       {#each TABS as [k, name]}
         <button class:on={app.ui.focus === k} onclick={() => focus(k)}>{name}</button>
       {/each}
@@ -138,8 +139,24 @@
   </header>
 
   <main style="grid-template-columns: repeat({cols}, minmax(0, 1fr))">
-    {#if show('sprint')}
+    {#if show('jour')}
       <section class="block">
+        <div class="head"><div><h2>Aujourd'hui</h2><span class="muted">Agenda, rappels, tâches, santé</span></div></div>
+        <Jour />
+      </section>
+    {/if}
+
+    {#if show('agenda')}
+      <section class="block">
+        <div class="head"><div><h2>Agenda</h2><span class="muted">Blocs fixes, dates et rappels</span></div></div>
+        <Agenda {said} />
+      </section>
+    {/if}
+
+    {#if show('kpi')}
+      <section class="block">
+        <div class="head"><div><h2>Tableau de bord</h2><span class="muted">Sprint, rangement et chiffres</span></div></div>
+        <div class="scroll">
         <div class="head accent">
           <div>
             <h2>Sprint en cours</h2>
@@ -169,7 +186,7 @@
             <button class="btn" onclick={() => (history = true)}>Historique</button>
           </div>
         {/if}
-        <div class="scroll">
+        <div>
           <Lanes tasks={[...sprintTasks(cur), ...sprintDone(cur)]} sprint={cur} sections />
           {#if doneElsewhere.length}
             <button class="fold" onclick={() => (showDone = !showDone)}>
@@ -181,13 +198,9 @@
           {/if}
           <Sante sprint={cur} />
         </div>
-      </section>
-    {/if}
-
-    {#if show('backlog')}
-      <section class="block">
+      
         <div class="head"><div><h2>Backlog</h2><span class="muted">Sprints à venir et hors sprint</span></div></div>
-        <div class="scroll">
+        <div>
           {#each sprints().filter((s) => s !== cur) as s (s)}
             <div class="sub">
               <b>{s < cur ? 'Sprint à clôturer · ' : 'Sprint du '}{range(s)}</b>
@@ -199,20 +212,9 @@
           <div class="sub"><b>Hors sprint</b><span class="muted">{looseTasks().length} tâches</span></div>
           <Lanes tasks={looseTasks()} sprint={null} />
         </div>
-      </section>
-    {/if}
-
-    {#if show('agenda')}
-      <section class="block">
-        <div class="head"><div><h2>Agenda</h2><span class="muted">Blocs fixes, dates et rappels</span></div></div>
-        <Agenda {said} />
-      </section>
-    {/if}
-
-    {#if show('kpi')}
-      <section class="block">
-        <div class="head"><div><h2>Tableau de bord</h2><span class="muted">Ce qui a été fait, ou pas</span></div></div>
-        <Kpi />
+      
+          <Kpi />
+        </div>
       </section>
     {/if}
 
@@ -236,6 +238,8 @@
 
 <style>
   .app { height: 100%; display: flex; flex-direction: column; }
+  /* Le sprint et le rangement, posés dans le tableau de bord : chacun garde sa largeur. */
+  .scroll > div { min-width: 0; overflow-x: auto; }
   header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; }
   .logo {
     background: var(--accent); color: var(--on-accent); font-weight: 900; font-size: 18px;

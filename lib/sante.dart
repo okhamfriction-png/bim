@@ -486,3 +486,77 @@ class _Lines extends CustomPainter {
   @override
   bool shouldRepaint(_Lines o) => true;
 }
+
+/// Santé des sept derniers jours : une fenêtre qui glisse avec le temps, pas une semaine
+/// du lundi au dimanche. Aujourd'hui en bas, en évidence ; un appui coche une case.
+class SanteSept extends StatefulWidget {
+  const SanteSept({super.key});
+  @override
+  State<SanteSept> createState() => _SanteSeptState();
+}
+
+class _SanteSeptState extends State<SanteSept> {
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final n = DateTime.now();
+    final today = DateTime(n.year, n.month, n.day);
+    final days = [for (var i = 6; i >= 0; i--) _plus(today, -i)];
+    var held = 0;
+    for (final d in days) {
+      for (final k in _keys) {
+        if (store.health(ymd(d), k.$1) == true) held++;
+      }
+    }
+    return Panel(
+      margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+      header: PanelHead('Santé · 7 derniers jours',
+          icon: Icons.spa_rounded,
+          color: santeP,
+          count: '$held/${7 * _keys.length}'),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 8, 4),
+          child: Row(children: [
+            const SizedBox(width: 62),
+            for (final k in _keys)
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _rule(context, k),
+                  child: Tooltip(message: k.$2, child: Icon(k.$4, size: 23, color: k.$3)),
+                ),
+              ),
+          ]),
+        ),
+        for (final day in days)
+          Builder(builder: (context) {
+            final d = ymd(day);
+            final now = d == ymd(today);
+            return Container(
+              color: now ? santeColor.withValues(alpha: .10) : null,
+              padding: const EdgeInsets.only(left: 14, right: 8),
+              child: Row(children: [
+                SizedBox(
+                  width: 62,
+                  child: Text(now ? 'Aujourd\'hui' : '${_short[day.weekday - 1]} ${day.day}',
+                      style: TextStyle(
+                          fontSize: now ? 12.5 : 14.5,
+                          fontWeight: now ? FontWeight.w900 : FontWeight.w600,
+                          color: p.ink)),
+                ),
+                for (final k in _keys)
+                  Expanded(
+                    child: _Box(store.health(d, k.$1), k.$3, () {
+                      HapticFeedback.selectionClick();
+                      store.cycleHealth(d, k.$1);
+                      setState(() {});
+                    }),
+                  ),
+              ]),
+            );
+          }),
+      ],
+    );
+  }
+}

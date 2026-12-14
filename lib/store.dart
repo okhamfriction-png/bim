@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models.dart';
+import 'notifs.dart';
+import 'types.dart';
 
 final store = Store();
 
@@ -592,7 +594,7 @@ class Store extends ChangeNotifier {
           'total': sprintTotal,
           'ahead': sprintAhead,
           'late': lateSprint != null,
-          'tasks': [for (final t in q.take(40)) {'p': t.priority, 't': t.title, 'c': t.cat, 'k': t.kindOf, 'call': t.call}],
+          'tasks': [for (final t in q.take(40)) {'p': t.priority, 't': t.title, 'c': t.cat, 'k': t.kindOf, 'call': t.call, 'ty': typeOf(t)}],
           'days': days,
         }));
     try {
@@ -976,6 +978,8 @@ class Store extends ChangeNotifier {
   void _saveSchedule() {
     schedule.updatedAt = nowMs();
     _changed();
+    // Les rappels ont pu bouger : Android repose ses notifications.
+    syncNotifs(reminders);
   }
 
   /// « J'y suis » : enregistre l'heure de l'appui.
@@ -1002,8 +1006,15 @@ class Store extends ChangeNotifier {
           .compareTo('${b['date']}${'${b['start']}'.padLeft(4, '0')}'));
   }
 
-  /// Crée un rappel, ou corrige celui donné.
-  void saveReminder(Map<String, dynamic>? e, String label, DateTime day, int start) {
+  /// Tous les rappels vivants, santé mise à part : ce que les notifications doivent connaître.
+  List<Map<String, dynamic>> get reminders => schedule.events
+      .where((e) => e['rappel'] == true && e['sante'] == null && e['deleted'] != true)
+      .toList();
+
+  /// Crée un rappel, ou corrige celui donné. `repeat` vide, ou 'semaine', 'mois' ou 'an' :
+  /// un rappel qui revient se repose tout seul à sa date suivante quand on le coche.
+  void saveReminder(Map<String, dynamic>? e, String label, DateTime day, int start,
+      {String repeat = ''}) {
     if (e == null) {
       e = {'id': newId(), 'blockId': null, 'cutEnd': null, 'rappel': true, 'done': false};
       schedule.events.add(e);
@@ -1011,12 +1022,42 @@ class Store extends ChangeNotifier {
     e['label'] = label.trim();
     e['date'] = ymd(day);
     e['start'] = start;
+    if (repeat.isEmpty) {
+      e.remove('repeat');
+    } else {
+      e['repeat'] = repeat;
+    }
     e['at'] = nowMs();
     _saveSchedule();
   }
 
+  /// La date suivante d'un rappel qui revient. Le 31 d'un mois sans 31 recule au dernier jour.
+  static DateTime nextDate(DateTime d, String repeat) {
+    switch (repeat) {
+      case 'semaine':
+        return d.add(const Duration(days: 7));
+      case 'mois':
+        final m = d.month == 12 ? 1 : d.month + 1;
+        final y = d.month == 12 ? d.year + 1 : d.year;
+        final last = DateTime(y, m + 1, 0).day;
+        return DateTime(y, m, d.day > last ? last : d.day);
+      case 'an':
+        return DateTime(d.year + 1, d.month, d.day);
+    }
+    return d;
+  }
+
+  /// Un rappel coché disparaît ; s'il revient, il repart à sa date suivante.
   void toggleReminder(Map<String, dynamic> e) {
-    e['done'] = e['done'] != true;
+    final repeat = '${e['repeat'] ?? ''}';
+    final day = '${e['date'] ?? ''}';
+    if (repeat.isNotEmpty && e['done'] != true && day.isNotEmpty) {
+      e['date'] = ymd(nextDate(dateOf(day), repeat));
+      e['done'] = false;
+      e['lastDone'] = nowMs();
+    } else {
+      e['done'] = e['done'] != true;
+    }
     e['at'] = nowMs();
     _saveSchedule();
   }

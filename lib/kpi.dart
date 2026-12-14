@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'cloture.dart';
 import 'models.dart';
 import 'sante.dart';
+import 'screens.dart';
 import 'store.dart';
 import 'ui.dart';
 
@@ -161,7 +162,10 @@ void openKpi(BuildContext context) =>
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const KpiPage()));
 
 class KpiPage extends StatefulWidget {
-  const KpiPage({super.key});
+  /// Vrai quand le tableau de bord est un onglet de l'appli : il n'a alors ni barre de
+  /// titre ni flèche de retour.
+  final bool tab;
+  const KpiPage({this.tab = false, super.key});
   @override
   State<KpiPage> createState() => _KpiPageState();
 }
@@ -254,14 +258,15 @@ class _KpiPageState extends State<KpiPage> {
             for (final kk in kinds.keys)
               if (k.points.any((w) => (w[kk] ?? 0) > 0)) kk
           ];
-          return Scaffold(
-            appBar: AppBar(title: const Text('Tableau de bord')),
-            body: Center(
+          // Le même tableau de bord en onglet (sans barre de titre) ou en page.
+          final body = Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 640),
                 child: ListView(padding: const EdgeInsets.only(bottom: 28), children: [
+                  // Le sprint en cours vit ici : l'écran Tout ne parle que d'aujourd'hui.
+                  const SprintPanel(),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                     child: Segmented(const {'4': '4 semaines', '8': '8 semaines', '12': '12 semaines'},
                         '$weeks', (v) => setState(() => weeks = int.parse(v)),
                         expand: true),
@@ -392,8 +397,11 @@ class _KpiPageState extends State<KpiPage> {
                       ]),
                 ]),
               ),
-            ),
           );
+          return widget.tab
+              ? body
+              : Scaffold(
+                  appBar: AppBar(title: const Text('Tableau de bord')), body: body);
         },
       );
 }

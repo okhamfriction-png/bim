@@ -46,14 +46,14 @@ export const app = $state({
     theme: 'system', // system | light | dark | auto (selon l'heure)
     darkFrom: 19, // en mode horaire : heure de passage en sombre
     lightFrom: 7, // et de retour en clair
-    blocks: { sprint: true, backlog: false, agenda: true },
+    blocks: { jour: true, agenda: true },
     focus: '', // bloc affiché seul (sprint | backlog | agenda | notes), vide = ceux des réglages
     agendaView: 'semaine', // jour | semaine
     ...read('bim.ui', {}),
   },
 });
 // Un bloc ajouté depuis (les notes) s'affiche même si les réglages enregistrés ne le connaissent pas.
-app.ui.blocks = { notes: true, ...app.ui.blocks };
+app.ui.blocks = { jour: true, notes: true, ...app.ui.blocks };
 
 setInterval(() => (app.now = Date.now()), 60000);
 
@@ -501,8 +501,8 @@ function touchReminder(e) {
   app.doc.schedule.updatedAt = e.at;
   changed();
 }
-/** Crée un rappel, ou corrige celui donné. */
-export function saveReminder(e, label, day, start) {
+/** Crée un rappel, ou corrige celui donné. `repeat` : '', 'semaine', 'mois' ou 'an'. */
+export function saveReminder(e, label, day, start, repeat = '') {
   const sc = (app.doc.schedule ??= {});
   if (!e) {
     sc.events = [...(sc.events ?? []), { id: newId(), blockId: null, cutEnd: null, rappel: true, done: false }];
@@ -511,10 +511,29 @@ export function saveReminder(e, label, day, start) {
   e.label = label.trim();
   e.date = ymd(day);
   e.start = start;
+  if (repeat) e.repeat = repeat;
+  else delete e.repeat;
   touchReminder(e);
 }
+/** La date suivante d'un rappel qui revient ; le 31 recule au dernier jour du mois. */
+export function nextDate(d, repeat) {
+  if (repeat === 'semaine') return addDays(d, 7);
+  if (repeat === 'mois') {
+    const last = new Date(d.getFullYear(), d.getMonth() + 2, 0).getDate();
+    return new Date(d.getFullYear(), d.getMonth() + 1, Math.min(d.getDate(), last));
+  }
+  if (repeat === 'an') return new Date(d.getFullYear() + 1, d.getMonth(), d.getDate());
+  return d;
+}
+/** Un rappel coché disparaît ; s'il revient, il repart à sa date suivante. */
 export function toggleReminder(e) {
-  e.done = !e.done;
+  if (e.repeat && !e.done && e.date) {
+    e.date = ymd(nextDate(dateOf(e.date), e.repeat));
+    e.done = false;
+    e.lastDone = Date.now();
+  } else {
+    e.done = !e.done;
+  }
   touchReminder(e);
 }
 /** Supprimé : gardé sans date un mois, pour que la suppression gagne sur les autres appareils. */
@@ -542,7 +561,7 @@ export function touch(t) {
   changed();
 }
 
-export function addTask(title, { priority = 2, domain = 'Contenu', sprint = null } = {}) {
+export function addTask(title, { priority = 2, domain = 'Contenu', sprint = null, meta = null, call = false } = {}) {
   const s = title.trim();
   if (!s) return;
   const now = Date.now();
@@ -560,11 +579,13 @@ export function addTask(title, { priority = 2, domain = 'Contenu', sprint = null
     updatedAt: now,
     doneAt: null,
     pickedOn: null,
-    call: false,
+    call,
     sprint,
     deleted: false,
+    ...(meta ? { meta } : {}),
   });
   changed();
+  return app.doc.tasks.at(-1);
 }
 export function complete(t) {
   t.doneAt = Date.now();

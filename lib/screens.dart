@@ -5,19 +5,11 @@ import 'cloture.dart';
 import 'defi.dart';
 import 'models.dart';
 import 'rappels.dart';
-import 'sante.dart';
 import 'store.dart';
 import 'ui.dart';
 
 DateTime _day(DateTime d, [int plus = 0]) => DateTime(d.year, d.month, d.day + plus);
 
-const _statusNames = {
-  'tenu': 'Tenu',
-  'manque': 'Manqué',
-  'ouvert': 'Maintenant',
-  'attente': 'À venir',
-  'hors': 'Non compté',
-};
 const _statusColors = {
   'tenu': Color(0xFF22C55E),
   'manque': Color(0xFFEF4444),
@@ -78,27 +70,11 @@ class _CutAsk extends StatelessWidget {
 
 // ---------------------------------------------------------------- Maintenant
 
-class NowScreen extends StatefulWidget {
-  const NowScreen({super.key});
-  @override
-  State<NowScreen> createState() => _NowScreenState();
-}
-
-class _NowScreenState extends State<NowScreen> {
-  bool bim = false;
-
-  void done(Task t) {
-    HapticFeedback.mediumImpact();
-    store.complete(t);
-    cheer();
-  }
-
-  void cheer() {
-    setState(() => bim = true);
-    Future.delayed(const Duration(milliseconds: 750), () {
-      if (mounted) setState(() => bim = false);
-    });
-  }
+/// Le sprint en cours, rangé dans le tableau de bord : score, rythme, jetons, blocs tenus,
+/// revue du dimanche et accès au rangement des sprints. L'écran Tout, lui, ne parle que
+/// d'aujourd'hui.
+class SprintPanel extends StatelessWidget {
+  const SprintPanel({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -110,300 +86,144 @@ class _NowScreenState extends State<NowScreen> {
     final cur = occs.where((o) => o.start <= m && m < o.end).firstOrNull;
     final (held, planned) = s.count(Schedule.mondayOf(now));
     final ask = _cutToAsk(now);
-
-    // Ligne d'agenda : le bloc en cours, sinon le prochain.
     final st = cur == null ? null : s.statusOf(cur);
-    final nxt = occs.where((o) => o.start > m).firstOrNull;
-    final agenda = [
-      if (cur != null)
-        '${s.labelOf(cur)} jusqu\'à ${hm(cur.end)}'
-      else if (nxt != null)
-        '${s.labelOf(nxt)} à ${hm(nxt.start)}, dans ${dur(nxt.start - m)}',
-      for (final e in s.eventsOn(now)) '${e['label']} à ${hm((e['start'] as num).toInt())}',
-    ].join('  ·  ');
     final review = now.weekday == 7 && s.reviewedOn != ymd(now);
-
-    // La tâche en gros plan, puis le reste du sprint par priorité.
-    final queue = store.queue;
     Widget pad(Widget w) => Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: w);
 
-    return LayoutBuilder(
-      builder: (context, box) => ListView(padding: const EdgeInsets.only(bottom: 28), children: [
-        // Le sprint en cours passe à la semaine suivante tout seul ; si le précédent n'a pas
-        // été clôturé, un rappel doux en haut, avec de quoi le faire tout de suite.
-        if (store.lateSprint != null) _LateSprint(store.lateSprint!),
-        // Où j'en suis : la date, le compte des blocs, la ligne d'agenda.
-        Panel(margin: const EdgeInsets.fromLTRB(16, 2, 16, 6), children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
-            child: Row(children: [
-              Expanded(
-                  child: Text(longDate(now),
-                      style: TextStyle(
-                          fontSize: 15.5, fontWeight: FontWeight.w800, color: p.ink))),
-              if (planned > 0)
-                Pill('Blocs tenus  $held / $planned', _statusColors['tenu']!,
-                    icon: Icons.check_circle_rounded),
-            ]),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 9, 12, 9),
-            child: Row(children: [
-              Icon(Icons.emoji_events_rounded, size: 19, color: p.accent),
+    return Column(children: [
+      if (store.lateSprint != null) SprintRappel(store.lateSprint!),
+      Panel(margin: const EdgeInsets.fromLTRB(16, 2, 16, 6), children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
+          child: Row(children: [
+            Expanded(
+                child: Text('Sprint du ${_range(dateOf(store.current))}',
+                    style:
+                        TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: p.ink))),
+            if (planned > 0)
+              Pill('Blocs tenus  $held / $planned', _statusColors['tenu']!,
+                  icon: Icons.check_circle_rounded),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 9, 12, 9),
+          child: Row(children: [
+            Icon(Icons.emoji_events_rounded, size: 19, color: p.accent),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text('Score  ${store.weekScore} pts',
+                  style: TextStyle(
+                      fontSize: 14.5, fontWeight: FontWeight.w800, color: p.ink)),
+            ),
+            if (store.sprintGrade != null) Pill('Sprint  ${store.sprintGrade} / 100', p.accent),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 9, 12, 10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Icon(Icons.stars_rounded, size: 19, color: _statusColors['tenu']),
               const SizedBox(width: 9),
               Expanded(
                 child: Text.rich(
-                  TextSpan(children: [
-                    TextSpan(
-                        text: 'Score  ${store.weekScore} pts',
-                        style: const TextStyle(fontWeight: FontWeight.w800)),
-                  ]),
-                  style: TextStyle(fontSize: 14.5, color: p.ink),
-                ),
+                    TextSpan(children: [
+                      TextSpan(
+                          text: '${store.valueWeek}',
+                          style: TextStyle(
+                              fontSize: 34,
+                              height: 1,
+                              fontWeight: FontWeight.w900,
+                              color: _statusColors['tenu'])),
+                      TextSpan(text: '  / ${store.sprintTotal} pts'),
+                    ]),
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.sub)),
               ),
-              if (store.sprintGrade != null)
-                Pill('Sprint  ${store.sprintGrade} / 100', p.accent),
+              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Text('+${store.valueToday} aujourd\'hui',
+                    style:
+                        TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: p.sub)),
+                Text(store.paceLabel,
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: store.sprintAhead < 0 ? prioColors[0] : _statusColors['tenu'])),
+              ]),
             ]),
-          ),
-          if (store.sprints.contains(store.current) || store.valueWeek > 0)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 9, 12, 10),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Row(children: [
-                  Icon(Icons.stars_rounded, size: 19, color: _statusColors['tenu']),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Text.rich(
-                        TextSpan(children: [
-                          TextSpan(
-                              text: '${store.valueWeek}',
-                              style: TextStyle(
-                                  fontSize: 34,
-                                  height: 1,
-                                  fontWeight: FontWeight.w900,
-                                  color: _statusColors['tenu'])),
-                          TextSpan(text: '  / ${store.sprintTotal} pts'),
-                        ]),
-                        style: TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.w800, color: p.sub)),
-                  ),
-                  Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Text('+${store.valueToday} aujourd\'hui',
-                        style: TextStyle(
-                            fontSize: 13.5, fontWeight: FontWeight.w700, color: p.sub)),
-                    Text(store.paceLabel,
-                        style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w800,
-                            color: store.sprintAhead < 0 ? prioColors[0] : _statusColors['tenu'])),
-                  ]),
-                ]),
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(99),
-                  child: LinearProgressIndicator(
-                      value: store.sprintTotal == 0
-                          ? 0
-                          : (store.valueWeek / store.sprintTotal).clamp(0, 1),
-                      minHeight: 6,
-                      backgroundColor: p.line,
-                      color: _statusColors['tenu']),
-                ),
-                const SizedBox(height: 8),
-                const BonusRow(),
-              ]),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: LinearProgressIndicator(
+                  value: store.sprintTotal == 0
+                      ? 0
+                      : (store.valueWeek / store.sprintTotal).clamp(0, 1),
+                  minHeight: 6,
+                  backgroundColor: p.line,
+                  color: _statusColors['tenu']),
             ),
-          if (agenda.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 9, 10, 9),
-              child: Row(children: [
-                Icon(cur != null ? Icons.lock_clock_rounded : Icons.schedule,
-                    size: 19, color: cur != null ? _statusColors[st] : p.sub),
-                const SizedBox(width: 9),
-                Expanded(
-                    child: Text(agenda,
-                        style: TextStyle(
-                            fontSize: 14.5, fontWeight: FontWeight.w600, color: p.ink))),
-                if (st == 'ouvert')
-                  FilledButton(
-                      onPressed: () {
-                        HapticFeedback.mediumImpact();
-                        store.check(cur!);
-                      },
-                      style: FilledButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 16)),
-                      child: const Text('J\'y suis',
-                          style: TextStyle(fontWeight: FontWeight.w900)))
-                else if (st == 'tenu' || st == 'manque')
-                  Pill(_statusNames[st]!, _statusColors[st]!),
-              ]),
-            ),
-        ]),
-        if (ask != null) pad(_CutAsk(ask)),
-        if (review)
-          pad(Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: FilledButton.icon(
-                onPressed: () => openReview(context),
-                icon: const Icon(Icons.fact_check_rounded),
-                label: const Text('Faire la revue de la semaine',
-                    style: TextStyle(fontWeight: FontWeight.w800))),
-          )),
-        const SizedBox(height: 8),
-        if (queue.isEmpty)
-          pad(SizedBox(
-              height: (box.maxHeight * .5).clamp(280.0, 460.0),
-              child: const _Empty(key: ValueKey('vide'))))
-        else
-          Panel(
-            margin: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-            header: PanelHead('À faire dans le sprint',
-                icon: Icons.flag_rounded, color: p.accent, count: '${queue.length}'),
-            children: [
-              _DragList([...queue, ...store.sprintComplete(store.current)], sections: true)
-            ],
-          ),
-        if (store.sprints.contains(store.current)) SantePanel(store.current),
-        const RemindersPanel(), // tout en bas : ce qui reste à cocher aujourd'hui
-      ]),
-    );
-  }
-}
-
-/// La tâche en gros plan (plus affichée : Maintenant montre la liste du sprint).
-// ignore: unused_element
-class _Card extends StatelessWidget {
-  final Task task;
-  final VoidCallback onDone, onSub;
-  const _Card({required this.task, required this.onDone, required this.onSub, super.key});
-  @override
-  Widget build(BuildContext context) {
-    final p = Pal.of(context);
-    final t = task;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      width: double.infinity,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: p.card,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: p.line),
-        boxShadow: dark
-            ? null
-            : [
-                BoxShadow(
-                    color: const Color(0xFF101828).withValues(alpha: .10),
-                    blurRadius: 28,
-                    offset: const Offset(0, 10))
-              ],
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Container(height: 5, color: prioColors[t.priority]),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 6, 0),
-          child: Row(children: [
-            Expanded(
-              child: Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    PrioChip(t.priority),
-                    Pill(t.cat, domainOf(t.cat), icon: iconOf(t.cat)),
-                    if (t.call) Pill('Appel', prioColors[1], icon: Icons.phone_in_talk_rounded),
-                    if (store.valueLabel(t).isNotEmpty)
-                      Pill(store.valueLabel(t), _statusColors['tenu']!, icon: Icons.stars_rounded),
-                  ]),
-            ),
-            IconButton(
-                tooltip: 'Modifier',
-                onPressed: () => sheet(context, TaskSheet(task: t)),
-                icon: Icon(Icons.edit_outlined, size: 21, color: p.sub)),
+            const SizedBox(height: 8),
+            const BonusRow(),
           ]),
         ),
-        Expanded(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
-              child: Column(children: [
-                Text(t.title,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                        fontSize: t.title.length > 60 ? 24 : 31,
-                        height: 1.15,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -.6,
-                        color: p.ink)),
-                if (t.note.isNotEmpty || t.links.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 14),
-                    child: TaskBody(t,
-                        align: !t.whole && t.note.length > 160 ? TextAlign.start : TextAlign.center),
-                  ),
-                if (t.source.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text('via ${t.source}',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: p.sub, fontSize: 13)),
-                  ),
-              ]),
-            ),
-          ),
-        ),
-        if (t.subs.isNotEmpty)
-          Container(
-            margin: const EdgeInsets.fromLTRB(14, 4, 14, 4),
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-            decoration: BoxDecoration(
-                color: p.soft,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: p.line)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(children: [
-                Text('PROCHAINE SOUS-TÂCHE',
-                    style: TextStyle(
-                        fontSize: 11.5,
-                        letterSpacing: .6,
-                        fontWeight: FontWeight.w800,
-                        color: p.sub)),
-                const Spacer(),
-                SubProgress(t, width: 64),
-              ]),
-              if (t.nextSub != null)
-                SubCheck(t, t.nextSub!, onChanged: onSub)
-              else
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text('Toutes cochées.', style: TextStyle(color: p.sub)),
-                ),
+        if (cur != null && st == 'ouvert')
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 9, 10, 9),
+            child: Row(children: [
+              Icon(Icons.lock_clock_rounded, size: 19, color: _statusColors[st]),
+              const SizedBox(width: 9),
+              Expanded(
+                  child: Text('${s.labelOf(cur)} jusqu\'à ${hm(cur.end)}',
+                      style: TextStyle(
+                          fontSize: 14.5, fontWeight: FontWeight.w600, color: p.ink))),
+              FilledButton(
+                  onPressed: () {
+                    HapticFeedback.mediumImpact();
+                    store.check(cur);
+                  },
+                  style: FilledButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 16)),
+                  child:
+                      const Text('J\'y suis', style: TextStyle(fontWeight: FontWeight.w900))),
             ]),
           ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
-          child: SizedBox(
-            height: 58,
-            child: FilledButton.icon(
-              onPressed: onDone,
-              icon: const Icon(Icons.check_rounded, size: 28),
-              label: const Text('Terminé',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
-              style: FilledButton.styleFrom(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-            ),
-          ),
-        ),
       ]),
-    );
+      if (ask != null) pad(_CutAsk(ask)),
+      if (review)
+        pad(Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: FilledButton.icon(
+              onPressed: () => openReview(context),
+              icon: const Icon(Icons.fact_check_rounded),
+              label: const Text('Faire la revue de la semaine',
+                  style: TextStyle(fontWeight: FontWeight.w800))),
+        )),
+      pad(Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: OutlinedButton.icon(
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const BacklogPage())),
+            icon: const Icon(Icons.swap_vert_rounded, size: 19),
+            label: const Text('Ranger les sprints',
+                style: TextStyle(fontWeight: FontWeight.w800))),
+      )),
+    ]);
   }
 }
 
-/// Rappel doux : le sprint d'avant n'a pas été clôturé. Rien n'est bloqué, le sprint en
-/// cours a bien pris la suite ; c'est juste qu'il manque son bilan.
-class _LateSprint extends StatelessWidget {
+/// Le rangement des tâches par sprint : plus dans le menu, mais toujours là quand il range.
+class BacklogPage extends StatelessWidget {
+  const BacklogPage({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Ranger les sprints')),
+        body: ListenableBuilder(
+            listenable: store, builder: (context, _) => const BacklogScreen()),
+      );
+}
+
+class SprintRappel extends StatelessWidget {
   final String sprint;
-  const _LateSprint(this.sprint);
+  const SprintRappel(this.sprint, {super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -430,45 +250,6 @@ class _LateSprint extends StatelessWidget {
     );
   }
 }
-
-class _Empty extends StatelessWidget {
-  const _Empty({super.key});
-  @override
-  Widget build(BuildContext context) {
-    final p = Pal.of(context);
-    final none = !store.sprints.contains(store.current);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-          color: p.card,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: p.line)),
-      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        Container(
-          width: 72,
-          height: 72,
-          decoration: BoxDecoration(
-              color: p.accent.withValues(alpha: .18), shape: BoxShape.circle),
-          child: Icon(Icons.flag_rounded, size: 36, color: p.accent),
-        ),
-        const SizedBox(height: 16),
-        Text(none ? 'Pas de sprint cette semaine' : 'Sprint vide',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900, color: p.ink)),
-        const SizedBox(height: 6),
-        Text(
-            none
-                ? 'Crée le sprint dans le Backlog et ranges-y tes tâches.'
-                : 'Range des tâches dans le sprint depuis le Backlog.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: p.sub, fontSize: 15)),
-      ]),
-    );
-  }
-}
-
-// ---------------------------------------------------------------- Backlog
 
 class BacklogScreen extends StatefulWidget {
   const BacklogScreen({super.key});

@@ -11,7 +11,9 @@ import 'liaison.dart';
 import 'liaison_code.dart';
 import 'notes.dart';
 import 'notes_screen.dart';
+import 'notifs.dart';
 import 'screens.dart';
+import 'tout.dart';
 import 'store.dart';
 import 'ui.dart';
 import 'url_io.dart' if (dart.library.js_interop) 'url_web.dart';
@@ -148,6 +150,8 @@ class _ShellState extends State<Shell> {
       store.sync();
       notes.sync();
       courses.sync();
+      // Les rappels à venir sont posés auprès d'Android : ils sonneront appli fermée.
+      syncNotifs(store.reminders);
       consignes.refresh();
     });
   }
@@ -217,11 +221,6 @@ class _ShellState extends State<Shell> {
                       onPressed: () => openDictation(context),
                       icon: Icon(Icons.mic_rounded, color: p.ink),
                     ),
-                    IconButton(
-                      tooltip: 'Tableau de bord',
-                      onPressed: () => openKpi(context),
-                      icon: Icon(Icons.insights_rounded, color: p.sub),
-                    ),
                     if (consignes.all.isNotEmpty)
                       IconButton(
                         tooltip: 'Consignes à l\'agent',
@@ -229,7 +228,7 @@ class _ShellState extends State<Shell> {
                             .push(MaterialPageRoute(builder: (_) => const ConsignesPage())),
                         icon: Icon(Icons.smart_toy_rounded, color: p.sub),
                       ),
-                    if (tab == 3 && notes.unlocked)
+                    if (tab == 2 && notes.unlocked)
                       IconButton(
                         tooltip: 'Nouvelle note',
                         onPressed: () => sheet(context, const NoteSheet()),
@@ -253,10 +252,10 @@ class _ShellState extends State<Shell> {
                 Expanded(
                   child: IndexedStack(index: tab, children: [
                     // Non const : chaque écran se redessine quand le store change.
-                    NowScreen(key: const ValueKey('now')),
-                    BacklogScreen(key: const ValueKey('backlog')),
+                    ToutScreen(key: const ValueKey('tout')),
                     AgendaScreen(key: const ValueKey('agenda')),
                     NotesScreen(key: const ValueKey('notes')),
+                    KpiPage(key: const ValueKey('kpi'), tab: true),
                   ]),
                 ),
               ]),
@@ -271,10 +270,10 @@ class _ShellState extends State<Shell> {
           selectedIndex: tab,
           onDestinationSelected: (i) => setState(() => tab = i),
           destinations: const [
-            NavigationDestination(icon: Icon(Icons.bolt_rounded), label: 'Maintenant'),
-            NavigationDestination(icon: Icon(Icons.format_list_bulleted_rounded), label: 'Backlog'),
+            NavigationDestination(icon: Icon(Icons.bolt_rounded), label: 'Tout'),
             NavigationDestination(icon: Icon(Icons.calendar_month_rounded), label: 'Agenda'),
             NavigationDestination(icon: Icon(Icons.sticky_note_2_rounded), label: 'Notes'),
+            NavigationDestination(icon: Icon(Icons.insights_rounded), label: 'KPI'),
           ],
         )),
       ),

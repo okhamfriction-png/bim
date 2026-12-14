@@ -32,20 +32,20 @@ class BimWidget : AppWidgetProvider() {
         private val taskIds = intArrayOf(
             R.id.t1, R.id.t2, R.id.t3, R.id.t4, R.id.t5, R.id.t6, R.id.t7, R.id.t8, R.id.t9
         )
-        private val prioColors = intArrayOf(
-            0xFFEF4444.toInt(), 0xFFF97316.toInt(), 0xFF3B82F6.toInt(), 0xFF64748B.toInt(), 0xFF94A3B8.toInt()
+        /** Les six types de l'écran Tout : icône et couleur, les mêmes que dans l'appli. */
+        private fun typeLook(ty: String): Pair<String, Int> = when (ty) {
+            "appel" -> Pair("📞", 0xFFEF4444.toInt())
+            "video" -> Pair("🎬", 0xFF8B5CF6.toInt())
+            "micro" -> Pair("🎤", 0xFF0EA5E9.toInt())
+            "maxime" -> Pair("🪧", 0xFFF59E0B.toInt())
+            "rappel" -> Pair("🔔", 0xFF10B981.toInt())
+            else -> Pair("📄", 0xFF94A3B8.toInt())
+        }
+        private val typeNames = mapOf(
+            "appel" to "Appel", "video" to "Vidéo", "micro" to "Micro",
+            "maxime" to "Maxime", "rappel" to "Rappel", "admin" to "Admin"
         )
         private val agendaIds = intArrayOf(R.id.a1, R.id.a2, R.id.a3)
-        /** Fond et icône d'une tâche d'après sa catégorie. */
-        private fun look(cat: String, call: Boolean): Pair<Int, String> = when {
-            call -> Pair(R.drawable.bim_w_mission, "📞")
-            cat == "Mission" -> Pair(R.drawable.bim_w_mission, "💼")
-            cat == "Contenu" -> Pair(R.drawable.bim_w_contenu, "🎬")
-            cat == "Destiny" -> Pair(R.drawable.bim_w_destiny, "🎭")
-            cat == "Parking" -> Pair(R.drawable.bim_w_parking, "🅿️")
-            else -> Pair(R.drawable.bim_w_personnel, "📘")
-        }
-
         fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, BimWidget::class.java))
@@ -110,22 +110,13 @@ class BimWidget : AppWidgetProvider() {
                     views.setViewVisibility(taskIds[i], View.GONE)
                     continue
                 }
-                val (_, catIcon) = look(t.optString("c", "Personnel"), t.optBoolean("call", false))
-                // Le type de tâche donne l'icône ; sinon celle de la catégorie.
-                val icon = if (t.optBoolean("call", false)) catIcon else when (t.optString("k", "")) {
-                    "rue" -> "🚶"
-                    "paris" -> "🎥"
-                    "montee" -> "🎬"
-                    "short" -> "📱"
-                    "rangement" -> "🗂️"
-                    "echauffement" -> "🔥"
-                    else -> catIcon
-                }
-                // Icône, priorité en couleur, titre : pas de fond.
-                val prio = t.optInt("p", 2).coerceIn(0, 4)
-                val line = SpannableString("$icon  P$prio  ${t.optString("t")}")
+                // Le type dit tout : son icône, son nom court dans sa couleur, puis le titre.
+                val ty = t.optString("ty", "admin")
+                val (icon, color) = typeLook(ty)
+                val name = typeNames[ty] ?: "Admin"
+                val line = SpannableString("$icon  $name  ${t.optString("t")}")
                 val at = icon.length + 2
-                line.setSpan(ForegroundColorSpan(prioColors[prio]), at, at + 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                line.setSpan(ForegroundColorSpan(color), at, at + name.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 views.setTextViewText(taskIds[i], line)
                 views.setViewVisibility(taskIds[i], View.VISIBLE)
             }
