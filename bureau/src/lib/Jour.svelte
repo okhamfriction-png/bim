@@ -46,6 +46,12 @@
   let rhythm = $state(false); // déplie les tâches qui reviennent un autre jour
   let adding = $state(''); // '' | 'tache' | 'rappel' : la saisie ouverte en bas
   let counting = $state(null); // la tâche dont on saisit le compte du jour
+  let openSubs = $state(new Set()); // les sous-tâches dont le texte est déplié
+  function flipSub(key) {
+    const n = new Set(openSubs);
+    n.has(key) ? n.delete(key) : n.add(key);
+    openSubs = n;
+  }
   const DAYS7 = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
   // Cocher : d'un geste si la tâche dit juste oui ou non, par la fenêtre si elle compte.
@@ -154,7 +160,7 @@
           {/if}
           {#if counts(t)}<span class="when">{countOn(t, now)}{countGoal(t) ? `/${countGoal(t)}` : ''}</span>{/if}
           {#if repeats(t)}<span class="when" title="Elle revient {repeatLabel(t)}">↻</span>{/if}
-          {#if (t.subs ?? []).length}<span class="when">{(t.subs ?? []).filter((s) => s.done).length}/{(t.subs ?? []).length}</span>{/if}
+          {#if (t.subs ?? []).length && !counts(t)}<span class="when">{(t.subs ?? []).filter((s) => s.done).length}/{(t.subs ?? []).length}</span>{/if}
         </button>
       </div>
       {#if open === t.id}
@@ -166,7 +172,7 @@
             <div class="week">
               {#each DAYS7 as letter, i}
                 {@const d = addDays(mon, i)}
-                {@const ahead = ymd(d) > ymd(now)}
+                {@const ahead = ymd(d) >= ymd(now)}
                 {@const wanted = dueOn(t, d)}
                 {@const ok = doneDay(t, d)}
                 {@const missed = wanted && !ok && !ahead}
@@ -191,8 +197,28 @@
             <Note text={String(t.meta[key])} />
           {/each}
           {#if t.note}<Note text={t.note} />{/if}
+          <!-- Une sous-tâche peut porter un texte (un script) : la ligne se déplie pour le lire. -->
           {#each (t.subs ?? []) as s}
-            <button class="sub" onclick={() => toggleSub(t, s)}>{s.done ? '☑' : '☐'} {s.title}</button>
+            {@const key = t.id + '|' + s.title}
+            <div class="subline">
+              <button class="sub" onclick={() => toggleSub(t, s)}>{s.done ? '☑' : '☐'}</button>
+              <button class="sub grow" class:done={s.done}
+                onclick={() => (s.note ? flipSub(key) : toggleSub(t, s))}>
+                {s.title}
+              </button>
+              {#if s.note}
+                <button class="sub" aria-label={openSubs.has(key) ? 'Replier' : 'Lire le texte'}
+                  onclick={() => flipSub(key)}>
+                  {openSubs.has(key) ? '▴' : '▾'}
+                </button>
+              {/if}
+            </div>
+            {#if s.note && openSubs.has(key)}
+              <div class="script">
+                <Note text={s.note} />
+                <button class="copy" onclick={() => navigator.clipboard.writeText(s.note.trim())}>Copier</button>
+              </div>
+            {/if}
           {/each}
           {#each t.links ?? [] as u}<a class="link" href={u} target="_blank" rel="noreferrer">{u}</a>{/each}
         </div>
@@ -369,6 +395,13 @@
          font: inherit; font-weight: 800; cursor: pointer; }
   .big:hover { border-color: var(--c); }
   .big.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
+  .subline { display: flex; align-items: flex-start; gap: 4px; }
+  .subline .grow { flex: 1; text-align: left; }
+  .subline .grow.done { text-decoration: line-through; color: var(--sub); }
+  .script { margin: 0 0 10px 22px; padding: 10px 12px 4px; border-radius: 12px;
+            background: color-mix(in srgb, var(--sub) 8%, transparent); }
+  .copy { display: block; margin-left: auto; background: none; border: none; font: inherit;
+          font-size: 13px; font-weight: 800; color: var(--sub); cursor: pointer; padding: 4px; }
   .dead { font-size: 11.5px; font-weight: 900; white-space: nowrap; border-radius: 99px;
           padding: 2px 8px; border: 1.2px solid var(--sub); color: var(--sub); }
   .dead.warn { border-color: #f59e0b; color: #f59e0b; background: color-mix(in srgb, #f59e0b 14%, transparent); }

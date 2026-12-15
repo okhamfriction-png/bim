@@ -644,7 +644,7 @@ class WeekDots extends StatelessWidget {
         for (var i = 0; i < 7; i++)
           Builder(builder: (context) {
             final d = DateTime(mon.year, mon.month, mon.day + i);
-            final ahead = d.isAfter(today);
+            final ahead = !d.isBefore(today); // aujourd'hui compris : la journée n'est pas finie
             final born = task.repeatFrom;
             final before = d.isBefore(DateTime(born.year, born.month, born.day));
             final wanted = !before && task.dueOn(d, kids: store.kidsOn(d));
@@ -734,6 +734,7 @@ class TaskLine extends StatefulWidget {
 
 class _TaskLineState extends State<TaskLine> {
   bool open = false;
+  final Set<String> openSubs = {}; // les sous-tâches dont le texte est déplié
 
   @override
   Widget build(BuildContext context) {
@@ -795,7 +796,7 @@ class _TaskLineState extends State<TaskLine> {
                 padding: const EdgeInsets.only(left: 6),
                 child: Icon(Icons.autorenew_rounded, size: 16, color: p.sub),
               ),
-            if (t.subs.isNotEmpty)
+            if (t.subs.isNotEmpty && !t.counts)
               Padding(
                 padding: const EdgeInsets.only(left: 6),
                 child: Text(t.progress,
@@ -884,33 +885,103 @@ class _TaskLineState extends State<TaskLine> {
               TaskBody(t),
             ],
             // Les sous-tâches restent cochables : c'est elles qui disent ce qui est livré.
+            // Celles qui portent un texte (un script, un plan) se déplient pour le lire.
             for (final s in t.subs)
-              InkWell(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  store.toggleSub(t, s);
-                  widget.onDone();
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 5),
-                  child: Row(children: [
-                    Icon(
-                        s.done
-                            ? Icons.check_circle_rounded
-                            : Icons.radio_button_unchecked_rounded,
-                        size: 19,
-                        color: s.done ? const Color(0xFF22C55E) : p.sub),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(s.title,
-                          style: TextStyle(
-                              fontSize: 14,
-                              color: s.done ? p.sub : p.ink,
-                              decoration: s.done ? TextDecoration.lineThrough : null)),
+              Builder(builder: (context) {
+                final shown = openSubs.contains(s.title);
+                return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    child: Row(children: [
+                      InkWell(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          store.toggleSub(t, s);
+                          widget.onDone();
+                        },
+                        customBorder: const CircleBorder(),
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: Icon(
+                              s.done
+                                  ? Icons.check_circle_rounded
+                                  : Icons.radio_button_unchecked_rounded,
+                              size: 19,
+                              color: s.done ? const Color(0xFF22C55E) : p.sub),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: s.hasNote
+                              ? () => setState(() =>
+                                  shown ? openSubs.remove(s.title) : openSubs.add(s.title))
+                              : null,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Text(s.title,
+                                style: TextStyle(
+                                    fontSize: 14,
+                                    color: s.done ? p.sub : p.ink,
+                                    decoration:
+                                        s.done ? TextDecoration.lineThrough : null)),
+                          ),
+                        ),
+                      ),
+                      if (s.hasNote)
+                        IconButton(
+                          onPressed: () => setState(() =>
+                              shown ? openSubs.remove(s.title) : openSubs.add(s.title)),
+                          icon: Icon(
+                              shown
+                                  ? Icons.keyboard_arrow_up_rounded
+                                  : Icons.keyboard_arrow_down_rounded,
+                              size: 20,
+                              color: p.sub),
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                          tooltip: shown ? 'Replier' : 'Lire le texte',
+                        ),
+                    ]),
+                  ),
+                  if (s.hasNote && shown)
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(left: 27, bottom: 8),
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+                      decoration: BoxDecoration(
+                        color: p.sub.withValues(alpha: .07),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        SelectableText(s.note.trim(),
+                            style: TextStyle(fontSize: 14, height: 1.4, color: p.ink)),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton.icon(
+                            onPressed: () {
+                              Clipboard.setData(ClipboardData(text: s.note.trim()));
+                              ScaffoldMessenger.of(context)
+                                ..hideCurrentSnackBar()
+                                ..showSnackBar(const SnackBar(
+                                    content: Text('Script copié'),
+                                    duration: Duration(seconds: 1)));
+                            },
+                            icon: const Icon(Icons.copy_rounded, size: 16),
+                            label: const Text('Copier'),
+                            style: TextButton.styleFrom(
+                                foregroundColor: p.sub,
+                                visualDensity: VisualDensity.compact,
+                                textStyle: const TextStyle(
+                                    fontSize: 13, fontWeight: FontWeight.w800)),
+                          ),
+                        ),
+                      ]),
                     ),
-                  ]),
-                ),
-              ),
+                ]);
+              }),
           ]),
         ),
     ]);

@@ -59,9 +59,18 @@ class Sub {
   bool done;
   int? doneAt; // instant où la case a été cochée
   String result; // résultat propre à la sous-tâche (score d'une prise d'échauffement)
+  String note; // le texte long de la sous-tâche : un script, un plan, des consignes
   Map<String, dynamic> data; // résultat chiffré d'un bloc de rue (clés de `blockFields`)
-  Sub(this.title, {this.done = false, this.doneAt, this.result = '', Map<String, dynamic>? data})
+  Sub(this.title,
+      {this.done = false,
+      this.doneAt,
+      this.result = '',
+      this.note = '',
+      Map<String, dynamic>? data})
       : data = data ?? {};
+
+  /// Elle porte un texte à lire : la ligne se déplie.
+  bool get hasNote => note.trim().isNotEmpty;
 
   int? count(String k) => (data[k] as num?)?.toInt();
 
@@ -87,12 +96,14 @@ class Sub {
       done: (j['done'] ?? false) as bool,
       doneAt: (j['doneAt'] as num?)?.toInt(),
       result: '${j['result'] ?? ''}',
+      note: '${j['note'] ?? ''}',
       data: j['data'] is Map ? Map<String, dynamic>.from(j['data'] as Map) : null);
   Map<String, dynamic> toJson() => {
         'title': title,
         'done': done,
         if (doneAt != null) 'doneAt': doneAt,
         if (result.isNotEmpty) 'result': result,
+        if (note.isNotEmpty) 'note': note,
         if (data.isNotEmpty) 'data': data,
       };
 }
