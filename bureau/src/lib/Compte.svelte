@@ -1,18 +1,21 @@
 <script>
   // Cocher une tâche qui compte : on ne dit pas « fait », on dit combien. Le nombre et ce
   // qu'on en retient sont gardés jour par jour, et c'est eux que lisent les KPI.
-  import { countUnit, countGoal, countOn, noteOn, setCount } from './store.svelte.js';
+  import { countUnit, countGoal, countOn, noteOn, setCount, countsSubs, subsDoneOn, setDayNote } from './store.svelte.js';
   import { typeColor, typeOf } from './types.js';
 
   let { task, day, close } = $props();
-  let n = $state(countOn(task, day));
+  // Une tâche qui compte ses sous-tâches ne demande pas de nombre : il se lit sur ses cases.
+  const bySubs = countsSubs(task);
+  let n = $state(bySubs ? subsDoneOn(task, day) : countOn(task, day));
   let note = $state(noteOn(task, day));
   const c = typeColor(typeOf(task));
   const goal = countGoal(task);
   const quick = [...new Set([0, 1, 5, 10, ...(goal ? [goal] : []), 20, 50])].sort((a, b) => a - b);
 
   function save(value = n) {
-    setCount(task, value, day, note);
+    if (bySubs) setDayNote(task, note, day);
+    else setCount(task, value, day, note);
     close();
   }
 </script>
@@ -20,21 +23,25 @@
 <div class="veil" onclick={close} role="presentation"></div>
 <div class="panel" role="dialog" aria-label="Combien ?">
   <h3>{task.title}</h3>
-  <p class="muted">Combien de {countUnit(task)} ?{goal ? ` (objectif : ${goal})` : ''}</p>
-  <div class="big" style="--c: {c}">
-    <button onclick={() => (n = Math.max(0, n - 1))} aria-label="Un de moins">−</button>
-    <b class:zero={n === 0}>{n}</b>
-    <button onclick={() => (n += 1)} aria-label="Un de plus">+</button>
-  </div>
-  <div class="quick">
-    {#each quick as v}
-      <button class:on={n === v} style="--c: {c}" onclick={() => (n = v)}>{v}</button>
-    {/each}
-  </div>
+  {#if bySubs}
+    <p class="muted">{n} {countUnit(task)} sur {goal} aujourd'hui. Le compte suit les cases cochées dans la tâche.</p>
+  {:else}
+    <p class="muted">Combien de {countUnit(task)} ?{goal ? ` (objectif : ${goal})` : ''}</p>
+    <div class="big" style="--c: {c}">
+      <button onclick={() => (n = Math.max(0, n - 1))} aria-label="Un de moins">−</button>
+      <b class:zero={n === 0}>{n}</b>
+      <button onclick={() => (n += 1)} aria-label="Un de plus">+</button>
+    </div>
+    <div class="quick">
+      {#each quick as v}
+        <button class:on={n === v} style="--c: {c}" onclick={() => (n = v)}>{v}</button>
+      {/each}
+    </div>
+  {/if}
   <h4>Ce qui s'est passé</h4>
   <textarea rows="3" bind:value={note} placeholder="Ce qui a marché, ce qui a raté (facultatif)"></textarea>
   <div class="actions">
-    <button class="btn" onclick={() => save(0)}>Rien fait</button>
+    {#if !bySubs}<button class="btn" onclick={() => save(0)}>Rien fait</button>{/if}
     <span class="grow"></span>
     <button class="btn" onclick={close}>Annuler</button>
     <button class="btn primary" onclick={() => save()}>Enregistrer</button>

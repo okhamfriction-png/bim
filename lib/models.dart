@@ -249,7 +249,16 @@ class Task {
   /// Reports d'un sprint au suivant, décidés à la clôture.
   int get reports => (meta['reports'] as num?)?.toInt() ?? 0;
   String? get reportedFrom => meta['reporteDe'] as String?;
-  int get subsDone => subs.where((s) => s.done).length;
+
+  /// Une sous-tâche est-elle cochée ce jour-là ? Dans une tâche qui revient, une case ne
+  /// vaut que pour le jour où elle a été cochée : le lendemain, tout est à refaire.
+  bool subDone(Sub s, [DateTime? day]) =>
+      s.done &&
+      (!repeats ||
+          (s.doneAt != null &&
+              ymd(DateTime.fromMillisecondsSinceEpoch(s.doneAt!)) == ymd(day ?? DateTime.now())));
+  int subsDoneOn(DateTime d) => subs.where((s) => subDone(s, d)).length;
+  int get subsDone => subsDoneOn(DateTime.now());
   String get progress => '$subsDone/${subs.length}';
 
   /// Type de points : celui choisi, sinon celui annoncé au début du titre (« Rue · … »).
@@ -287,7 +296,7 @@ class Task {
   int get successes => subs.where((s) => s.success).length;
   int get unitsTotal => subs.isEmpty || whole ? 1 : subs.length;
   int get unitsDone => subs.isEmpty || whole ? (status == 'done' ? 1 : 0) : subsDone;
-  Sub? get nextSub => subs.where((s) => !s.done).firstOrNull;
+  Sub? get nextSub => subs.where((s) => !subDone(s)).firstOrNull;
   bool get pickedToday => pickedOn == ymd(DateTime.now());
   bool doneOn(DateTime d) =>
       doneAt != null && ymd(DateTime.fromMillisecondsSinceEpoch(doneAt!)) == ymd(d);
@@ -356,8 +365,16 @@ class Task {
   String get countUnit => '${meta['compte'] ?? ''}';
   bool get counts => countUnit.isNotEmpty;
 
-  /// Ce qu'il vise chaque jour, 0 si elle n'a pas de cible.
-  int get countGoal => (meta['cible'] as num?)?.toInt() ?? 0;
+  /// Elle compte ses sous-tâches : une vidéo cochée, c'est une vidéo de faite. Le compte du
+  /// jour se lit alors sur ses cases, il ne se saisit plus.
+  bool get countsSubs => counts && subs.isNotEmpty;
+
+  /// L'objectif écrit dans sa fiche, 0 s'il n'y en a pas.
+  int get ownGoal => (meta['cible'] as num?)?.toInt() ?? 0;
+
+  /// Ce qu'il vise chaque jour, 0 si elle n'a pas de cible. Avec des sous-tâches, l'objectif
+  /// est leur nombre : quatre vidéos à tourner, c'est quatre, quoi que dise sa fiche.
+  int get countGoal => subs.isNotEmpty ? subs.length : ownGoal;
 
   /// Ce qui a été compté, par jour (aaaa-mm-jj → nombre).
   Map<String, int> get counted => {

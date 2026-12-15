@@ -478,6 +478,19 @@ class Store extends ChangeNotifier {
     return [...back.where((t) => t.call), ...rep, ...back.where((t) => !t.call)];
   }
 
+  /// Ce qu'il reste à faire aujourd'hui : une tâche cochée quitte la liste.
+  List<Task> get todayLeft => todayTasks().where((t) => !isDone(t)).toList();
+
+  /// Ce qui est déjà coché aujourd'hui : les tâches du jour qui sont faites, puis celles
+  /// qui ont été terminées aujourd'hui sans être du jour.
+  List<Task> get todayChecked {
+    final day = todayTasks();
+    return [
+      ...day.where(isDone),
+      ...doneToday.where((t) => !t.repeats && !day.contains(t)),
+    ];
+  }
+
   /// Tout ce qui attend : les tâches simples qui ne sont pas du jour.
   List<Task> get waiting {
     final today = ymd(DateTime.now());
@@ -496,9 +509,16 @@ class Store extends ChangeNotifier {
     touch(t);
   }
 
-  /// Faite ou pas pour ce jour-là : une tâche qui revient se coche jour par jour.
-  bool isDone(Task t, [DateTime? day]) =>
-      t.repeats ? t.doneDay(day ?? DateTime.now()) : t.status == 'done';
+  /// Faite ou pas pour ce jour-là : une tâche qui revient se coche jour par jour. Celle qui
+  /// compte n'est faite qu'une fois son objectif atteint (à 1/15, on continue) ; celle qui
+  /// compte ses sous-tâches, quand elles sont toutes cochées. C'est ce qui la sort de la
+  /// liste du jour.
+  bool isDone(Task t, [DateTime? day]) {
+    final d = day ?? DateTime.now();
+    if (t.countsSubs) return t.subs.every((s) => t.subDone(s, d));
+    if (t.counts) return t.countGoal > 0 ? t.countOn(d) >= t.countGoal : t.doneDay(d);
+    return t.repeats ? t.doneDay(d) : t.status == 'done';
+  }
 
   /// Coche ou décoche une tâche pour un jour.
   void toggleDone(Task t, [DateTime? day]) {
@@ -522,9 +542,8 @@ class Store extends ChangeNotifier {
     touch(t);
   }
 
-  /// Note combien il en a fait ce jour-là, et coche la journée si le compte n'est pas nul.
-  void setCount(Task t, int n, {DateTime? day, String? note}) {
-    final d = ymd(day ?? DateTime.now());
+  /// Écrit le compte d'un jour, et coche la journée si le compte n'est pas nul.
+  void _putCount(Task t, String d, int n) {
     final m = {for (final e in t.counted.entries) e.key: e.value};
     if (n <= 0) {
       m.remove(d);
@@ -532,20 +551,35 @@ class Store extends ChangeNotifier {
       m[d] = n;
     }
     t.meta['nombres'] = m;
-    if (note != null) {
-      final j = {for (final e in t.dayNotes.entries) e.key: e.value};
-      if (note.trim().isEmpty) {
-        j.remove(d);
-      } else {
-        j[d] = note.trim();
-      }
-      t.meta['journal'] = j;
-    }
     final days = t.doneDays.toList();
     if (n > 0 && !days.contains(d)) days.add(d);
     if (n <= 0) days.remove(d);
     t.meta['faits'] = days;
     t.status = 'todo';
+  }
+
+  void _putDayNote(Task t, String d, String note) {
+    final j = {for (final e in t.dayNotes.entries) e.key: e.value};
+    if (note.trim().isEmpty) {
+      j.remove(d);
+    } else {
+      j[d] = note.trim();
+    }
+    t.meta['journal'] = j;
+  }
+
+  /// Note combien il en a fait ce jour-là, et coche la journée si le compte n'est pas nul.
+  void setCount(Task t, int n, {DateTime? day, String? note}) {
+    final d = ymd(day ?? DateTime.now());
+    _putCount(t, d, n);
+    if (note != null) _putDayNote(t, d, note);
+    touch(t);
+  }
+
+  /// Note ce qui s'est passé ce jour-là, sans toucher au compte : celui d'une tâche qui
+  /// compte ses sous-tâches se lit sur ses cases.
+  void setDayNote(Task t, String note, {DateTime? day}) {
+    _putDayNote(t, ymd(day ?? DateTime.now()), note);
     touch(t);
   }
 
@@ -993,8 +1027,18 @@ class Store extends ChangeNotifier {
   }
 
   /// Toutes cochées : la tâche est faite. Une case décochée : elle redevient à faire.
+  /// Une tâche qui revient n'est jamais close : c'est sa journée qui est faite, ou pas.
   void _settle(Task t) {
     if (t.subs.isEmpty) return;
+    if (t.repeats) {
+      t.status = 'todo';
+      if (t.counts) return; // sa journée suit son compte (`_countSubs`)
+      final d = ymd(DateTime.now());
+      final days = t.doneDays.toList()..remove(d);
+      if (t.subs.every((s) => t.subDone(s))) days.add(d);
+      t.meta['faits'] = days;
+      return;
+    }
     final all = t.subs.every((s) => s.done);
     if (all && t.status != 'done') {
       t.doneAt = nowMs();
@@ -1016,11 +1060,41 @@ class Store extends ChangeNotifier {
     touch(t);
   }
 
+  /// Le compte du jour d'une tâche qui compte ses sous-tâches : le nombre de cases cochées
+  /// aujourd'hui. C'est lui que lisent les points et les KPI.
+  void _countSubs(Task t) {
+    if (!t.countsSubs) return;
+    final now = DateTime.now();
+    _putCount(t, ymd(now), t.subsDoneOn(now));
+  }
+
   void toggleSub(Task t, Sub s) {
-    s.done = !s.done;
+    // Dans une tâche qui revient, la case cochée un autre jour est à cocher de nouveau.
+    s.done = !t.subDone(s);
     s.doneAt = s.done ? nowMs() : null;
     t.meta.remove('doing'); // cocher une case reprend la main sur la section
     _settle(t);
+    _countSubs(t);
+    touch(t);
+  }
+
+  /// La case d'une tâche qui compte ses sous-tâches : tout cocher d'un geste, ou tout
+  /// décocher si tout l'était déjà.
+  void tickAllSubs(Task t) {
+    final all = t.subs.every((s) => t.subDone(s));
+    final now = nowMs();
+    for (final s in t.subs) {
+      if (all) {
+        s.done = false;
+        s.doneAt = null;
+      } else if (!t.subDone(s)) {
+        s.done = true;
+        s.doneAt = now;
+      }
+    }
+    t.meta.remove('doing');
+    _settle(t);
+    _countSubs(t);
     touch(t);
   }
 
@@ -1095,6 +1169,7 @@ class Store extends ChangeNotifier {
   void removeSub(Task t, Sub s) {
     t.subs.remove(s);
     _settle(t);
+    _countSubs(t);
     touch(t);
   }
 

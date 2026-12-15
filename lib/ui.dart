@@ -451,7 +451,7 @@ class _TaskSheetState extends State<TaskSheet> {
   late bool splitKids = widget.task?.splitsOnKids ?? false;
   late final unit = TextEditingController(text: widget.task?.countUnit ?? '');
   late final goal =
-      TextEditingController(text: (widget.task?.countGoal ?? 0) > 0 ? '${widget.task!.countGoal}' : '');
+      TextEditingController(text: (widget.task?.ownGoal ?? 0) > 0 ? '${widget.task!.ownGoal}' : '');
   late String deadline = widget.task?.deadline ?? '';
 
   /// Ce qu'on écrit dans la tâche pour son retour ; vide si elle ne revient pas.
@@ -717,7 +717,9 @@ class _TaskSheetState extends State<TaskSheet> {
       Padding(
         padding: const EdgeInsets.only(top: 6),
         child: Text(
-            'Rempli, la case ne se coche plus toute seule : elle demande combien tu en as fait.',
+            (widget.task?.subs.isNotEmpty ?? false)
+                ? 'Elle a des sous-tâches : ce sont elles qu\'on compte, une par case cochée.'
+                : 'Rempli, la case ne se coche plus toute seule : elle demande combien tu en as fait.',
             style: TextStyle(fontSize: 12.5, height: 1.35, color: p.sub)),
       ),
       if (repeat.isEmpty) ...[
@@ -1099,8 +1101,8 @@ class SubCheck extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 7),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(sub.done ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
-              size: 22, color: sub.done ? const Color(0xFF22C55E) : p.sub),
+          Icon(task.subDone(sub) ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
+              size: 22, color: task.subDone(sub) ? const Color(0xFF22C55E) : p.sub),
           const SizedBox(width: 10),
           Expanded(
             child: Padding(
@@ -1108,8 +1110,8 @@ class SubCheck extends StatelessWidget {
               child: Text(sub.title,
                   style: TextStyle(
                       fontSize: 15,
-                      color: sub.done ? p.sub : p.ink,
-                      decoration: sub.done ? TextDecoration.lineThrough : null)),
+                      color: task.subDone(sub) ? p.sub : p.ink,
+                      decoration: task.subDone(sub) ? TextDecoration.lineThrough : null)),
             ),
           ),
           if (task.whole || task.kindOf == 'rue') ScorePill(task, sub, onChanged: onChanged),

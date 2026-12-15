@@ -7,6 +7,7 @@
     todayTasks, waiting, doneThisWeek, isDone, toggleDone, toggleToday, repeats, repeatLabel,
     toggleSub, addTask, counts, countUnit, countGoal, countOn, noteOn, runs, deadlineLabel,
     daysLeft, dueOn, doneDay, record, addDays, mondayOf, textsFrom, hasScript,
+    countsSubs, subDone, subsDoneOn, tickAllSubs,
   } from './store.svelte.js';
   import Compte from './Compte.svelte';
   import { TYPE_ORDER, TYPES, TYPE_FIELDS, typeOf, typeName, typeIcon, typeColor, filledFields } from './types.js';
@@ -88,20 +89,30 @@
   }
   const DAYS7 = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
-  // Cocher : d'un geste si la tâche dit juste oui ou non, par la fenêtre si elle compte.
+  // Cocher : d'un geste si la tâche dit juste oui ou non, par la fenêtre si elle compte
+  // (même déjà cochée : c'est là qu'on corrige le nombre, ou qu'on dit « rien fait »).
+  // Celle qui compte ses sous-tâches les coche toutes d'un coup.
   function tick(t) {
-    if (counts(t) && !isDone(t)) counting = t;
+    if (countsSubs(t)) tickAllSubs(t);
+    else if (counts(t)) counting = t;
     else toggleDone(t);
   }
   const shownLate = $derived(allLate ? late : late.slice(0, 4));
 
   // Aujourd'hui : les appels, les tâches qui reviennent aujourd'hui, celles mises au jour.
-  const today = $derived(todayTasks(now));
+  // Une tâche cochée quitte la liste : il ne reste à l'écran que ce qu'il y a à faire. Elle
+  // attend derrière « Fait », avec celles de la semaine, d'où on peut la décocher.
+  const day = $derived(todayTasks(now));
+  const today = $derived(day.filter((t) => !isDone(t, now)));
   const rest = $derived(waiting());
-  const done = $derived(doneThisWeek().filter((t) => !today.includes(t)));
+  const done = $derived([
+    ...day.filter((t) => isDone(t, now)),
+    ...doneThisWeek().filter((t) => !repeats(t) && !day.includes(t)),
+  ]);
   const back = $derived(
-    (app.doc.tasks ?? []).filter((t) => !t.deleted && repeats(t) && !today.includes(t)));
+    (app.doc.tasks ?? []).filter((t) => !t.deleted && repeats(t) && !day.includes(t)));
   let later = $state(false);
+  let faitOpen = $state(false); // déplie ce qui est déjà coché
   let open = $state(null); // id de la tâche dépliée
   let legend = $state(false);
 
@@ -166,6 +177,119 @@
   </div>
 {/snippet}
 
+<!-- Une tâche sur une ligne, et ce qu'elle porte une fois dépliée. La même dans la liste
+     du jour et derrière « Fait ». -->
+{#snippet taskRow(t)}
+    {@const k = typeOf(t)}
+    {@const fini = isDone(t, now)}
+    <div class="row task" class:fini>
+      <button class="check" style="--c: {typeColor(k)}" onclick={() => tick(t)}
+        aria-label={fini ? 'Rouvrir' : 'Terminer'}>{fini ? '●' : '○'}</button>
+      <button class="line" onclick={() => (open = open === t.id ? null : t.id)}>
+        <span class="dot" style="--c: {typeColor(k)}">{typeIcon(k)}</span>
+        <span class="lbl">{t.title}</span>
+        {#if runs(t)}
+          {@const left = daysLeft(t)}
+          <span class="dead" class:red={left <= 1} class:warn={left > 1 && left <= 7}>
+            {deadlineLabel(t).replace('avant le ', '')} · {left < 0 ? `dépassée de ${-left} j` : left === 0 ? "aujourd'hui" : left === 1 ? 'demain' : `J-${left}`}
+          </span>
+        {/if}
+        <!-- Un seul compteur. Avec des sous-tâches, c'est le leur : cases cochées sur cases
+             à cocher, jamais un objectif écrit ailleurs. -->
+        {#if (t.subs ?? []).length}<span class="when" class:ok={fini}>{subsDoneOn(t, now)}/{t.subs.length}</span>
+        {:else if counts(t)}<span class="when" class:ok={fini}>{countOn(t, now)}{countGoal(t) ? `/${countGoal(t)}` : ''}</span>{/if}
+        {#if repeats(t)}<span class="when" title="Elle revient {repeatLabel(t)}">↻</span>{/if}
+      </button>
+    </div>
+    {#if open === t.id && editing === t.id}
+      <!-- Sa fiche : titre, type, sous-tâches, rythme, compte, points. -->
+      <div class="body"><Task {t} bare drag={false} onclose={() => (editing = null)} /></div>
+    {:else if open === t.id}
+      <div class="body">
+        <!-- Qui elle est, en pastilles : son type, son rythme, d'où elle vient. -->
+        <div class="chips">
+          <span class="chip tint" style="--c: {typeColor(k)}">{typeIcon(k)} {typeName(k)}</span>
+          {#if repeats(t)}<span class="chip">↻ {repeatLabel(t)}</span>{/if}
+          {#if t.source}<span class="chip">💬 {t.source}</span>{/if}
+        </div>
+        <!-- Ce que la tâche porte elle-même : le script du jour, son hook, sa description. -->
+        {#if writing === t.id + '|'}
+          <Textes {t} onclose={() => wrote('', false)} />
+        {:else if textsFrom(t.meta, k).any}
+          <div class="own">{@render cards(t.id + '|', textsFrom(t.meta, k), typeColor(k))}</div>
+        {/if}
+        <!-- Les sous-tâches : c'est le travail. Une vidéo montre son idée sous son nom,
+             et s'ouvre sur les mêmes cartes. -->
+        {#each (t.subs ?? []) as s}
+          {@const key = t.id + '|' + s.title}
+          {@const x = textsFrom(s.parts, k, { note: s.note, others: true })}
+          {@const shown = openSubs.has(key)}
+          {@const ticked = subDone(t, s, now)}
+          <div class="subline">
+            <button class="tick" style="color: {ticked ? 'var(--ok)' : typeColor(k)}" onclick={() => toggleSub(t, s)}
+              aria-label={ticked ? 'Rouvrir' : 'Terminer'}>{ticked ? '●' : '○'}</button>
+            <button class="subname" class:done={ticked} onclick={() => (x.any ? flipSub(key) : toggleSub(t, s))}>
+              <span class="names">
+                <b>{s.title}</b>
+                {#if !shown && x.hook}<small>{x.hook}</small>{/if}
+              </span>
+              {#if x.any}<span class="chev">{shown ? '▴' : '▾'}</span>{/if}
+            </button>
+            {#if hasScript(k) && (k === 'video' || x.any)}
+              <button class="pen" onclick={() => (writing = writing === key ? '' : key)}
+                title="Écrire son script, son hook, sa description" aria-label="Écrire les textes de {s.title}">✏️</button>
+            {/if}
+          </div>
+          {#if writing === key}
+            <Textes {t} {s} onclose={(saved) => wrote(key, saved)} />
+          {:else if x.any && shown}{@render cards(key, x, typeColor(k))}{/if}
+        {/each}
+        {#each (writing === t.id + '|' ? [] : filledFields(t)) as [key, label]}
+          <h4>{label}</h4>
+          <Note text={String(t.meta[key])} />
+        {/each}
+        {#if t.note}<Note text={t.note} />{/if}
+        {#if repeats(t) || counts(t)}<p class="sect">🗓️ Cette semaine</p>{/if}
+        {#if repeats(t)}
+          {@const mon = mondayOf(now)}
+          {@const r = record(t, mon, addDays(now, 1))}
+          <div class="week">
+            {#each DAYS7 as letter, i}
+              {@const d = addDays(mon, i)}
+              {@const ahead = ymd(d) >= ymd(now)}
+              {@const wanted = dueOn(t, d)}
+              {@const ok = doneDay(t, d)}
+              {@const missed = wanted && !ok && !ahead}
+              <span class="d" class:ok class:missed class:wanted class:now={ymd(d) === ymd(now)}>
+                <i>{ok ? '✓' : missed ? '✕' : wanted ? '·' : ''}</i><small>{letter}</small>
+              </span>
+            {/each}
+          </div>
+          <p class="held">
+            {r.due === 0 ? "Rien d'attendu cette semaine." :
+              `Tenue ${r.held} jour${r.held > 1 ? 's' : ''} sur ${r.due} cette semaine${counts(t) && r.counted ? ` · ${r.counted} ${countUnit(t)}` : ''}`}
+          </p>
+        {/if}
+        {#if counts(t)}
+          <button class="count" onclick={() => (counting = t)}>
+            <b># {countsSubs(t) ? subsDoneOn(t, now) : countOn(t, now)} {countUnit(t)}{countGoal(t) ? ` sur ${countGoal(t)}` : ''} aujourd'hui</b> <u style="color: {typeColor(k)}">{countsSubs(t) ? 'Noter' : 'Modifier'}</u>
+          </button>
+          {#if noteOn(t, now)}<p class="journal">{noteOn(t, now)}</p>{/if}
+        {/if}
+        {#each t.links ?? [] as u}<a class="link" href={u} target="_blank" rel="noreferrer">{u}</a>{/each}
+        <!-- Tout se remplit à la main : les textes d'un côté, le reste de la tâche de l'autre. -->
+        <div class="acts">
+          {#if ownWrite(t, k) && writing !== t.id + '|'}
+            <button class="act" style="--c: {typeColor(k)}" onclick={() => (writing = t.id + '|')}>
+              ✏️ {textsFrom(t.meta, k).any || filledFields(t).length ? 'Modifier les textes' : hasScript(k) ? 'Écrire le script' : 'Remplir la fiche'}
+            </button>
+          {/if}
+          <button class="act" onclick={() => { writing = ''; editing = t.id; }}>⚙️ Modifier la tâche</button>
+        </div>
+      </div>
+    {/if}
+{/snippet}
+
 <div class="scroll">
   <!-- 1. L'agenda du jour -->
   <section class="card">
@@ -195,7 +319,7 @@
       </div>
     {/if}
     {#if late.length + today.length === 0}
-      <p class="vide">Rien pour aujourd'hui. Prends-en une dans « Plus tard », ou dis à une tâche quand elle revient.</p>
+      <p class="vide">{day.length ? "Tout est fait pour aujourd'hui." : 'Rien pour aujourd\'hui. Prends-en une dans « Plus tard », ou dis à une tâche quand elle revient.'}</p>
     {/if}
     <!-- Les rappels d'abord : ils ont une heure, ils passent. -->
     {#each shownLate as e (e.id)}
@@ -211,113 +335,7 @@
     {#if late.length > 4}
       <button class="fold" onclick={() => (allLate = !allLate)}>{allLate ? '▾ Moins' : `▸ Rappels en retard · ${late.length - 4}`}</button>
     {/if}
-    {#each [...today, ...done] as t (t.id)}
-      {@const k = typeOf(t)}
-      {@const fini = isDone(t)}
-      <div class="row task" class:fini>
-        <button class="check" style="--c: {typeColor(k)}" onclick={() => tick(t)}
-          aria-label={fini ? 'Rouvrir' : 'Terminer'}>{fini ? '●' : '○'}</button>
-        <button class="line" onclick={() => (open = open === t.id ? null : t.id)}>
-          <span class="dot" style="--c: {typeColor(k)}">{typeIcon(k)}</span>
-          <span class="lbl">{t.title}</span>
-          {#if runs(t)}
-            {@const left = daysLeft(t)}
-            <span class="dead" class:red={left <= 1} class:warn={left > 1 && left <= 7}>
-              {deadlineLabel(t).replace('avant le ', '')} · {left < 0 ? `dépassée de ${-left} j` : left === 0 ? "aujourd'hui" : left === 1 ? 'demain' : `J-${left}`}
-            </span>
-          {/if}
-          {#if counts(t)}<span class="when">{countOn(t, now)}{countGoal(t) ? `/${countGoal(t)}` : ''}</span>{/if}
-          {#if repeats(t)}<span class="when" title="Elle revient {repeatLabel(t)}">↻</span>{/if}
-          {#if (t.subs ?? []).length && !counts(t)}<span class="when">{(t.subs ?? []).filter((s) => s.done).length}/{(t.subs ?? []).length}</span>{/if}
-        </button>
-      </div>
-      {#if open === t.id && editing === t.id}
-        <!-- Sa fiche : titre, type, sous-tâches, rythme, compte, points. -->
-        <div class="body"><Task {t} bare drag={false} onclose={() => (editing = null)} /></div>
-      {:else if open === t.id}
-        <div class="body">
-          <!-- Qui elle est, en pastilles : son type, son rythme, d'où elle vient. -->
-          <div class="chips">
-            <span class="chip tint" style="--c: {typeColor(k)}">{typeIcon(k)} {typeName(k)}</span>
-            {#if repeats(t)}<span class="chip">↻ {repeatLabel(t)}</span>{/if}
-            {#if t.source}<span class="chip">💬 {t.source}</span>{/if}
-          </div>
-          <!-- Ce que la tâche porte elle-même : le script du jour, son hook, sa description. -->
-          {#if writing === t.id + '|'}
-            <Textes {t} onclose={() => wrote('', false)} />
-          {:else if textsFrom(t.meta, k).any}
-            <div class="own">{@render cards(t.id + '|', textsFrom(t.meta, k), typeColor(k))}</div>
-          {/if}
-          <!-- Les sous-tâches : c'est le travail. Une vidéo montre son idée sous son nom,
-               et s'ouvre sur les mêmes cartes. -->
-          {#each (t.subs ?? []) as s}
-            {@const key = t.id + '|' + s.title}
-            {@const x = textsFrom(s.parts, k, { note: s.note, others: true })}
-            {@const shown = openSubs.has(key)}
-            <div class="subline">
-              <button class="tick" style="color: {s.done ? 'var(--ok)' : typeColor(k)}" onclick={() => toggleSub(t, s)}
-                aria-label={s.done ? 'Rouvrir' : 'Terminer'}>{s.done ? '●' : '○'}</button>
-              <button class="subname" class:done={s.done} onclick={() => (x.any ? flipSub(key) : toggleSub(t, s))}>
-                <span class="names">
-                  <b>{s.title}</b>
-                  {#if !shown && x.hook}<small>{x.hook}</small>{/if}
-                </span>
-                {#if x.any}<span class="chev">{shown ? '▴' : '▾'}</span>{/if}
-              </button>
-              {#if hasScript(k) && (k === 'video' || x.any)}
-                <button class="pen" onclick={() => (writing = writing === key ? '' : key)}
-                  title="Écrire son script, son hook, sa description" aria-label="Écrire les textes de {s.title}">✏️</button>
-              {/if}
-            </div>
-            {#if writing === key}
-              <Textes {t} {s} onclose={(saved) => wrote(key, saved)} />
-            {:else if x.any && shown}{@render cards(key, x, typeColor(k))}{/if}
-          {/each}
-          {#each (writing === t.id + '|' ? [] : filledFields(t)) as [key, label]}
-            <h4>{label}</h4>
-            <Note text={String(t.meta[key])} />
-          {/each}
-          {#if t.note}<Note text={t.note} />{/if}
-          {#if repeats(t) || counts(t)}<p class="sect">🗓️ Cette semaine</p>{/if}
-          {#if repeats(t)}
-            {@const mon = mondayOf(now)}
-            {@const r = record(t, mon, addDays(now, 1))}
-            <div class="week">
-              {#each DAYS7 as letter, i}
-                {@const d = addDays(mon, i)}
-                {@const ahead = ymd(d) >= ymd(now)}
-                {@const wanted = dueOn(t, d)}
-                {@const ok = doneDay(t, d)}
-                {@const missed = wanted && !ok && !ahead}
-                <span class="d" class:ok class:missed class:wanted class:now={ymd(d) === ymd(now)}>
-                  <i>{ok ? '✓' : missed ? '✕' : wanted ? '·' : ''}</i><small>{letter}</small>
-                </span>
-              {/each}
-            </div>
-            <p class="held">
-              {r.due === 0 ? "Rien d'attendu cette semaine." :
-                `Tenue ${r.held} jour${r.held > 1 ? 's' : ''} sur ${r.due} cette semaine${counts(t) && r.counted ? ` · ${r.counted} ${countUnit(t)}` : ''}`}
-            </p>
-          {/if}
-          {#if counts(t)}
-            <button class="count" onclick={() => (counting = t)}>
-              <b># {countOn(t, now)} {countUnit(t)}{countGoal(t) ? ` sur ${countGoal(t)}` : ''} aujourd'hui</b> <u style="color: {typeColor(k)}">Modifier</u>
-            </button>
-            {#if noteOn(t, now)}<p class="journal">{noteOn(t, now)}</p>{/if}
-          {/if}
-          {#each t.links ?? [] as u}<a class="link" href={u} target="_blank" rel="noreferrer">{u}</a>{/each}
-          <!-- Tout se remplit à la main : les textes d'un côté, le reste de la tâche de l'autre. -->
-          <div class="acts">
-            {#if ownWrite(t, k) && writing !== t.id + '|'}
-              <button class="act" style="--c: {typeColor(k)}" onclick={() => (writing = t.id + '|')}>
-                ✏️ {textsFrom(t.meta, k).any || filledFields(t).length ? 'Modifier les textes' : hasScript(k) ? 'Écrire le script' : 'Remplir la fiche'}
-              </button>
-            {/if}
-            <button class="act" onclick={() => { writing = ''; editing = t.id; }}>⚙️ Modifier la tâche</button>
-          </div>
-        </div>
-      {/if}
-    {/each}
+    {#each today as t (t.id)}{@render taskRow(t)}{/each}
 
     <!-- Les deux boutons d'ajout, en bas : une tâche ou un rappel, chacun avec son icône. -->
     <div class="two">
@@ -361,6 +379,12 @@
     {/if}
 
     <!-- Tout le reste est toujours là : rien n'a été perdu avec le backlog. -->
+    {#if done.length}
+      <button class="fold" onclick={() => (faitOpen = !faitOpen)}>{faitOpen ? '▾' : '▸'} Fait · {done.length}</button>
+      {#if faitOpen}
+        {#each done as t (t.id)}{@render taskRow(t)}{/each}
+      {/if}
+    {/if}
     {#if soon.length}
       <button class="fold" onclick={() => (soonOpen = !soonOpen)}>{soonOpen ? '▾' : '▸'} Rappels à venir · {soon.length}</button>
       {#if soonOpen}
@@ -377,7 +401,7 @@
     {/if}
     {#if rest.length}
       <button class="fold" onclick={() => (later = !later)}>{later ? '▾' : '▸'} Plus tard · {rest.length}</button>
-      {#if later || late.length + today.length === 0}
+      {#if later || late.length + day.length === 0}
         {#each rest as t (t.id)}
           {@const k = typeOf(t)}
           <div class="row task">
@@ -440,6 +464,7 @@
   .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .when { font-size: 12.5px; font-weight: 800; color: var(--sub); white-space: nowrap; }
   .when.red { color: var(--p0); }
+  .when.ok { color: var(--ok); }
   .rep { color: var(--sub); }
   .check { width: 28px; height: 28px; border-radius: 50%; border: none; background: none; color: var(--c);
            font-size: 20px; line-height: 1; cursor: pointer; flex: none; }

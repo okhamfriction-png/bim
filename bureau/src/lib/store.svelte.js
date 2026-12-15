@@ -322,27 +322,52 @@ export function textsFrom(src, type, { note = '', others = false } = {}) {
 
 export const countUnit = (t) => t.meta?.compte ?? '';
 export const counts = (t) => countUnit(t).length > 0;
-export const countGoal = (t) => Number(t.meta?.cible ?? 0) || 0;
+/** Elle compte ses sous-tâches : une vidéo cochée, c'est une vidéo de faite. Le compte du
+ * jour se lit alors sur ses cases, il ne se saisit plus. */
+export const countsSubs = (t) => counts(t) && subs(t).length > 0;
+/** L'objectif écrit dans sa fiche, 0 s'il n'y en a pas. */
+export const ownGoal = (t) => Number(t.meta?.cible ?? 0) || 0;
+/** Ce qu'il vise chaque jour. Avec des sous-tâches, l'objectif est leur nombre : quatre
+ * vidéos à tourner, c'est quatre, quoi que dise sa fiche. */
+export const countGoal = (t) => subs(t).length || ownGoal(t);
 export const countOn = (t, d) => Number(t.meta?.nombres?.[ymd(d)] ?? 0) || 0;
 export const noteOn = (t, d) => t.meta?.journal?.[ymd(d)] ?? '';
+
+/** Une sous-tâche est-elle cochée ce jour-là ? Dans une tâche qui revient, une case ne vaut
+ * que pour le jour où elle a été cochée : le lendemain, tout est à refaire. */
+export const subDone = (t, s, day = new Date(app.now)) =>
+  !!s.done && (!repeats(t) || (s.doneAt != null && ymd(new Date(s.doneAt)) === ymd(day)));
+export const subsDoneOn = (t, day = new Date(app.now)) => subs(t).filter((s) => subDone(t, s, day)).length;
+
+/** Écrit le compte d'un jour, et coche la journée si ce n'est pas zéro. */
+function putCount(t, d, n) {
+  const m = { ...(t.meta?.nombres ?? {}) };
+  if (n <= 0) delete m[d];
+  else m[d] = n;
+  const days = doneDays(t).filter((x) => x !== d);
+  if (n > 0) days.push(d);
+  t.meta = { ...(t.meta ?? {}), nombres: m, faits: days };
+  t.status = 'todo';
+}
+function putDayNote(t, d, note) {
+  const j = { ...(t.meta?.journal ?? {}) };
+  if (!note.trim()) delete j[d];
+  else j[d] = note.trim();
+  t.meta = { ...(t.meta ?? {}), journal: j };
+}
 
 /** Note combien il en a fait ce jour-là, et coche la journée si ce n'est pas zéro. */
 export function setCount(t, n, day = new Date(app.now), note = null) {
   const d = ymd(day);
-  const m = { ...(t.meta?.nombres ?? {}) };
-  if (n <= 0) delete m[d];
-  else m[d] = n;
-  t.meta = { ...(t.meta ?? {}), nombres: m };
-  if (note !== null) {
-    const j = { ...(t.meta.journal ?? {}) };
-    if (!note.trim()) delete j[d];
-    else j[d] = note.trim();
-    t.meta = { ...t.meta, journal: j };
-  }
-  const days = doneDays(t).filter((x) => x !== d);
-  if (n > 0) days.push(d);
-  t.meta = { ...t.meta, faits: days };
-  t.status = 'todo';
+  putCount(t, d, n);
+  if (note !== null) putDayNote(t, d, note);
+  touch(t);
+}
+
+/** Note ce qui s'est passé ce jour-là, sans toucher au compte : celui d'une tâche qui
+ * compte ses sous-tâches se lit sur ses cases. */
+export function setDayNote(t, note, day = new Date(app.now)) {
+  putDayNote(t, ymd(day), note);
   touch(t);
 }
 
@@ -413,8 +438,14 @@ export function waiting() {
     .sort(order);
 }
 
-export const isDone = (t, day = new Date(app.now)) =>
-  repeats(t) ? doneDay(t, day) : t.status === 'done';
+/** Faite ou pas pour ce jour-là. Celle qui compte n'est faite qu'une fois son objectif
+ * atteint (à 1/15, on continue) ; celle qui compte ses sous-tâches, quand elles sont toutes
+ * cochées. C'est ce qui la sort de la liste du jour. */
+export const isDone = (t, day = new Date(app.now)) => {
+  if (countsSubs(t)) return subs(t).every((s) => subDone(t, s, day));
+  if (counts(t)) return countGoal(t) ? countOn(t, day) >= countGoal(t) : doneDay(t, day);
+  return repeats(t) ? doneDay(t, day) : t.status === 'done';
+};
 
 /** Cocher : une tâche simple se termine, une tâche qui revient marque son jour. */
 export function toggleDone(t, day = new Date(app.now)) {
@@ -780,9 +811,19 @@ export function reopen(t) {
   t.status = 'todo';
   touch(t);
 }
-/** Toutes cochées : la tâche est faite. Une case décochée : elle redevient à faire. */
+/** Toutes cochées : la tâche est faite. Une case décochée : elle redevient à faire.
+ * Une tâche qui revient n'est jamais close : c'est sa journée qui est faite, ou pas. */
 function settle(t) {
   if (!subs(t).length) return;
+  if (repeats(t)) {
+    t.status = 'todo';
+    if (counts(t)) return; // sa journée suit son compte (countSubs)
+    const d = ymd(new Date(app.now));
+    const days = doneDays(t).filter((x) => x !== d);
+    if (t.subs.every((s) => subDone(t, s))) days.push(d);
+    t.meta = { ...(t.meta ?? {}), faits: days };
+    return;
+  }
   const all = t.subs.every((s) => s.done);
   if (all && t.status !== 'done') {
     t.doneAt = Date.now();
@@ -793,12 +834,40 @@ function settle(t) {
     t.status = 'todo';
   }
 }
+/** Le compte du jour d'une tâche qui compte ses sous-tâches : le nombre de cases cochées
+ * aujourd'hui. C'est lui que lisent les points et les KPI. */
+function countSubs(t) {
+  if (!countsSubs(t)) return;
+  const now = new Date(app.now);
+  putCount(t, ymd(now), subsDoneOn(t, now));
+}
 export function toggleSub(t, s) {
-  s.done = !s.done;
+  // Dans une tâche qui revient, la case cochée un autre jour est à cocher de nouveau.
+  s.done = !subDone(t, s);
   if (s.done) s.doneAt = Date.now();
   else delete s.doneAt;
   if (t.meta) delete t.meta.doing; // cocher une case reprend la main sur la section
   settle(t);
+  countSubs(t);
+  touch(t);
+}
+/** La case d'une tâche qui compte ses sous-tâches : tout cocher d'un geste, ou tout
+ * décocher si tout l'était déjà. */
+export function tickAllSubs(t) {
+  const all = subs(t).every((s) => subDone(t, s));
+  const now = Date.now();
+  for (const s of subs(t)) {
+    if (all) {
+      s.done = false;
+      delete s.doneAt;
+    } else if (!subDone(t, s)) {
+      s.done = true;
+      s.doneAt = now;
+    }
+  }
+  if (t.meta) delete t.meta.doing;
+  settle(t);
+  countSubs(t);
   touch(t);
 }
 
@@ -902,6 +971,7 @@ export function removeSub(t, s) {
   t.subs = t.subs.filter((x) => x !== s);
   if (!t.subs.length) delete t.subs;
   settle(t);
+  countSubs(t);
   touch(t);
 }
 /** Copie une tâche, rangée juste après l'originale : même contenu, à refaire.

@@ -320,6 +320,7 @@ class _JourneeState extends State<_Journee> {
   bool rhythm = false; // déplie les tâches qui reviennent un autre jour
   bool soonOpen = false; // déplie les rappels des jours suivants
   bool allLate = false; // déplie les rappels en retard au-delà des quatre premiers
+  bool faitOpen = false; // déplie ce qui est déjà coché aujourd'hui
 
   @override
   void dispose() {
@@ -387,11 +388,14 @@ class _JourneeState extends State<_Journee> {
     final p = Pal.of(context);
     final c = typeColor('rappel');
     final now = DateTime.now();
-    final today = store.todayTasks();
+    // Une tâche cochée quitte la liste : il ne reste à l'écran que ce qu'il y a à faire.
+    // Elle attend derrière « Fait aujourd'hui », d'où on peut la décocher.
+    final day = store.todayTasks();
+    final today = store.todayLeft;
+    final done = store.todayChecked;
     final rest = store.waiting;
     final back =
-        store.tasks.where((t) => !t.deleted && t.repeats && !today.contains(t)).toList();
-    final done = store.doneToday.where((t) => !today.contains(t)).toList();
+        store.tasks.where((t) => !t.deleted && t.repeats && !day.contains(t)).toList();
     final list = store.remindersNow;
     final soon = store.schedule.events
         .where((e) =>
@@ -497,7 +501,9 @@ class _JourneeState extends State<_Journee> {
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
             child: Text(
-                'Rien pour aujourd\'hui. Prends-en une dans « Plus tard », ou dis à une tâche quand elle revient.',
+                done.isNotEmpty
+                    ? 'Tout est fait pour aujourd\'hui.'
+                    : 'Rien pour aujourd\'hui. Prends-en une dans « Plus tard », ou dis à une tâche quand elle revient.',
                 style: TextStyle(fontSize: 14.5, height: 1.4, color: p.sub)),
           ),
         // Les rappels d'abord : ils ont une heure, ils passent.
@@ -505,8 +511,8 @@ class _JourneeState extends State<_Journee> {
         if (list.length > 4)
           fold(allLate ? 'Moins' : 'Rappels en retard', list.length - 4, allLate,
               () => setState(() => allLate = !allLate)),
-        for (final t in today) TaskLine(t, onDone: () => setState(() {})),
-        for (final t in done) TaskLine(t, onDone: () => setState(() {}), ghost: true),
+        for (final t in today)
+          TaskLine(t, key: ValueKey(t.id), onDone: () => setState(() {})),
         // Les deux boutons d'ajout, en bas : une tâche ou un rappel.
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -613,6 +619,12 @@ class _JourneeState extends State<_Journee> {
           ]),
         ),
         // Tout le reste est toujours là : rien n'a été perdu avec le backlog.
+        if (done.isNotEmpty)
+          fold('Fait aujourd\'hui', done.length, faitOpen,
+              () => setState(() => faitOpen = !faitOpen)),
+        if (faitOpen)
+          for (final t in done)
+            TaskLine(t, key: ValueKey(t.id), onDone: () => setState(() {}), ghost: true),
         if (soon.isNotEmpty)
           fold('Rappels à venir', soon.length, soonOpen,
               () => setState(() => soonOpen = !soonOpen)),
@@ -620,13 +632,15 @@ class _JourneeState extends State<_Journee> {
           for (final e in soon) line(e, soon: true),
         if (rest.isNotEmpty)
           fold('Plus tard', rest.length, later, () => setState(() => later = !later)),
-        if (later || count == 0)
-          for (final t in rest) TaskLine(t, onDone: () => setState(() {}), today: true),
+        if (later || (count == 0 && done.isEmpty))
+          for (final t in rest)
+            TaskLine(t, key: ValueKey(t.id), onDone: () => setState(() {}), today: true),
         if (back.isNotEmpty)
           fold('Qui reviennent', back.length, rhythm,
               () => setState(() => rhythm = !rhythm)),
         if (rhythm)
-          for (final t in back) TaskLine(t, onDone: () => setState(() {})),
+          for (final t in back)
+            TaskLine(t, key: ValueKey(t.id), onDone: () => setState(() {})),
       ],
     );
   }
@@ -643,7 +657,10 @@ class CountSheet extends StatefulWidget {
 }
 
 class _CountSheetState extends State<CountSheet> {
-  late int n = widget.task.countOn(widget.day);
+  // Une tâche qui compte ses sous-tâches ne demande pas de nombre : il se lit sur ses cases.
+  late final bool bySubs = widget.task.countsSubs;
+  late int n =
+      bySubs ? widget.task.subsDoneOn(widget.day) : widget.task.countOn(widget.day);
   late final note = TextEditingController(text: widget.task.noteOn(widget.day));
 
   @override
@@ -653,7 +670,11 @@ class _CountSheetState extends State<CountSheet> {
   }
 
   void done() {
-    store.setCount(widget.task, n, day: widget.day, note: note.text);
+    if (bySubs) {
+      store.setDayNote(widget.task, note.text, day: widget.day);
+    } else {
+      store.setCount(widget.task, n, day: widget.day, note: note.text);
+    }
     Navigator.of(context).pop(true);
   }
 
@@ -671,30 +692,37 @@ class _CountSheetState extends State<CountSheet> {
       Text(t.title,
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: p.ink)),
       const SizedBox(height: 2),
-      Text(goal > 0 ? 'Combien de ${t.countUnit} ? (objectif : $goal)' : 'Combien de ${t.countUnit} ?',
+      Text(
+          bySubs
+              ? '$n ${t.countUnit} sur $goal aujourd\'hui. Le compte suit les cases cochées dans la tâche.'
+              : (goal > 0
+                  ? 'Combien de ${t.countUnit} ? (objectif : $goal)'
+                  : 'Combien de ${t.countUnit} ?'),
           style: TextStyle(fontSize: 14, color: p.sub)),
       const SizedBox(height: 16),
-      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        step(-1, Icons.remove_circle_outline_rounded),
-        SizedBox(
-          width: 118,
-          child: Text('$n',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                  fontSize: 46,
-                  height: 1,
-                  fontWeight: FontWeight.w900,
-                  color: n == 0 ? p.sub : c)),
-        ),
-        step(1, Icons.add_circle_outline_rounded),
-      ]),
-      const SizedBox(height: 14),
-      // Les raccourcis qui évitent de taper trente fois sur le plus.
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final v in {0, 1, 5, 10, if (goal > 0) goal, 20, 50}.toList()..sort())
-          Pick('$v', n == v, () => setState(() => n = v), color: c),
-      ]),
-      const SizedBox(height: 16),
+      if (!bySubs) ...[
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          step(-1, Icons.remove_circle_outline_rounded),
+          SizedBox(
+            width: 118,
+            child: Text('$n',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    fontSize: 46,
+                    height: 1,
+                    fontWeight: FontWeight.w900,
+                    color: n == 0 ? p.sub : c)),
+          ),
+          step(1, Icons.add_circle_outline_rounded),
+        ]),
+        const SizedBox(height: 14),
+        // Les raccourcis qui évitent de taper trente fois sur le plus.
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final v in {0, 1, 5, 10, if (goal > 0) goal, 20, 50}.toList()..sort())
+            Pick('$v', n == v, () => setState(() => n = v), color: c),
+        ]),
+        const SizedBox(height: 16),
+      ],
       Text('CE QUI S\'EST PASSÉ',
           style: TextStyle(
               fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: .6, color: p.sub)),
@@ -710,12 +738,13 @@ class _CountSheetState extends State<CountSheet> {
       ),
       const SizedBox(height: 18),
       Row(children: [
-        TextButton(
-            onPressed: () {
-              store.setCount(widget.task, 0, day: widget.day, note: note.text);
-              Navigator.of(context).pop(true);
-            },
-            child: Text('Rien fait', style: TextStyle(color: p.sub))),
+        if (!bySubs)
+          TextButton(
+              onPressed: () {
+                store.setCount(widget.task, 0, day: widget.day, note: note.text);
+                Navigator.of(context).pop(true);
+              },
+              child: Text('Rien fait', style: TextStyle(color: p.sub))),
         const Spacer(),
         FilledButton(onPressed: done, child: const Text('Enregistrer')),
       ]),
@@ -725,10 +754,15 @@ class _CountSheetState extends State<CountSheet> {
 }
 
 /// Coche une tâche : d'un geste si elle dit juste oui ou non, par la fenêtre du compte si
-/// elle demande un nombre.
+/// elle demande un nombre (même déjà cochée : c'est là qu'on corrige le nombre, ou qu'on
+/// dit « rien fait »). Celle qui compte ses sous-tâches les coche toutes d'un coup.
 Future<void> tickTask(BuildContext context, Task t, {DateTime? day}) async {
   final d = day ?? DateTime.now();
-  if (t.counts && !store.isDone(t, d)) {
+  if (t.countsSubs) {
+    store.tickAllSubs(t);
+    return;
+  }
+  if (t.counts) {
     await sheet<bool>(context, CountSheet(t, d));
     return;
   }
@@ -915,13 +949,17 @@ class _TaskLineState extends State<TaskLine> {
                       color: done || widget.ghost ? p.sub : p.ink)),
             ),
             if (t.runs) Padding(padding: const EdgeInsets.only(left: 6), child: DeadlineChip(t)),
-            if (t.counts)
+            // Un seul compteur. Avec des sous-tâches, c'est le leur : cases cochées sur
+            // cases à cocher, jamais un objectif écrit ailleurs.
+            if (t.subs.isNotEmpty || t.counts)
               Padding(
                 padding: const EdgeInsets.only(left: 6),
                 child: Text(
-                    t.countGoal > 0
-                        ? '${t.countOn(DateTime.now())}/${t.countGoal}'
-                        : '${t.countOn(DateTime.now())}',
+                    t.subs.isNotEmpty
+                        ? t.progress
+                        : (t.countGoal > 0
+                            ? '${t.countOn(DateTime.now())}/${t.countGoal}'
+                            : '${t.countOn(DateTime.now())}'),
                     style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w900,
@@ -931,13 +969,6 @@ class _TaskLineState extends State<TaskLine> {
               Padding(
                 padding: const EdgeInsets.only(left: 6),
                 child: Icon(Icons.autorenew_rounded, size: 16, color: p.sub),
-              ),
-            if (t.subs.isNotEmpty && !t.counts)
-              Padding(
-                padding: const EdgeInsets.only(left: 6),
-                child: Text(t.progress,
-                    style: TextStyle(
-                        fontSize: 12.5, fontWeight: FontWeight.w800, color: p.sub)),
               ),
             if (t.call)
               Padding(
@@ -987,6 +1018,7 @@ class _TaskLineState extends State<TaskLine> {
             for (final s in t.subs)
               Builder(builder: (context) {
                 final x = Texts.ofSub(s, k);
+                final ticked = t.subDone(s); // la case du jour, si la tâche revient
                 final shown = openSubs.contains(s.title);
                 void fold() => setState(
                     () => shown ? openSubs.remove(s.title) : openSubs.add(s.title));
@@ -1006,11 +1038,11 @@ class _TaskLineState extends State<TaskLine> {
                         child: Padding(
                           padding: const EdgeInsets.all(2),
                           child: Icon(
-                              s.done
+                              ticked
                                   ? Icons.check_circle_rounded
                                   : Icons.radio_button_unchecked_rounded,
                               size: 22,
-                              color: s.done ? const Color(0xFF22C55E) : c),
+                              color: ticked ? const Color(0xFF22C55E) : c),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -1027,8 +1059,8 @@ class _TaskLineState extends State<TaskLine> {
                                       style: TextStyle(
                                           fontSize: 15,
                                           fontWeight: FontWeight.w700,
-                                          color: s.done ? p.sub : p.ink,
-                                          decoration: s.done
+                                          color: ticked ? p.sub : p.ink,
+                                          decoration: ticked
                                               ? TextDecoration.lineThrough
                                               : null)),
                                   if (!shown && x.hook.isNotEmpty)
@@ -1109,12 +1141,12 @@ class _TaskLineState extends State<TaskLine> {
                     Icon(Icons.tag_rounded, size: 17, color: c),
                     const SizedBox(width: 7),
                     Text(
-                        '${t.countOn(DateTime.now())} ${t.countUnit}'
+                        '${t.countsSubs ? t.subsDone : t.countOn(DateTime.now())} ${t.countUnit}'
                         '${t.countGoal > 0 ? ' sur ${t.countGoal}' : ''} aujourd\'hui',
                         style: TextStyle(
                             fontSize: 14, fontWeight: FontWeight.w800, color: p.ink)),
                     const SizedBox(width: 8),
-                    Text('Modifier',
+                    Text(t.countsSubs ? 'Noter' : 'Modifier',
                         style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
