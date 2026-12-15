@@ -245,6 +245,74 @@ class Task {
   bool get pickedToday => pickedOn == ymd(DateTime.now());
   bool doneOn(DateTime d) =>
       doneAt != null && ymd(DateTime.fromMillisecondsSinceEpoch(doneAt!)) == ymd(d);
+
+  // ---- Tâches qui reviennent ----
+  // Une tâche peut revenir : certains jours de la semaine (une ou plusieurs fois), chaque
+  // mois, chaque année, ou à des dates choisies. Elle n'est alors jamais « terminée » : elle
+  // est faite, ou pas, pour un jour donné. Les jours faits sont gardés dans `meta.faits`.
+
+  /// 'jours' | 'mois' | 'an' | 'dates', vide si la tâche ne revient pas.
+  String get repeat => '${meta['repete'] ?? ''}';
+  bool get repeats => const {'jours', 'mois', 'an', 'dates'}.contains(repeat);
+
+  /// Jours de la semaine où elle revient : 1 = lundi … 7 = dimanche.
+  List<int> get repeatDays =>
+      [for (final d in (meta['jours'] as List?) ?? const []) (d as num).toInt()];
+
+  /// Dates choisies (aaaa-mm-jj) pour le mode 'dates'.
+  List<String> get repeatDates =>
+      [for (final d in (meta['dates'] as List?) ?? const []) '$d'];
+
+  /// Le jour de référence des retours mensuels et annuels : celui de la création.
+  DateTime get repeatFrom {
+    final s = '${meta['depuis'] ?? ''}';
+    return s.length == 10
+        ? dateOf(s)
+        : DateTime.fromMillisecondsSinceEpoch(createdAt);
+  }
+
+  /// Les jours où elle a été faite (aaaa-mm-jj), pour les chiffres de la semaine.
+  List<String> get doneDays =>
+      [for (final d in (meta['faits'] as List?) ?? const []) '$d'];
+
+  /// Est-elle attendue ce jour-là ?
+  bool dueOn(DateTime d) {
+    switch (repeat) {
+      case 'jours':
+        return repeatDays.contains(d.weekday);
+      case 'mois':
+        final from = repeatFrom;
+        final last = DateTime(d.year, d.month + 1, 0).day;
+        return d.day == (from.day > last ? last : from.day);
+      case 'an':
+        final from = repeatFrom;
+        final last = DateTime(d.year, from.month + 1, 0).day;
+        return d.month == from.month && d.day == (from.day > last ? last : from.day);
+      case 'dates':
+        return repeatDates.contains(ymd(d));
+    }
+    return false;
+  }
+
+  bool doneDay(DateTime d) => doneDays.contains(ymd(d));
+
+  /// En clair, pour la fiche et la ligne de la tâche.
+  String get repeatLabel {
+    switch (repeat) {
+      case 'jours':
+        final days = repeatDays.toList()..sort();
+        if (days.length == 7) return 'tous les jours';
+        const names = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
+        return days.map((d) => names[d - 1]).join(', ');
+      case 'mois':
+        return 'le ${repeatFrom.day} de chaque mois';
+      case 'an':
+        return 'chaque année, le ${repeatFrom.day}/${repeatFrom.month}';
+      case 'dates':
+        return '${repeatDates.length} date${repeatDates.length > 1 ? 's' : ''} choisie${repeatDates.length > 1 ? 's' : ''}';
+    }
+    return '';
+  }
 }
 
 /// Un élément récurrent de la semaine : bloc fixe à tenir, ou simple repère (contrainte enfants).

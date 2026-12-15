@@ -1,15 +1,17 @@
 // Tableau de bord : mêmes calculs que l'appli du téléphone (lib/kpi.dart), à partir des tâches
 // et des clôtures. Rien n'est enregistré ici.
 import {
-  app, kindOf, coefOf, plannedOf, catOf, parked, sprintOf, current, thisMonday, closedSprints,
-  closureOf, mondayOf, addDays, dateOf, whole, PRIO, ymd, health, healthDays, HEALTH,
+  app, kindOf, coefOf, catOf, parked, repeats, doneDays, valueBetween,
+  mondayOf, addDays, dateOf, whole, PRIO, ymd, health, healthDays, HEALTH,
 } from './store.svelte.js';
 
 const DAY = 86400000;
 const subs = (t) => t.subs ?? [];
 /** Instants où les unités d'une tâche ont été livrées. */
 const deliveries = (t) =>
-  !subs(t).length || whole(t)
+  repeats(t)
+    ? doneDays(t).map((d) => dateOf(d).getTime())
+    : !subs(t).length || whole(t)
     ? t.status === 'done' ? [t.doneAt ?? t.updatedAt] : []
     : subs(t).filter((s) => s.done).map((s) => s.doneAt ?? t.doneAt ?? t.updatedAt);
 
@@ -34,8 +36,8 @@ export function kpi(weeks) {
     weeks, mondays, created: zero(), done: zero(), dropped: zero(),
     points: Array.from({ length: weeks }, () => ({})),
     byCat: {}, byPrio: {}, lead: [], leadByPrio: {},
-    open: 0, parked: 0, noSprint: 0, stale: 0, reported: 0, reportedTwice: 0, ages: [0, 0, 0, 0],
-    burnSprint: null, burnTotal: 0, burn: [], sprints: [],
+    open: 0, parked: 0, repeating: 0, stale: 0, reported: 0, reportedTwice: 0, ages: [0, 0, 0, 0],
+    thisWeek: [],
   };
   for (const t of app.doc.tasks) {
     if (t.deleted) continue;
@@ -68,7 +70,7 @@ export function kpi(weeks) {
       k.parked++;
     } else {
       k.open++;
-      if (sprintOf(t) == null) k.noSprint++;
+      if (repeats(t)) k.repeating++;
       if (t.updatedAt < now - 7 * DAY) k.stale++;
       if ((t.meta?.reports ?? 0) >= 1) k.reported++;
       if ((t.meta?.reports ?? 0) >= 2) k.reportedTwice++;
@@ -76,25 +78,11 @@ export function kpi(weeks) {
       k.ages[age <= 7 ? 0 : age <= 30 ? 1 : age <= 90 ? 2 : 3]++;
     }
   }
-  // Burndown du sprint en cours, s'il a commencé.
-  const s = current();
-  if (s <= thisMonday() && (app.doc.schedule?.sprints ?? []).includes(s)) {
-    k.burnSprint = s;
-    const ts = app.doc.tasks.filter((t) => !t.deleted && t.sprint === s && t.status !== 'dropped');
-    k.burnTotal = ts.reduce((a, t) => a + plannedOf(t), 0);
-    const start = dateOf(s);
-    for (let i = 0; i < 7; i++) {
-      if (addDays(start, i).getTime() > now) break;
-      const end = addDays(start, i + 1).getTime();
-      let got = 0;
-      for (const t of ts) got += coefOf(t) * deliveries(t).filter((d) => d < end).length;
-      k.burn.push(k.burnTotal - got);
-    }
-  }
-  for (const key of closedSprints().slice(0, 12).reverse()) {
-    const b = closureOf(key);
-    const n = (x) => b[x]?.length ?? 0;
-    k.sprints.push({ sprint: key, done: n('done'), all: n('done') + n('carried') + n('parked') + n('dropped'), points: b.points, target: b.target });
+  // La semaine en cours, jour par jour : elle se remplit toute seule, rien à clôturer.
+  for (let i = 0; i < 7; i++) {
+    const day = addDays(m0, i);
+    if (day.getTime() > now) break;
+    k.thisWeek.push(valueBetween(day.getTime(), addDays(day, 1).getTime()));
   }
   const sum = (l) => l.reduce((a, b) => a + b, 0);
   k.totalDone = sum(k.done);

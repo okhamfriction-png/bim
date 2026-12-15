@@ -1,8 +1,9 @@
-// Un panier de basket à chaque point gagné (points du sprint, ou case Santé tenue).
+// Un panier de basket à chaque point gagné (points de la semaine, ou case Santé tenue).
 import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import 'models.dart';
 import 'store.dart';
 
 class PanierOverlay extends StatefulWidget {
@@ -17,10 +18,8 @@ class _PanierOverlayState extends State<PanierOverlay> with SingleTickerProvider
   int? prev, prevH;
   String text = '';
 
-  int get _health {
-    if (!store.sprints.contains(store.current)) return 0;
-    return store.healthTotal(store.current);
-  }
+  /// Cases Santé tenues dans la semaine en cours.
+  int get _health => store.healthIn(ymd(store.weekStart)).values.fold(0, (a, b) => a + b);
 
   void _watch() {
     final v = store.valueWeek, h = _health;

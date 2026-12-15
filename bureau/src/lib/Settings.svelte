@@ -10,7 +10,7 @@
     ['jour', 'Tout', "Agenda du jour, rappels, tâches et santé : l'accueil"],
     ['agenda', 'Agenda', 'Les blocs fixes et les dates de la semaine'],
     ['notes', 'Notes', 'La liste de courses et le coffre chiffré : codes, mots de passe'],
-    ['kpi', 'Tableau de bord', 'Le sprint, le rangement des tâches, les chiffres et les courbes'],
+    ['kpi', 'Tableau de bord', 'La semaine en cours, les chiffres et les courbes'],
   ];
   function toggle(k) {
     const b = app.ui.blocks;

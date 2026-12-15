@@ -94,7 +94,7 @@ class ToutScreen extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
         padding: const EdgeInsets.only(top: 2, bottom: 28),
         children: const [
-          _Tard(),
+          _CutQuestion(),
           _Agenda(),
           _Rappels(),
           _Taches(),
@@ -103,13 +103,17 @@ class ToutScreen extends StatelessWidget {
       );
 }
 
-/// Le sprint d'avant n'est pas clôturé : un mot doux en haut, rien de bloqué.
-class _Tard extends StatelessWidget {
-  const _Tard();
+/// Une date ponctuelle attend son heure de fin : on la demande en haut, une seule fois.
+class _CutQuestion extends StatelessWidget {
+  const _CutQuestion();
   @override
-  Widget build(BuildContext context) => store.lateSprint == null
-      ? const SizedBox.shrink()
-      : SprintRappel(store.lateSprint!);
+  Widget build(BuildContext context) {
+    final e = cutToAsk(DateTime.now());
+    return e == null
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14), child: CutAsk(e));
+  }
 }
 
 /// 1. L'AGENDA DU JOUR : l'heure, l'icône, le nom. Le créneau en cours ressort.
@@ -366,6 +370,7 @@ class _TachesState extends State<_Taches> {
   final ctrl = TextEditingController();
   String type = 'video';
   bool later = false;
+  bool rhythm = false; // déplie les tâches qui reviennent un autre jour
 
   @override
   void dispose() {
@@ -389,7 +394,6 @@ class _TachesState extends State<_Taches> {
       title: title,
       domain: homes[type] ?? 'Personnel',
       call: type == 'appel',
-      sprint: store.current,
       source: 'Bim',
       meta: {'type': type},
     ));
@@ -400,9 +404,10 @@ class _TachesState extends State<_Taches> {
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
-    final today = store.queue;
-    final rest = store.backlog.where((t) => !today.contains(t)).toList();
-    final done = store.doneToday;
+    final today = store.todayTasks();
+    final rest = store.waiting;
+    final back = store.tasks.where((t) => !t.deleted && t.repeats && !today.contains(t)).toList();
+    final done = store.doneToday.where((t) => !today.contains(t)).toList();
 
     return Panel(
       margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
@@ -416,6 +421,13 @@ class _TachesState extends State<_Taches> {
             trailing: Icon(Icons.palette_rounded, size: 19, color: p.sub)),
       ),
       children: [
+        if (today.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+            child: Text(
+                'Rien pour aujourd\'hui. Prends-en une dans « Plus tard », ou dis à une tâche quand elle revient.',
+                style: TextStyle(fontSize: 14.5, height: 1.4, color: p.sub)),
+          ),
         for (final t in today) TaskLine(t, onDone: () => setState(() {})),
         for (final t in done)
           TaskLine(t, onDone: () => setState(() {}), ghost: true),
@@ -489,8 +501,29 @@ class _TachesState extends State<_Taches> {
               ]),
             ),
           ),
-        if (later)
-          for (final t in rest) TaskLine(t, onDone: () => setState(() {})),
+        if (later || today.isEmpty)
+          for (final t in rest)
+            TaskLine(t, onDone: () => setState(() {}), today: true),
+        if (back.isNotEmpty)
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => rhythm = !rhythm),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
+              child: Row(children: [
+                Icon(rhythm ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                    size: 20, color: p.sub),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text('Qui reviennent  ·  ${back.length}',
+                      style: TextStyle(
+                          fontSize: 14.5, fontWeight: FontWeight.w800, color: p.sub)),
+                ),
+              ]),
+            ),
+          ),
+        if (rhythm)
+          for (final t in back) TaskLine(t, onDone: () => setState(() {})),
       ],
     );
   }
@@ -501,7 +534,10 @@ class TaskLine extends StatefulWidget {
   final Task task;
   final VoidCallback onDone;
   final bool ghost;
-  const TaskLine(this.task, {required this.onDone, this.ghost = false, super.key});
+  /// Vrai dans « Plus tard » : un bouton met la tâche dans la journée.
+  final bool today;
+  const TaskLine(this.task,
+      {required this.onDone, this.ghost = false, this.today = false, super.key});
   @override
   State<TaskLine> createState() => _TaskLineState();
 }
@@ -515,7 +551,7 @@ class _TaskLineState extends State<TaskLine> {
     final t = widget.task;
     final k = typeOf(t);
     final c = typeColor(k);
-    final done = t.status == 'done';
+    final done = store.isDone(t);
     final fields = filledFields(t);
     return Column(children: [
       InkWell(
@@ -526,11 +562,7 @@ class _TaskLineState extends State<TaskLine> {
             IconButton(
               onPressed: () {
                 HapticFeedback.mediumImpact();
-                if (done) {
-                  store.reopen(t);
-                } else {
-                  store.complete(t);
-                }
+                store.toggleDone(t);
                 widget.onDone();
               },
               icon: Icon(
@@ -554,6 +586,11 @@ class _TaskLineState extends State<TaskLine> {
                       decoration: done ? TextDecoration.lineThrough : null,
                       color: done || widget.ghost ? p.sub : p.ink)),
             ),
+            if (t.repeats)
+              Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: Icon(Icons.autorenew_rounded, size: 16, color: p.sub),
+              ),
             if (t.subs.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(left: 6),
@@ -565,6 +602,17 @@ class _TaskLineState extends State<TaskLine> {
               Padding(
                 padding: const EdgeInsets.only(left: 6),
                 child: Icon(Icons.priority_high_rounded, size: 18, color: prioColors[0]),
+              ),
+            if (widget.today)
+              IconButton(
+                tooltip: 'À faire aujourd\'hui',
+                onPressed: () {
+                  HapticFeedback.mediumImpact();
+                  store.toggleToday(t);
+                  widget.onDone();
+                },
+                icon: Icon(Icons.today_rounded, size: 20, color: p.sub),
+                visualDensity: VisualDensity.compact,
               ),
           ]),
         ),
@@ -578,6 +626,9 @@ class _TaskLineState extends State<TaskLine> {
               Text(typeName(k),
                   style:
                       TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: c)),
+              if (t.repeats)
+                Text('  ·  revient ${t.repeatLabel}',
+                    style: TextStyle(fontSize: 12.5, color: p.sub)),
               if (t.source.isNotEmpty)
                 Expanded(
                   child: Text('  ·  ${t.source}',

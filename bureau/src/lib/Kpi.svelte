@@ -36,21 +36,11 @@
     <div class="tile"><small>Abandonnées</small><b class:bad={k.totalDropped > 0}>{k.totalDropped}</b></div>
   </div>
 
-  {#if k.burnSprint}
-    <div class="box">
-      <h4>Burndown du sprint en cours <small>Sprint du {range(k.burnSprint)} · points restants</small></h4>
-      <svg viewBox="0 0 {W} {H}" role="img">
-        <line x1="0" x2={W} y1={by(0)} y2={by(0)} class="axis" />
-        <line x1={bx(0)} y1={by(k.burnTotal)} x2={bx(7)} y2={by(0)} class="ideal" />
-        <path d={path} class="left" />
-        {#each k.burn as v, i}<circle cx={bx(i + 1)} cy={by(v)} r="3.5" />{/each}
-        <text x={bx(0)} y={by(k.burnTotal) - 6} class="val">{k.burnTotal}</text>
-        {#if k.burn.length}<text x={bx(k.burn.length)} y={by(k.burn.at(-1)) - 8} class="val">{k.burn.at(-1)}</text>{/if}
-        {#each ['L', 'M', 'M', 'J', 'V', 'S', 'D'] as d, i}<text x={(bx(i) + bx(i + 1)) / 2} y={H - 4}>{d}</text>{/each}
-      </svg>
-      <p class="legend"><i style="background: var(--accent)"></i>Restant <i style="background: var(--sub)"></i>Rythme idéal</p>
-    </div>
-  {/if}
+  <div class="box">
+    <h4>Cette semaine, jour par jour <small>Points de valeur gagnés depuis lundi</small></h4>
+    <div class="pad"><Bars labels={['L', 'M', 'M', 'J', 'V', 'S', 'D'].slice(0, k.thisWeek.length)}
+      series={[k.thisWeek]} colors={['var(--accent)']} /></div>
+  </div>
 
   <div class="box">
     <h4>Créées et faites par semaine <small>Si les créées dépassent les faites, le backlog grossit</small></h4>
@@ -66,15 +56,6 @@
     <p class="legend">{#each usedKinds as x}<i style="background: {KIND_COLOR[x]}"></i>{KINDS[x].name} {/each}</p>
   </div>
 
-  {#if k.sprints.length}
-    <div class="box">
-      <h4>Engagement tenu par sprint <small>Tâches terminées sur tâches engagées, à la clôture</small></h4>
-      <div class="pad">
-        <Bars labels={k.sprints.map((s) => `${dateOf(s.sprint).getDate()}/${dateOf(s.sprint).getMonth() + 1}`)}
-          series={[k.sprints.map((s) => (s.all ? (100 * s.done) / s.all : 0))]} colors={['#0ea5e9']} suffix=" %" top={100} />
-      </div>
-    </div>
-  {/if}
 
   {#each [['Faites par catégorie', k.byCat, CATS, (c) => CAT_COLOR[c]], ['Faites par priorité', k.byPrio, PRIO, (c) => `var(--p${PRIO.indexOf(c)})`]] as [title, data, order, color]}
     <div class="box">
@@ -104,7 +85,7 @@
 
   <div class="box">
     <h4>Ce qui reste ouvert <small>Hors parking, aujourd'hui</small></h4>
-    {#each [['Créées depuis 7 jours ou moins', k.ages[0]], ['Entre 8 et 30 jours', k.ages[1]], ['Entre 31 et 90 jours', k.ages[2]], ['Plus de 90 jours', k.ages[3], true], ['Hors sprint', k.noSprint], ['Jamais touchées depuis 7 jours', k.stale], ['Déjà reportées', k.reported], ['Reportées 2 fois ou plus', k.reportedTwice, true]] as [label, n, alert]}
+    {#each [['Créées depuis 7 jours ou moins', k.ages[0]], ['Entre 8 et 30 jours', k.ages[1]], ['Entre 31 et 90 jours', k.ages[2]], ['Plus de 90 jours', k.ages[3], true], ['Qui reviennent', k.repeating], ['Jamais touchées depuis 7 jours', k.stale], ['Déjà reportées', k.reported], ['Reportées 2 fois ou plus', k.reportedTwice, true]] as [label, n, alert]}
       <div class="row"><span>{label}</span><b class:bad={alert && n > 0}>{n}</b></div>
     {/each}
   </div>

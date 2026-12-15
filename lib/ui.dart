@@ -433,6 +433,21 @@ class _TaskSheetState extends State<TaskSheet> {
   late bool call = widget.task?.call ?? false;
   late bool more = widget.task != null;
   late String kind = widget.task?.kind ?? '';
+  // Quand la tâche revient : '' (une seule fois), 'jours', 'mois', 'an' ou 'dates'.
+  late String repeat = widget.task?.repeat ?? '';
+  late List<int> days = widget.task?.repeatDays.toList() ?? [DateTime.now().weekday];
+  late List<String> dates = widget.task?.repeatDates.toList() ?? [];
+
+  /// Ce qu'on écrit dans la tâche pour son retour ; vide si elle ne revient pas.
+  Map<String, dynamic> get _repeatMeta {
+    if (repeat.isEmpty) return {};
+    return {
+      'repete': repeat,
+      'depuis': widget.task?.meta['depuis'] ?? ymd(DateTime.now()),
+      if (repeat == 'jours') 'jours': (days.toList()..sort()),
+      if (repeat == 'dates') 'dates': (dates.toList()..sort()),
+    };
+  }
 
   void save() {
     final s = title.text.trim();
@@ -449,7 +464,8 @@ class _TaskSheetState extends State<TaskSheet> {
           kind: kind,
           priority: priority,
           domain: domain,
-          call: isCall));
+          call: isCall,
+          meta: _repeatMeta));
     } else {
       t
         ..title = s
@@ -461,6 +477,12 @@ class _TaskSheetState extends State<TaskSheet> {
         ..domain = domain
         ..call = isCall;
       if (domain == 'Parking') t.pickedOn = null;
+      // Son retour : réglé ici, appliqué d'un coup.
+      t.meta.remove('repete');
+      t.meta.remove('jours');
+      t.meta.remove('dates');
+      t.meta.addAll(_repeatMeta);
+      if (repeat.isNotEmpty) t.status = 'todo';
       store.touch(t);
     }
     Navigator.pop(context);
@@ -494,6 +516,88 @@ class _TaskSheetState extends State<TaskSheet> {
           Pick(prioNames[i], priority == i, () => setState(() => priority = i),
               color: prioColors[i]),
       ]),
+      _label(context, 'QUAND ELLE REVIENT'),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final r in const [
+          ('', 'Une seule fois'),
+          ('jours', 'Jours de la semaine'),
+          ('mois', 'Chaque mois'),
+          ('an', 'Chaque année'),
+          ('dates', 'Dates choisies'),
+        ])
+          Pick(r.$2, repeat == r.$1, () => setState(() => repeat = r.$1),
+              color: repeat == r.$1 ? p.accent : null),
+      ]),
+      if (repeat == 'jours')
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Row(children: [
+            for (var i = 1; i <= 7; i++)
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() =>
+                      days.contains(i) ? days.remove(i) : days.add(i)),
+                  child: Container(
+                    height: 42,
+                    margin: const EdgeInsets.only(right: 6),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: days.contains(i)
+                          ? p.accent.withValues(alpha: .22)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(
+                          color: days.contains(i) ? p.accent : p.line, width: 1.6),
+                    ),
+                    child: Text(dayLetters[i - 1],
+                        style: TextStyle(
+                            fontWeight: FontWeight.w900,
+                            color: days.contains(i) ? p.ink : p.sub)),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+      if (repeat == 'dates') ...[
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final d in dates.toList()..sort())
+              Pick('${dateOf(d).day}/${dateOf(d).month}', true,
+                  () => setState(() => dates.remove(d)), icon: Icons.close_rounded),
+            TextButton.icon(
+              onPressed: () async {
+                final now = DateTime.now();
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: now,
+                  firstDate: DateTime(now.year - 1),
+                  lastDate: DateTime(now.year + 3),
+                );
+                if (picked != null && mounted) {
+                  setState(() {
+                    final d = ymd(picked);
+                    if (!dates.contains(d)) dates.add(d);
+                  });
+                }
+              },
+              icon: const Icon(Icons.event_rounded, size: 18),
+              label: const Text('Ajouter une date',
+                  style: TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ]),
+        ),
+      ],
+      if (repeat == 'mois' || repeat == 'an')
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+              repeat == 'mois'
+                  ? 'Elle revient le ${(widget.task?.repeatFrom ?? DateTime.now()).day} de chaque mois.'
+                  : 'Elle revient chaque année, le ${(widget.task?.repeatFrom ?? DateTime.now()).day}/${(widget.task?.repeatFrom ?? DateTime.now()).month}.',
+              style: TextStyle(fontSize: 13, color: p.sub)),
+        ),
       if (domain == 'Mission')
         Padding(
           padding: const EdgeInsets.only(top: 14),
@@ -657,20 +761,9 @@ class _SyncSheetState extends State<SyncSheet> {
         for (final k in kinds.entries)
           Stepper2('${k.value.$1} (par ${k.value.$2.substring(0, k.value.$2.length - 1)})',
               store.schedule.coef[k.key] ?? 0, (v) => store.setCoef(k.key, v)),
-        _label(context, 'CIBLE DE POINTS PAR SPRINT'),
-        Stepper2('Semaine avec enfants', store.schedule.targetKids,
-            (v) => store.setDefaultTarget(kids: true, v: v),
-            step: 5),
-        Stepper2('Semaine sans enfants', store.schedule.targetFree,
-            (v) => store.setDefaultTarget(kids: false, v: v),
-            step: 5),
-        for (final sp in store.sprints)
-          Stepper2('Sprint du ${dateOf(sp).day}/${dateOf(sp).month}', store.targetOf(sp),
-              (v) => store.setTarget(sp, v),
-              step: 5),
         _label(context, 'SYNCHRONISATION'),
         Text(
-            'Le backlog vit dans un fichier d\'un dépôt GitHub privé. Le téléphone, le web et tes sessions Claude lisent et écrivent le même.',
+            'Tes tâches vivent dans un fichier d\'un dépôt GitHub privé. Le téléphone, le web et tes sessions Claude lisent et écrivent le même.',
             style: TextStyle(color: p.sub)),
         const SizedBox(height: 14),
         if (store.linked)

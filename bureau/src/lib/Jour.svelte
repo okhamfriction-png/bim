@@ -3,7 +3,7 @@
   // derniers jours. Même ordre et mêmes couleurs que sur le téléphone (lib/tout.dart).
   import {
     app, ymd, dateOf, hm, dayItems, remindersNow, saveReminder, toggleReminder, removeReminder,
-    backlog, sprintTasks, sprintDone, looseTasks, sprints, current, parked, complete, reopen,
+    todayTasks, waiting, doneThisWeek, isDone, toggleDone, toggleToday, repeats, repeatLabel,
     toggleSub, addTask,
   } from './store.svelte.js';
   import { TYPE_ORDER, TYPES, typeOf, typeName, typeIcon, typeColor, filledFields } from './types.js';
@@ -12,7 +12,6 @@
 
   const now = $derived(new Date(app.now));
   const minutes = $derived(now.getHours() * 60 + now.getMinutes());
-  const cur = $derived(current());
   const fmtDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const fmtShort = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
 
@@ -43,16 +42,10 @@
   let allLate = $state(false);
   const shownLate = $derived(allLate ? late : late.slice(0, 4));
 
-  // Aujourd'hui : les appels, puis le sprint en cours. Le reste attend sous « Plus tard ».
-  const today = $derived([
-    ...backlog().filter((t) => t.call && !parked(t)),
-    ...sprintTasks(cur).filter((t) => !t.call),
-  ]);
-  const rest = $derived([
-    ...sprints().filter((s) => s !== cur).flatMap((s) => sprintTasks(s)),
-    ...looseTasks(),
-  ]);
-  const done = $derived(sprintDone(cur));
+  // Aujourd'hui : les appels, les tâches qui reviennent aujourd'hui, celles mises au jour.
+  const today = $derived(todayTasks(now));
+  const rest = $derived(waiting());
+  const done = $derived(doneThisWeek().filter((t) => !today.includes(t)));
   let later = $state(false);
   let open = $state(null); // id de la tâche dépliée
   let legend = $state(false);
@@ -65,7 +58,7 @@
     if (!title) return;
     addTask(title, {
       domain: HOMES[type] ?? 'Personnel',
-      sprint: cur,
+      pickedOn: ymd(now),
       meta: { type },
       call: type === 'appel',
     });
@@ -148,21 +141,25 @@
         {/each}
       </div>
     {/if}
+    {#if today.length === 0}
+      <p class="vide">Rien pour aujourd'hui. Prends-en une dans « Plus tard », ou dis à une tâche quand elle revient.</p>
+    {/if}
     {#each [...today, ...done] as t (t.id)}
       {@const k = typeOf(t)}
-      {@const fini = t.status === 'done'}
+      {@const fini = isDone(t)}
       <div class="row task" class:fini>
-        <button class="check" style="--c: {typeColor(k)}" onclick={() => (fini ? reopen(t) : complete(t))}
+        <button class="check" style="--c: {typeColor(k)}" onclick={() => toggleDone(t)}
           aria-label={fini ? 'Rouvrir' : 'Terminer'}>{fini ? '●' : '○'}</button>
         <button class="line" onclick={() => (open = open === t.id ? null : t.id)}>
           <span class="dot" style="--c: {typeColor(k)}">{typeIcon(k)}</span>
           <span class="lbl">{t.title}</span>
+          {#if repeats(t)}<span class="when" title="Elle revient {repeatLabel(t)}">↻</span>{/if}
           {#if (t.subs ?? []).length}<span class="when">{(t.subs ?? []).filter((s) => s.done).length}/{(t.subs ?? []).length}</span>{/if}
         </button>
       </div>
       {#if open === t.id}
         <div class="body">
-          <span class="type" style="color: {typeColor(k)}">{typeName(k)}</span>
+          <span class="type" style="color: {typeColor(k)}">{typeName(k)}{#if repeats(t)} · revient {repeatLabel(t)}{/if}</span>
           {#each filledFields(t) as [key, label]}
             <h4>{label}</h4>
             <Note text={String(t.meta[key])} />
@@ -189,15 +186,16 @@
     </div>
     {#if rest.length}
       <button class="fold" onclick={() => (later = !later)}>{later ? '▾' : '▸'} Plus tard · {rest.length}</button>
-      {#if later}
+      {#if later || today.length === 0}
         {#each rest as t (t.id)}
           {@const k = typeOf(t)}
           <div class="row task">
-            <button class="check" style="--c: {typeColor(k)}" onclick={() => complete(t)} aria-label="Terminer">○</button>
+            <button class="check" style="--c: {typeColor(k)}" onclick={() => toggleDone(t)} aria-label="Terminer">○</button>
             <button class="line" onclick={() => (open = open === t.id ? null : t.id)}>
               <span class="dot" style="--c: {typeColor(k)}">{typeIcon(k)}</span>
               <span class="lbl">{t.title}</span>
             </button>
+            <button class="when day" title="À faire aujourd'hui" onclick={() => toggleToday(t)} aria-label="À faire aujourd'hui">📅</button>
           </div>
           {#if open === t.id}
             <div class="body">
@@ -261,6 +259,19 @@
   .pick small { font-size: 10.5px; font-weight: 800; }
   .legend { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
   .legend .dot { width: auto; height: auto; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 700; }
+  .vide {
+    margin: 0;
+    padding: 12px 14px;
+    color: var(--sub);
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+  .day {
+    background: none;
+    border: 0;
+    cursor: pointer;
+    padding: 0 6px;
+  }
   .fold { width: 100%; text-align: left; background: none; border: none; border-top: 1px solid var(--line);
           font: inherit; font-weight: 800; color: var(--sub); padding: 10px 14px; cursor: pointer; }
 </style>

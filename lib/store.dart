@@ -447,6 +447,96 @@ class Store extends ChangeNotifier {
     return out;
   }
 
+  // ---- Tâches qui reviennent ----
+
+  /// Ce qui est attendu aujourd'hui : les tâches qui reviennent ce jour-là, et les tâches
+  /// simples encore ouvertes. Les appels passent devant.
+  List<Task> todayTasks([DateTime? day]) {
+    final d = day ?? DateTime.now();
+    final today = ymd(d);
+    final back = <Task>[];
+    final rep = <Task>[];
+    for (final t in tasks) {
+      if (t.deleted) continue;
+      if (t.repeats) {
+        if (t.dueOn(d)) rep.add(t);
+        continue;
+      }
+      if (!t.open && !t.doneOn(d)) continue;
+      if (t.parked) continue;
+      // Une tâche simple est du jour si c'est un appel, si elle a été mise au jour, ou si
+      // elle vient d'être écrite aujourd'hui.
+      final born = ymd(DateTime.fromMillisecondsSinceEpoch(t.createdAt));
+      if (t.call || t.pickedOn == today || born == today) back.add(t);
+    }
+    back.sort(_order);
+    rep.sort(_order);
+    return [...back.where((t) => t.call), ...rep, ...back.where((t) => !t.call)];
+  }
+
+  /// Tout ce qui attend : les tâches simples qui ne sont pas du jour.
+  List<Task> get waiting {
+    final today = ymd(DateTime.now());
+    return tasks.where((t) {
+      if (t.deleted || !t.open || t.repeats) return false;
+      final born = ymd(DateTime.fromMillisecondsSinceEpoch(t.createdAt));
+      return !(t.call || t.pickedOn == today || born == today);
+    }).toList()
+      ..sort(_order);
+  }
+
+  /// Met une tâche dans la journée, ou l'en retire.
+  void toggleToday(Task t) {
+    final today = ymd(DateTime.now());
+    t.pickedOn = t.pickedOn == today ? null : today;
+    touch(t);
+  }
+
+  /// Faite ou pas pour ce jour-là : une tâche qui revient se coche jour par jour.
+  bool isDone(Task t, [DateTime? day]) =>
+      t.repeats ? t.doneDay(day ?? DateTime.now()) : t.status == 'done';
+
+  /// Coche ou décoche une tâche pour un jour.
+  void toggleDone(Task t, [DateTime? day]) {
+    if (!t.repeats) {
+      if (t.status == 'done') {
+        reopen(t);
+      } else {
+        complete(t);
+      }
+      return;
+    }
+    final d = ymd(day ?? DateTime.now());
+    final days = t.doneDays.toList();
+    if (days.contains(d)) {
+      days.remove(d);
+    } else {
+      days.add(d);
+    }
+    t.meta['faits'] = days;
+    t.status = 'todo'; // une tâche qui revient n'est jamais close
+    touch(t);
+  }
+
+  /// Règle le retour d'une tâche. `mode` vide : elle ne revient plus.
+  void setRepeat(Task t, String mode, {List<int>? days, List<String>? dates}) {
+    if (mode.isEmpty) {
+      t.meta.remove('repete');
+      t.meta.remove('jours');
+      t.meta.remove('dates');
+    } else {
+      t.meta['repete'] = mode;
+      t.meta['depuis'] = '${t.meta['depuis'] ?? ymd(DateTime.now())}';
+      if (days != null) t.meta['jours'] = days;
+      if (dates != null) t.meta['dates'] = dates;
+      if (mode == 'jours' && t.repeatDays.isEmpty) {
+        t.meta['jours'] = [DateTime.now().weekday];
+      }
+      t.status = 'todo';
+    }
+    touch(t);
+  }
+
   List<Task> get doneToday {
     final now = DateTime.now();
     return tasks.where((t) => !t.deleted && t.status == 'done' && t.doneOn(now)).toList()
@@ -699,9 +789,14 @@ class Store extends ChangeNotifier {
         : '${t.unitsDone}/${t.unitsTotal} ${k.$2} · ${earnedOf(t)}/${pts(plannedOf(t))}';
   }
 
-  /// Instants où les unités d'une tâche ont été livrées.
+  /// Instants où les unités d'une tâche ont été livrées. Une tâche qui revient livre une
+  /// unité par jour coché : c'est ce qui nourrit les chiffres de la semaine.
   Iterable<int> _deliveries(Task t) sync* {
-    if (t.subs.isEmpty || t.whole) {
+    if (t.repeats) {
+      for (final d in t.doneDays) {
+        if (d.length == 10) yield dateOf(d).add(const Duration(hours: 12)).millisecondsSinceEpoch;
+      }
+    } else if (t.subs.isEmpty || t.whole) {
       if (t.status == 'done') yield t.doneAt ?? t.updatedAt;
     } else {
       for (final s in t.subs) {
@@ -724,34 +819,31 @@ class Store extends ChangeNotifier {
   int _value(Map<String, int> units) =>
       units.entries.fold(0, (a, e) => a + e.value * (schedule.coef[e.key] ?? 0));
 
-  /// Unités livrées dans le sprint en cours, par type : ce qu'ont rapporté ses tâches, peu
-  /// importe le jour où elles ont été cochées (le dimanche soir d'avant compris). Même compte
-  /// que le bilan de clôture, qui ne regarde que les tâches du sprint.
-  Map<String, int> get weekUnits {
-    final out = <String, int>{};
-    for (final t in tasks) {
-      if (t.deleted || t.sprint != current || t.kindOf.isEmpty || coefOf(t) == 0) continue;
-      final n = _deliveries(t).length;
-      if (n > 0) out[t.kindOf] = (out[t.kindOf] ?? 0) + n;
-    }
-    return out;
-  }
+  /// Le lundi 0 h de la semaine en cours, et le lundi suivant : la semaine se boucle toute
+  /// seule le dimanche à minuit, il n'y a plus rien à clôturer.
+  DateTime get weekStart => Schedule.mondayOf(DateTime.now());
+  DateTime get weekEnd => weekStart.add(const Duration(days: 7));
 
-  /// Points de valeur gagnés dans le sprint en cours.
+  /// Unités livrées cette semaine, par type.
+  Map<String, int> get weekUnits =>
+      unitsBetween(weekStart.millisecondsSinceEpoch, weekEnd.millisecondsSinceEpoch);
+
+  /// Points de valeur gagnés cette semaine (lundi → dimanche).
   int get valueWeek => _value(weekUnits);
 
-  /// Ce que la journée a rapporté au sprint en cours.
+  /// Points gagnés entre deux instants.
+  int valueBetween(int from, int to) => _value(unitsBetween(from, to));
+
+  /// Points gagnés un jour donné.
+  int valueOn(DateTime d) => _value(unitsBetween(
+      DateTime(d.year, d.month, d.day).millisecondsSinceEpoch,
+      DateTime(d.year, d.month, d.day + 1).millisecondsSinceEpoch));
+
+  /// Ce que la journée a rapporté.
   int get valueToday {
     final n = DateTime.now();
-    final from = DateTime(n.year, n.month, n.day).millisecondsSinceEpoch;
-    final to = DateTime(n.year, n.month, n.day + 1).millisecondsSinceEpoch;
-    final out = <String, int>{};
-    for (final t in tasks) {
-      if (t.deleted || t.sprint != current || t.kindOf.isEmpty || coefOf(t) == 0) continue;
-      final k = _deliveries(t).where((d) => d >= from && d < to).length;
-      if (k > 0) out[t.kindOf] = (out[t.kindOf] ?? 0) + k;
-    }
-    return _value(out);
+    return _value(unitsBetween(DateTime(n.year, n.month, n.day).millisecondsSinceEpoch,
+        DateTime(n.year, n.month, n.day + 1).millisecondsSinceEpoch));
   }
 
   bool kidsWeek(String sprint) =>

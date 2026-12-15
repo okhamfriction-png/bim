@@ -1,18 +1,13 @@
 <script>
   import {
-    app, sync, thisMonday, sprints, sprintTasks, sprintDone, looseTasks, doneThisWeek, dateOf, addDays,
-    valueWeek, valueToday, sprintTotal, lateSprint, paceLabel, sprintAhead, healthTotal, HEALTH, santeLabel, bonus, BONUS_EVERY, targetOf, plannedIn, p0In,
-    current, closedSprints, closureOf, velocityLabel, saveUi,
+    app, sync, ymd, dateOf, addDays, weekStart, valueWeek, valueToday,
+    healthTotal, HEALTH, bonus, BONUS_EVERY, saveUi, valueBetween,
   } from './lib/store.svelte.js';
-  import Cloture from './lib/Cloture.svelte';
-  import Historique from './lib/Historique.svelte';
   import Kpi from './lib/Kpi.svelte';
   import Sante from './lib/Sante.svelte';
   import Panier from './lib/Panier.svelte';
   import Dictee from './lib/Dictee.svelte';
-  import Lanes from './lib/Lanes.svelte';
   import Jour from './lib/Jour.svelte';
-  import Task from './lib/Task.svelte';
   import Agenda from './lib/Agenda.svelte';
   import Settings from './lib/Settings.svelte';
   import Notes from './lib/Notes.svelte';
@@ -44,9 +39,6 @@
       : 'Relié.';
     setTimeout(() => (notice = ''), 7000);
   }
-  let showDone = $state(false);
-  let closing = $state(null); // sprint en cours de clôture
-  let history = $state(false);
   let dictating = $state(false);
   let toast = $state('');
   function said(msg) {
@@ -68,18 +60,15 @@
   sync();
 
   const now = $derived(new Date(app.now));
-  const cur = $derived(current());
-  const target = $derived(targetOf(cur));
-  const total = $derived(sprintTotal(cur));
-  const tard = $derived(lateSprint()); // sprint passé dont le bilan manque encore
-  const pace = $derived(paceLabel(cur));
-  const ahead = $derived(sprintAhead(cur));
+  const mon = $derived(weekStart());
   const value = $derived(valueWeek());
-  const sante = $derived(healthTotal(cur));
+  const sante = $derived(healthTotal(ymd(mon)));
   const tokens = $derived(bonus());
   const fmtDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const fmtShort = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
-  const range = (s) => `${fmtShort.format(dateOf(s))} – ${fmtShort.format(addDays(dateOf(s), 6))}`;
+  const semaine = $derived(`${fmtShort.format(mon)} – ${fmtShort.format(addDays(mon, 6))}`);
+  // Les points de la semaine passée, pour situer celle-ci.
+  const before = $derived(valueBetween(addDays(mon, -7).getTime(), mon.getTime()));
   // Onglets : un bloc seul, ou « Tout » pour ceux cochés dans les réglages.
   const TABS = [['jour', 'Tout'], ['agenda', 'Agenda'], ['notes', 'Notes'], ['kpi', 'KPI']];
   const show = (k) => (app.ui.focus ? app.ui.focus === k : app.ui.blocks[k]);
@@ -88,12 +77,6 @@
     app.ui.focus = k;
     saveUi();
   }
-  const fmtLong = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' });
-  // Un sprint se clôture une fois commencé : celui en cours, ou un sprint passé resté ouvert.
-  const closable = (s) => s <= thisMonday();
-  const lastClosed = $derived(closedSprints()[0]);
-  // Déjà listées dans la section « Terminé » du sprint : pas la peine de les répéter.
-  const doneElsewhere = $derived(doneThisWeek().filter((t) => t.sprint !== cur));
   // Le logo rafraîchit tout : il envoie et récupère les données, puis recharge la page.
   let refreshing = $state(false);
   async function refresh() {
@@ -103,12 +86,6 @@
     } catch {}
     location.reload();
   }
-  const warn = (s) => plannedIn(s) < targetOf(s) || p0In(s) > 3;
-  const plan = (s) =>
-    `Prévu ${plannedIn(s)} pts · cible ${targetOf(s)}` +
-    (plannedIn(s) < targetOf(s) ? ' · sous la cible' : '') +
-    (velocityLabel() ? ` · ${velocityLabel()}` : '') +
-    (p0In(s) > 3 ? ` · ${p0In(s)} P0 (3 max)` : '');
 </script>
 
 <div class="app">
@@ -116,9 +93,8 @@
     <button class="logo" class:spin={refreshing} onclick={refresh} disabled={refreshing}
       title="Synchroniser puis recharger toute la page" aria-label="Rafraîchir Bim">bim <i>↻</i></button>
     <span class="date">{fmtDate.format(now)}</span>
-    <div class="value" title="Points gagnés dans le sprint en cours, sur tous ses points engagés">
-      <span><b>{value}</b> / {total} pts <small>+{valueToday()} aujourd'hui</small></span>
-      <div class="bar"><i style="width: {total ? Math.min(100, (100 * value) / total) : 0}%"></i></div>
+    <div class="value" title="Points gagnés cette semaine (du lundi au dimanche)">
+      <span><b>{value}</b> pts cette semaine <small>+{valueToday()} aujourd'hui</small></span>
       <span class="bonus" class:has={tokens.left > 0} title="Un jeton tous les {BONUS_EVERY} points d'abordage de rue ; il se dépense dans l'appli du téléphone">
         🎟️ {tokens.left > 0 ? `${tokens.left} jeton${tokens.left > 1 ? 's' : ''} bonus à dépenser` : `Jeton bonus : ${tokens.progress} / ${BONUS_EVERY} pts de rue`}
       </span>
@@ -155,64 +131,25 @@
 
     {#if show('kpi')}
       <section class="block">
-        <div class="head"><div><h2>Tableau de bord</h2><span class="muted">Sprint, rangement et chiffres</span></div></div>
+        <div class="head"><div><h2>Tableau de bord</h2><span class="muted">La semaine en cours et les chiffres</span></div></div>
         <div class="scroll">
-        <div class="head accent">
-          <div>
-            <h2>Sprint en cours</h2>
-            <span class="muted">{range(cur)}</span>
-          </div>
-          <span class="plan" class:warn={warn(cur)}>{plan(cur)}</span>
-          {#if closable(cur)}<button class="btn primary" onclick={() => (closing = cur)}>Clôturer le sprint</button>{/if}
-        </div>
-        {#if tard}
-          <div class="tard">
-            <span>🏁 Le sprint du {fmtLong.format(dateOf(tard))} n'est pas clôturé.</span>
-            <button class="btn" onclick={() => (closing = tard)}>Clôturer</button>
-          </div>
-        {/if}
-        <div class="score" title="Points gagnés dans le sprint en cours, sur tous ses points engagés ; la cible reste un repère">
-          <span class="ball">🏀</span>
-          <div class="num">{#key value}<b>{value}</b>{/key}<span>/ {total} pts</span></div>
-          <div class="track">
-            <div class="bar"><i style="width: {total ? Math.min(100, (100 * value) / total) : 0}%"></i></div>
-            <small>+{valueToday()} aujourd'hui · reste {Math.max(0, target - value)} pour la cible · <b class:retard={ahead < 0} class:avance={ahead >= 0}>{pace}</b></small>
-          </div>
-          <span class="chip">🌱 Santé {sante}/{7 * HEALTH.length}</span>
-        </div>
-        {#if lastClosed}
-          <div class="sub closed">
-            <span>🔒 <b>Sprint du {fmtLong.format(dateOf(lastClosed))} clôturé</b> · {closureOf(lastClosed).points} / {closureOf(lastClosed).target} pts{closureOf(lastClosed).sante ? ` · Santé ${santeLabel(closureOf(lastClosed))}` : ''}</span>
-            <button class="btn" onclick={() => (history = true)}>Historique</button>
-          </div>
-        {/if}
-        <div>
-          <Lanes tasks={[...sprintTasks(cur), ...sprintDone(cur)]} sprint={cur} sections />
-          {#if doneElsewhere.length}
-            <button class="fold" onclick={() => (showDone = !showDone)}>
-              {showDone ? '▾' : '▸'} Faites cette semaine, hors sprint · {doneElsewhere.length}
-            </button>
-            {#if showDone}
-              {#each doneElsewhere as t (t.id)}<Task {t} drag={false} />{/each}
-            {/if}
-          {/if}
-          <Sante sprint={cur} />
-        </div>
-      
-        <div class="head"><div><h2>Backlog</h2><span class="muted">Sprints à venir et hors sprint</span></div></div>
-        <div>
-          {#each sprints().filter((s) => s !== cur) as s (s)}
-            <div class="sub">
-              <b>{s < cur ? 'Sprint à clôturer · ' : 'Sprint du '}{range(s)}</b>
-              <span class="plan" class:warn={warn(s)}>{plan(s)}</span>
-              {#if closable(s)}<button class="btn primary" onclick={() => (closing = s)}>Clôturer</button>{/if}
+          <div class="head accent">
+            <div>
+              <h2>Semaine du {semaine}</h2>
+              <span class="muted">Elle se boucle dimanche à minuit, toute seule</span>
             </div>
-            <Lanes tasks={sprintTasks(s)} sprint={s} adder={false} />
-          {/each}
-          <div class="sub"><b>Hors sprint</b><span class="muted">{looseTasks().length} tâches</span></div>
-          <Lanes tasks={looseTasks()} sprint={null} />
-        </div>
-      
+          </div>
+          <div class="score" title="Points gagnés du lundi au dimanche">
+            <span class="ball">🏀</span>
+            <div class="num">{#key value}<b>{value}</b>{/key}<span>pts cette semaine</span></div>
+            <div class="track">
+              <small>+{valueToday()} aujourd'hui · {before === 0 ? 'première semaine comptée' : value === before ? 'comme la semaine passée' : `${value > before ? '+' : ''}${value - before} vs semaine passée`}</small>
+            </div>
+            <span class="chip">🌱 Santé {sante}/{7 * HEALTH.length}</span>
+          </div>
+          <div>
+            <Sante sprint={ymd(mon)} />
+          </div>
           <Kpi />
         </div>
       </section>
@@ -230,15 +167,13 @@
 {#if settings}<Settings close={() => (settings = false)} liaison={openLiaison} />{/if}
 {#if liaison}{#key liaison}<Liaison mode={liaison.mode} code={liaison.code} close={() => (liaison = null)} done={linked} />{/key}{/if}
 {#if notice}<div class="notice" role="status">{notice}</div>{/if}
-{#if closing}<Cloture sprint={closing} close={() => (closing = null)} />{/if}
-{#if history}<Historique close={() => (history = false)} />{/if}
 {#if dictating}<Dictee close={() => (dictating = false)} done={said} />{/if}
 {#if toast}<div class="toast">{toast}</div>{/if}
 <Panier />
 
 <style>
   .app { height: 100%; display: flex; flex-direction: column; }
-  /* Le sprint et le rangement, posés dans le tableau de bord : chacun garde sa largeur. */
+  /* La semaine et les chiffres, posés dans le tableau de bord : chacun garde sa largeur. */
   .scroll > div { min-width: 0; overflow-x: auto; }
   header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; }
   .logo {

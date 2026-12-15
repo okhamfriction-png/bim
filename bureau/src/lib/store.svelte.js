@@ -47,7 +47,7 @@ export const app = $state({
     darkFrom: 19, // en mode horaire : heure de passage en sombre
     lightFrom: 7, // et de retour en clair
     blocks: { jour: true, agenda: true },
-    focus: '', // bloc affiché seul (sprint | backlog | agenda | notes), vide = ceux des réglages
+    focus: '', // bloc affiché seul (jour | agenda | notes | kpi), vide = ceux des réglages
     agendaView: 'semaine', // jour | semaine
     ...read('bim.ui', {}),
   },
@@ -103,12 +103,12 @@ export const noted = (s) => (s.data?.duree ?? 0) > 0;
 export const priseOk = (s) => noted(s) && s.data.levierOk === true;
 const secs = (n) => (n < 60 ? `${n} s` : n % 60 === 0 ? `${n / 60} min` : `${Math.floor(n / 60)} min ${String(n % 60).padStart(2, '0')}`);
 export const priseSummary = (s) => (noted(s) ? `${secs(s.data.duree)} ${priseOk(s) ? '✓' : '✗'}` : 'Résultat');
-/** Record du sprint : le plus de secondes tenues. */
+/** Record : le plus de secondes tenues. */
 export const recordOf = (t) => {
   const r = subs(t).filter(noted).map((s) => s.data.duree);
   return r.length ? Math.max(...r) : null;
 };
-/** Note un des 2 résultats d'une prise ; le levier du sprint est repris de la tâche. */
+/** Note un des 2 résultats d'une prise ; le levier est repris de la tâche. */
 export function setPrise(t, s, key, v) {
   const d = { levier: t.meta?.nouveau?.at(-1) ?? 'depart', ...(s.data ?? {}) };
   if (key === 'duree') {
@@ -125,7 +125,7 @@ export const unitsDone = (t) =>
 export const coefOf = (t) => {
   const k = kindOf(t);
   if (!k) return 0;
-  // Un seul échauffement payé par sprint : le plus ancien.
+  // Un seul échauffement payé par semaine : le plus ancien.
   if (WHOLE.has(k) && t.sprint && app.doc.tasks.some((o) =>
       o !== t && !o.deleted && o.sprint === t.sprint && kindOf(o) === k &&
       (o.createdAt < t.createdAt || (o.createdAt === t.createdAt && o.id < t.id)))) return 0;
@@ -173,164 +173,136 @@ export function valueLabel(t) {
 
 // ---- Sprints et clôture (mêmes règles que lib/store.dart) ----
 
-const closures = () => sched().closures ?? {};
-export const closed = (s) => closures()[s]?.closedAt != null;
-/** Le sprint en cours : celui de la semaine, ou le suivant une fois celui-ci clôturé. */
-export const current = () => {
-  let m = mondayOf(new Date(app.now));
-  while (closed(ymd(m))) m = addDays(m, 7);
-  return ymd(m);
-};
-/** Un sprint passé reste ouvert tant qu'il n'est pas clôturé : rien n'est reporté tout seul. */
-const late = (s) =>
-  s < thisMonday() && !closed(s) && (sched().sprints ?? []).includes(s) &&
-  app.doc.tasks.some((t) => !t.deleted && t.sprint === s);
-/** Le dernier sprint passé qu'il reste à clôturer (le sprint en cours, lui, avance tout seul). */
-export const lateSprint = () => {
-  const l = (sched().sprints ?? []).filter(late).sort();
-  return l.length ? l[l.length - 1] : null;
-};
-/** Rythme du sprint : les points qu'il faudrait avoir à cet instant, au prorata du temps
- * écoulé depuis lundi 0 h, pour finir les points engagés dimanche soir. */
-export function sprintPace(s) {
-  const part = (new Date(app.now) - dateOf(s)) / (7 * 86400000);
-  return Math.round(sprintTotal(s) * Math.min(1, Math.max(0, part)));
-}
-/** « 3 pts d'avance », « 12 pts de retard », « dans le rythme ». */
-export function paceLabel(s) {
-  const n = valueWeek() - sprintPace(s);
-  if (n === 0) return 'dans le rythme';
-  const pts = `pt${Math.abs(n) > 1 ? 's' : ''}`;
-  return n > 0 ? `${n} ${pts} d'avance` : `${-n} ${pts} de retard`;
-}
-export const sprintAhead = (s) => valueWeek() - sprintPace(s);
-export const sprintOf = (t) => {
-  const s = t.sprint;
-  if (!s || closed(s)) return null;
-  return s >= thisMonday() || late(s) ? s : null;
-};
-export const sprints = () =>
-  [...new Set((sched().sprints ?? []).filter((s) => !closed(s) && (s >= thisMonday() || late(s))))].sort();
-export const closedSprints = () => Object.keys(closures()).filter(closed).sort().reverse();
-export const closureOf = (s) => closures()[s];
-export const nextSprint = (s) => {
-  let m = dateOf(s);
-  do m = addDays(m, 7);
-  while (closed(ymd(m)));
-  return ymd(m);
-};
-/** Terminée pour de bon : cochée, et toutes ses sous-tâches aussi. */
+// Les tâches qui reviennent remplacent les sprints : plus de clôture, plus de bilan.
 export const isComplete = (t) => t.status === 'done' && subs(t).every((x) => x.done);
 export const reportsOf = (t) => t.meta?.reports ?? 0;
-export const BILAN_CATS = ['Rue', 'Vidéo', 'Short', 'Rangement', 'Récap', 'Échauffement'];
-const bilanCat = (t) =>
-  ({ rue: 'Rue', paris: 'Vidéo', montee: 'Vidéo', short: 'Short', rangement: 'Rangement', recap: 'Récap', echauffement: 'Échauffement' })[kindOf(t)] ?? '';
-export const sprintComplete = (s) =>
-  app.doc.tasks.filter((t) => !t.deleted && t.sprint === s && isComplete(t)).sort(order);
-export const sprintUnfinished = (s) =>
-  app.doc.tasks
-    .filter((t) => !t.deleted && t.sprint === s && !isComplete(t) && t.status !== 'dropped')
-    .sort(order);
 
-/** Le bilan d'un sprint tel qu'il serait figé avec ces choix (tâche → report | parking | drop). */
-export function closureDraft(s, choices) {
-  const done = sprintComplete(s);
-  const rest = sprintUnfinished(s);
-  const byCat = Object.fromEntries(BILAN_CATS.map((c) => [c, 0]));
-  for (const t of done) {
-    const c = bilanCat(t);
-    if (c) byCat[c] += plannedOf(t);
-  }
-  const pick = (what) => rest.filter((t) => choices[t.id] === what).map((t) => ({ id: t.id, title: t.title }));
-  return {
-    target: targetOf(s),
-    points: Object.values(byCat).reduce((a, b) => a + b, 0),
-    byCat,
-    done: done.map((t) => ({ id: t.id, title: t.title, points: plannedOf(t), ...(t.result ? { result: t.result } : {}) })),
-    carried: pick('report'),
-    parked: pick('parking'),
-    dropped: pick('drop'),
-    // Score santé de la semaine : gardé à côté, jamais ajouté aux points.
-    sante: healthIn(s),
-  };
-}
-
-/** Clôture : fige le bilan, applique le choix fait pour chaque tâche non terminée, crée le sprint suivant. */
-export function closeSprint(s, choices, prios, keep = '', decisions = '') {
-  const rest = sprintUnfinished(s);
-  if (closed(s) || rest.some((t) => !choices[t.id])) return false;
-  const now = Date.now();
-  const next = nextSprint(s);
-  const bilan = closureDraft(s, choices);
-  const back = (t) => {
-    if (t.status === 'done') {
-      t.status = 'todo';
-      t.doneAt = null;
-      t.archived = false;
-    }
-  };
-  for (const t of rest) {
-    if (choices[t.id] === 'report') {
-      t.sprint = next;
-      t.priority = prios[t.id] ?? t.priority;
-      t.meta = { ...(t.meta ?? {}), reports: reportsOf(t) + 1, reporteDe: s };
-      back(t);
-    } else if (choices[t.id] === 'parking') {
-      t.domain = 'Parking';
-      t.priority = 4;
-      t.sprint = null;
-      t.pickedOn = null;
-      t.call = false;
-      back(t);
-    } else {
-      t.status = 'dropped';
-      t.archived = true;
-      t.pickedOn = null;
-    }
-    t.updatedAt = now;
-  }
-  const sc = (app.doc.schedule ??= {});
-  if (!(sc.sprints ?? []).includes(next)) sc.sprints = [...(sc.sprints ?? []), next].sort();
-  sc.closures = {
-    ...(sc.closures ?? {}),
-    [s]: { ...bilan, closedAt: now, at: now, next, keep: keep.trim(), decisions: decisions.trim() },
-  };
-  sc.updatedAt = now;
-  changed();
-  return true;
-}
-/** Rouvre un sprint clôturé ; les tâches restent où la clôture les a mises. */
-export function reopenSprint(s) {
-  if (!closed(s)) return;
-  const sc = app.doc.schedule;
-  sc.closures = { ...sc.closures, [s]: { reopenedAt: Date.now(), at: Date.now() } };
-  sc.updatedAt = Date.now();
-  changed();
-}
-export const closedPoints = (s) => closures()[s]?.points ?? 0;
-export const velocity = () => {
-  const last = closedSprints().slice(0, 3);
-  return last.length ? last.reduce((a, s) => a + closedPoints(s), 0) / last.length : null;
-};
-export const velocityLabel = () => {
-  const v = velocity();
-  if (v == null) return '';
-  const n = closedSprints().slice(0, 3).length;
-  const x = Number.isInteger(v) ? `${v}` : v.toFixed(1).replace('.', ',');
-  return n === 1 ? `dernier sprint : ${x}` : `moyenne des ${n} derniers sprints : ${x}`;
-};
 export function setResult(t, v) {
   const x = String(v ?? '').trim();
   if (x) t.result = x;
   else delete t.result;
   touch(t);
 }
+// ---- Quand une tâche revient ----
+
+export const repeatOf = (t) => t.meta?.repete ?? '';
+export const repeats = (t) => ['jours', 'mois', 'an', 'dates'].includes(repeatOf(t));
+const repeatDays = (t) => (Array.isArray(t.meta?.jours) ? t.meta.jours : []);
+const repeatDates = (t) => (Array.isArray(t.meta?.dates) ? t.meta.dates : []);
+const repeatFrom = (t) => dateOf(t.meta?.depuis ?? ymd(new Date(t.createdAt ?? app.now)));
+export const doneDays = (t) => (Array.isArray(t.meta?.faits) ? t.meta.faits : []);
+const JOURS = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
+
+/** Cette tâche est-elle attendue ce jour-là ? */
+export function dueOn(t, d) {
+  if (!repeats(t)) return false;
+  const from = repeatFrom(t);
+  if (d < new Date(from.getFullYear(), from.getMonth(), from.getDate())) return false;
+  const mode = repeatOf(t);
+  if (mode === 'dates') return repeatDates(t).includes(ymd(d));
+  if (mode === 'jours') {
+    const days = repeatDays(t);
+    return days.length ? days.includes(((d.getDay() + 6) % 7) + 1) : true;
+  }
+  if (mode === 'mois') {
+    const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    return d.getDate() === Math.min(from.getDate(), last);
+  }
+  return d.getDate() === from.getDate() && d.getMonth() === from.getMonth();
+}
+export const doneDay = (t, d) => doneDays(t).includes(ymd(d));
+
+/** « tous les jours », « mar., jeu. », « le 15 de chaque mois »… */
+export function repeatLabel(t) {
+  const mode = repeatOf(t);
+  if (mode === 'jours') {
+    const days = repeatDays(t);
+    return days.length === 0 || days.length === 7
+      ? 'tous les jours'
+      : days.slice().sort().map((i) => JOURS[i - 1]).join(', ');
+  }
+  if (mode === 'mois') return `le ${repeatFrom(t).getDate()} de chaque mois`;
+  if (mode === 'an') {
+    const f = repeatFrom(t);
+    return `chaque année, le ${f.getDate()}/${f.getMonth() + 1}`;
+  }
+  if (mode === 'dates') return `${repeatDates(t).length} date${repeatDates(t).length > 1 ? 's' : ''} choisie${repeatDates(t).length > 1 ? 's' : ''}`;
+  return '';
+}
+
+/** Les tâches du jour : appels, tâches mises au jour ou écrites aujourd'hui, et celles qui reviennent. */
+export function todayTasks(day = new Date(app.now)) {
+  const today = ymd(day);
+  const back = [];
+  const rep = [];
+  for (const t of app.doc.tasks) {
+    if (t.deleted) continue;
+    if (repeats(t)) {
+      if (dueOn(t, day)) rep.push(t);
+      continue;
+    }
+    if (!isOpen(t) || parked(t)) continue;
+    const born = ymd(new Date(t.createdAt ?? app.now));
+    if (t.call || t.pickedOn === today || born === today) back.push(t);
+  }
+  back.sort(order);
+  rep.sort(order);
+  return [...back.filter((t) => t.call), ...rep, ...back.filter((t) => !t.call)];
+}
+
+/** Tout ce qui attend : les tâches simples qui ne sont pas du jour. */
+export function waiting() {
+  const today = ymd(new Date(app.now));
+  return app.doc.tasks
+    .filter((t) => {
+      if (t.deleted || !isOpen(t) || repeats(t)) return false;
+      const born = ymd(new Date(t.createdAt ?? app.now));
+      return !(t.call || t.pickedOn === today || born === today);
+    })
+    .sort(order);
+}
+
+export const isDone = (t, day = new Date(app.now)) =>
+  repeats(t) ? doneDay(t, day) : t.status === 'done';
+
+/** Cocher : une tâche simple se termine, une tâche qui revient marque son jour. */
+export function toggleDone(t, day = new Date(app.now)) {
+  if (!repeats(t)) return isDone(t) ? reopen(t) : complete(t);
+  const d = ymd(day);
+  const faits = doneDays(t).slice();
+  const i = faits.indexOf(d);
+  if (i >= 0) faits.splice(i, 1);
+  else faits.push(d);
+  t.meta = { ...(t.meta ?? {}), faits };
+  t.status = 'todo';
+  touch(t);
+}
+
+/** Met une tâche dans la journée, ou l'en retire. */
+export function toggleToday(t) {
+  const today = ymd(new Date(app.now));
+  t.pickedOn = t.pickedOn === today ? null : today;
+  touch(t);
+}
+
+/** Règle le retour d'une tâche ('' = une seule fois). */
+export function setRepeat(t, mode, { days = null, dates = null } = {}) {
+  const meta = { ...(t.meta ?? {}) };
+  delete meta.repete;
+  delete meta.jours;
+  delete meta.dates;
+  if (mode) {
+    meta.repete = mode;
+    meta.depuis = meta.depuis ?? ymd(new Date(app.now));
+    if (mode === 'jours') meta.jours = (days ?? []).slice().sort();
+    if (mode === 'dates') meta.dates = (dates ?? []).slice().sort();
+  }
+  t.meta = meta;
+  if (mode) t.status = 'todo';
+  touch(t);
+}
+
 export const backlog = () => app.doc.tasks.filter(isOpen).sort(order);
-export const sprintTasks = (s) => backlog().filter((t) => !parked(t) && sprintOf(t) === s);
-/** Les tâches du sprint déjà terminées (section « Terminé »), les archivées comprises. */
-export const sprintDone = (s) =>
-  app.doc.tasks.filter((t) => !t.deleted && t.sprint === s && isComplete(t)).sort(order);
-export const looseTasks = () => backlog().filter((t) => parked(t) || sprintOf(t) == null);
 export const doneThisWeek = () => {
   const m = mondayOf(new Date(app.now)).getTime();
   return app.doc.tasks
@@ -341,19 +313,18 @@ export const doneThisWeek = () => {
 // ---- Points de valeur ----
 
 function deliveries(t) {
+  if (repeats(t)) return doneDays(t).map((d) => dateOf(d).getTime());
   if (!subs(t).length || whole(t)) return t.status === 'done' ? [t.doneAt ?? t.updatedAt] : [];
   return subs(t)
     .filter((s) => s.done)
     .map((s) => s.doneAt ?? t.doneAt ?? t.updatedAt);
 }
-/** Points gagnés dans le sprint en cours, entre deux instants (tout le sprint si from vaut 0).
- * Seules ses tâches comptent, comme dans le bilan de clôture : une case cochée le dimanche soir
- * d'avant, après la clôture du sprint précédent, compte bien pour la semaine qui démarre. */
-function valueBetween(from, to) {
-  const cur = current();
+/** Points gagnés entre deux instants (tout depuis toujours si from vaut 0).
+ * Une tâche qui revient compte une unité par jour coché. */
+export function valueBetween(from, to) {
   let n = 0;
   for (const t of app.doc.tasks) {
-    if (t.deleted || t.sprint !== cur || !kindOf(t)) continue;
+    if (t.deleted || !kindOf(t)) continue;
     const ds = deliveries(t);
     n += coefOf(t) * (from ? ds.filter((d) => d >= from && d < to).length : ds.length);
   }
@@ -369,7 +340,12 @@ export const bonus = () => {
   const spent = sched().points?.spent?.length ?? 0;
   return { left: Math.max(0, Math.floor(rue / BONUS_EVERY) - spent), progress: rue % BONUS_EVERY };
 };
-export const valueWeek = () => valueBetween(0, 0);
+/** Le lundi de la semaine en cours (elle se boucle dimanche à minuit, toute seule). */
+export const weekStart = () => mondayOf(new Date(app.now));
+export const valueWeek = () => {
+  const a = weekStart();
+  return valueBetween(a.getTime(), addDays(a, 7).getTime());
+};
 export const valueToday = () => {
   const d = new Date(app.now);
   const a = new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -561,7 +537,7 @@ export function touch(t) {
   changed();
 }
 
-export function addTask(title, { priority = 2, domain = 'Contenu', sprint = null, meta = null, call = false } = {}) {
+export function addTask(title, { priority = 2, domain = 'Contenu', sprint = null, meta = null, call = false, pickedOn = null } = {}) {
   const s = title.trim();
   if (!s) return;
   const now = Date.now();
@@ -578,7 +554,7 @@ export function addTask(title, { priority = 2, domain = 'Contenu', sprint = null
     createdAt: now,
     updatedAt: now,
     doneAt: null,
-    pickedOn: null,
+    pickedOn,
     call,
     sprint,
     deleted: false,

@@ -1,8 +1,8 @@
 <script>
-  // Santé du jour : deux cases par jour, comptées à part des points du sprint (lib/sante.dart).
+  // Santé du jour : une ligne par jour de la semaine, à part des points (lib/sante.dart).
   import { app, ymd, dateOf, addDays, health, cycleHealth, healthTotal, HEALTH } from './store.svelte.js';
 
-  let { sprint } = $props();
+  let { sprint } = $props(); // le lundi de la semaine affichée
   const KEYS = HEALTH;
   const SHORT = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'];
   const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];

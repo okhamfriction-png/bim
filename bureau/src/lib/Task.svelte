@@ -1,7 +1,8 @@
 <script>
   import { tick } from 'svelte';
   import {
-    PRIO, CATS, KINDS, iconOf, pointsLabel, unitsLabel, sprints, dateOf, catOf,
+    PRIO, CATS, KINDS, iconOf, pointsLabel, unitsLabel, dateOf, catOf,
+    repeatOf, setRepeat, repeatLabel,
     complete, reopen, toggleSub, addSub, removeSub, renameSub, duplicate, remove, touch, whole, setPrise, priseSummary, noted, kindOf, BLOCK_FIELDS, blockSummary, hasData, setSubField,
   } from './store.svelte.js';
   import Note from './Note.svelte';
@@ -61,7 +62,29 @@
     ].filter(Boolean).join(' · '),
   );
   const points = $derived(pointsLabel(t));
-  const sprintName = (s) => `Sprint du ${dateOf(s).getDate()}/${dateOf(s).getMonth() + 1}`;
+  const REPEATS = [['', 'Une seule fois'], ['jours', 'Jours de la semaine'], ['mois', 'Chaque mois'], ['an', 'Chaque année'], ['dates', 'Dates choisies']];
+  const JOURS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+  const dayOn = (t, i) => {
+    const d = t.meta?.jours;
+    return Array.isArray(d) ? d.includes(i) : true;
+  };
+  function flipDay(t, i) {
+    const d = (Array.isArray(t.meta?.jours) ? t.meta.jours : []).slice();
+    const at = d.indexOf(i);
+    if (at >= 0) d.splice(at, 1);
+    else d.push(i);
+    setRepeat(t, 'jours', { days: d });
+  }
+  function addDate(t, v) {
+    if (!v) return;
+    const d = (Array.isArray(t.meta?.dates) ? t.meta.dates : []).slice();
+    if (!d.includes(v)) d.push(v);
+    setRepeat(t, 'dates', { dates: d });
+  }
+  function dropDate(t, v) {
+    const d = (Array.isArray(t.meta?.dates) ? t.meta.dates : []).filter((x) => x !== v);
+    setRepeat(t, 'dates', { dates: d });
+  }
 
   function submitSub(e) {
     e.preventDefault();
@@ -191,12 +214,29 @@
             {#each Object.entries(KINDS) as [k, v]}<option value={k}>{v.name}</option>{/each}
           </select>
         </label>
-        <label>Sprint
-          <select value={t.sprint ?? ''} onchange={(e) => { t.sprint = e.currentTarget.value || null; touch(t); }}>
-            <option value="">Hors sprint</option>
-            {#each sprints() as s}<option value={s}>{sprintName(s)}</option>{/each}
+        <label>Quand elle revient
+          <select value={repeatOf(t)} onchange={(e) => setRepeat(t, e.currentTarget.value)}>
+            {#each REPEATS as [v, name]}<option value={v}>{name}</option>{/each}
           </select>
         </label>
+        {#if repeatOf(t) === 'jours'}
+          <div class="wide jours">
+            {#each JOURS as j, i}
+              <button class="jour" class:on={dayOn(t, i + 1)} onclick={() => flipDay(t, i + 1)}>{j}</button>
+            {/each}
+          </div>
+        {/if}
+        {#if repeatOf(t) === 'dates'}
+          <div class="wide jours">
+            {#each (t.meta?.dates ?? []) as d}
+              <button class="jour on" onclick={() => dropDate(t, d)}>{dateOf(d).getDate()}/{dateOf(d).getMonth() + 1} ✕</button>
+            {/each}
+            <input type="date" onchange={(e) => { addDate(t, e.currentTarget.value); e.currentTarget.value = ''; }} />
+          </div>
+        {/if}
+        {#if repeatOf(t) === 'mois' || repeatOf(t) === 'an'}
+          <span class="wide muted">Elle revient {repeatLabel(t)}.</span>
+        {/if}
         <label class="wide">Résultat (facultatif)
           <input value={t.result ?? ''} maxlength="60" placeholder="Ex. : 2 venus"
             onchange={(e) => { t.result = e.currentTarget.value.trim(); touch(t); }} />
@@ -224,6 +264,27 @@
 </div>
 
 <style>
+  .jours {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .jour {
+    min-width: 34px;
+    padding: 6px 8px;
+    border-radius: 9px;
+    border: 1.5px solid var(--line);
+    background: none;
+    color: var(--sub);
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .jour.on {
+    border-color: var(--accent);
+    color: var(--ink);
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+  }
   .task { border-top: 1px solid var(--line); background: var(--card); }
   .task.done:not(.open) { opacity: .55; }
   .row { display: flex; align-items: center; gap: 10px; padding: 7px 12px 7px 10px; }

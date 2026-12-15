@@ -1,4 +1,4 @@
-// Santé du jour : deux cases par jour (physique, mentale), comptées à part des points du sprint.
+// Santé du jour : cinq cases par jour, comptées à part des points de la semaine.
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -89,7 +89,7 @@ void _rule(BuildContext context, (String, String, Color, IconData, String) k) {
   );
 }
 
-/// Le bloc en bas du sprint : une ligne par jour, du lundi au dimanche.
+/// Une semaine de santé, du lundi au dimanche (le tableau de bord s'en sert).
 /// Replié par défaut : seule la ligne du jour est affichée. Un appui sur l'en-tête montre la semaine.
 class SantePanel extends StatefulWidget {
   final String sprint;

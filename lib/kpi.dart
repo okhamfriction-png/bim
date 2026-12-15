@@ -5,7 +5,6 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
-import 'cloture.dart';
 import 'models.dart';
 import 'sante.dart';
 import 'screens.dart';
@@ -14,7 +13,6 @@ import 'ui.dart';
 
 const _day = 86400000;
 const _ok = Color(0xFF22C55E);
-const _blue = Color(0xFF0EA5E9);
 const kindColors = <String, Color>{
   'rue': Color(0xFFF59E0B),
   'paris': Color(0xFFEF4444),
@@ -34,14 +32,10 @@ class Kpi {
   final Map<String, int> byCat = {}, byPrio = {};
   final List<double> lead = []; // jours entre la création et la fin
   final Map<int, List<double>> leadByPrio = {};
-  int open = 0, parked = 0, noSprint = 0, stale = 0, reported = 0, reportedTwice = 0;
+  int open = 0, parked = 0, repeating = 0, stale = 0, reported = 0, reportedTwice = 0;
   final List<int> ages = [0, 0, 0, 0]; // 0–7 j, 8–30 j, 31–90 j, plus
-  // Sprint en cours : points restant à la fin de chaque jour (jusqu'à aujourd'hui).
-  String? burnSprint;
-  int burnTotal = 0;
-  final List<int> burn = [];
-  // Sprints clôturés (du plus ancien au plus récent) : (lundi, terminées, engagées, points, cible).
-  final List<(String, int, int, int, int)> sprints = [];
+  /// Points gagnés chaque jour de la semaine en cours, de lundi à aujourd'hui.
+  final List<int> thisWeek = [];
 
   Kpi(this.weeks) {
     final now = DateTime.now();
@@ -94,7 +88,7 @@ class Kpi {
         parked++;
       } else {
         open++;
-        if (store.sprintOf(t) == null) noSprint++;
+        if (t.repeats) repeating++;
         if (t.updatedAt < nowMs - 7 * _day) stale++;
         if (t.reports >= 1) reported++;
         if (t.reports >= 2) reportedTwice++;
@@ -102,40 +96,12 @@ class Kpi {
         ages[age <= 7 ? 0 : (age <= 30 ? 1 : (age <= 90 ? 2 : 3))]++;
       }
     }
-    // Burndown du sprint en cours, s'il a commencé.
-    final s = store.current;
-    if (s.compareTo(store.thisMonday) <= 0 && store.schedule.sprints.contains(s)) {
-      burnSprint = s;
-      final ts = store.tasks.where((t) => !t.deleted && t.sprint == s && t.status != 'dropped');
-      burnTotal = ts.fold(0, (a, t) => a + store.plannedOf(t));
-      final start = dateOf(s);
-      for (var i = 0; i < 7; i++) {
-        final end = DateTime(start.year, start.month, start.day + i + 1).millisecondsSinceEpoch;
-        if (DateTime(start.year, start.month, start.day + i).millisecondsSinceEpoch > nowMs) break;
-        var got = 0;
-        for (final t in ts) {
-          final c = store.coefOf(t);
-          if (c == 0) continue;
-          if (t.subs.isEmpty || t.whole) {
-            if (t.status == 'done' && (t.doneAt ?? t.updatedAt) < end) got += c;
-          } else {
-            got += c *
-                t.subs.where((x) => x.done && (x.doneAt ?? t.doneAt ?? t.updatedAt) < end).length;
-          }
-        }
-        burn.add(burnTotal - got);
-      }
-    }
-    for (final k in store.closedSprints.take(12).toList().reversed) {
-      final b = store.schedule.closures[k]!;
-      int n(String key) => (b[key] as List? ?? []).length;
-      sprints.add((
-        k,
-        n('done'),
-        n('done') + n('carried') + n('parked') + n('dropped'),
-        (b['points'] as num).toInt(),
-        (b['target'] as num).toInt()
-      ));
+    // La semaine en cours, jour par jour : elle se remplit toute seule, rien à clôturer.
+    final mon = Schedule.mondayOf(now);
+    for (var i = 0; i < 7; i++) {
+      final day = DateTime(mon.year, mon.month, mon.day + i);
+      if (day.millisecondsSinceEpoch > nowMs) break;
+      thisWeek.add(store.valueOn(day));
     }
   }
 
@@ -155,6 +121,97 @@ class Kpi {
     if (d == null) return '–';
     if (d < 1) return '${max(1, (d * 24).round())} h';
     return d < 10 ? '${d.toStringAsFixed(1).replaceAll('.', ',')} j' : '${d.round()} j';
+  }
+}
+
+/// La semaine en cours, en haut du tableau de bord : elle commence le lundi et se boucle
+/// toute seule le dimanche à minuit. Rien à clôturer, rien à valider.
+class SemainePanel extends StatelessWidget {
+  const SemainePanel({super.key});
+
+  static String _range(DateTime monday) {
+    final sun = monday.add(const Duration(days: 6));
+    final m = monthNames[monday.month - 1], n = monthNames[sun.month - 1];
+    return monday.month == sun.month
+        ? '${monday.day} – ${sun.day} $n'
+        : '${monday.day} $m – ${sun.day} $n';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final mon = store.weekStart;
+    final (held, planned) = store.schedule.count(mon);
+    final before = store.valueBetween(
+        mon.subtract(const Duration(days: 7)).millisecondsSinceEpoch,
+        mon.millisecondsSinceEpoch);
+    final now = store.valueWeek;
+    final diff = now - before;
+    final sante = store.healthIn(ymd(mon)).values.fold(0, (a, b) => a + b);
+    return Panel(margin: const EdgeInsets.fromLTRB(16, 2, 16, 6), children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
+        child: Row(children: [
+          Expanded(
+              child: Text('Semaine du ${_range(mon)}',
+                  style:
+                      TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: p.ink))),
+          if (planned > 0)
+            Pill('Blocs tenus  $held / $planned', const Color(0xFF16A34A),
+                icon: Icons.check_circle_rounded),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 9, 12, 10),
+        child: Row(children: [
+          Icon(Icons.stars_rounded, size: 19, color: const Color(0xFF16A34A)),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(
+                      text: '$now',
+                      style: const TextStyle(
+                          fontSize: 34,
+                          height: 1,
+                          fontWeight: FontWeight.w900,
+                          color: Color(0xFF16A34A))),
+                  const TextSpan(text: '  pts cette semaine'),
+                ]),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.sub)),
+          ),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text('+${store.valueToday} aujourd\'hui',
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: p.sub)),
+            Text(
+                before == 0
+                    ? 'première semaine comptée'
+                    : (diff == 0
+                        ? 'comme la semaine passée'
+                        : '${diff > 0 ? '+' : ''}$diff vs semaine passée'),
+                style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: diff < 0 ? prioColors[0] : const Color(0xFF16A34A))),
+          ]),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, 12, 10),
+        child: Row(children: [
+          Icon(Icons.spa_rounded, size: 19, color: santeP),
+          const SizedBox(width: 9),
+          Expanded(
+              child: Text('Santé  $sante / 35',
+                  style: TextStyle(
+                      fontSize: 14.5, fontWeight: FontWeight.w800, color: p.ink))),
+        ]),
+      ),
+      const Padding(
+        padding: EdgeInsets.fromLTRB(14, 0, 12, 12),
+        child: BonusRow(),
+      ),
+    ]);
   }
 }
 
@@ -263,8 +320,8 @@ class _KpiPageState extends State<KpiPage> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 640),
                 child: ListView(padding: const EdgeInsets.only(bottom: 28), children: [
-                  // Le sprint en cours vit ici : l'écran Tout ne parle que d'aujourd'hui.
-                  const SprintPanel(),
+                  // La semaine en cours, qui se boucle toute seule le dimanche à minuit.
+                  const SemainePanel(),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                     child: Segmented(const {'4': '4 semaines', '8': '8 semaines', '12': '12 semaines'},
@@ -292,14 +349,20 @@ class _KpiPageState extends State<KpiPage> {
                       ],
                     ),
                   ),
-                  if (k.burnSprint != null)
-                    chart(
-                        'Burndown du sprint en cours',
-                        'Sprint du ${sprintRange(k.burnSprint!)} · points restants',
-                        SizedBox(
-                            height: 170,
-                            child: CustomPaint(painter: _Burn(k.burnTotal, k.burn, p))),
-                        [('Restant', p.accent), ('Rythme idéal', p.sub)]),
+                  chart(
+                      'Cette semaine, jour par jour',
+                      'Points de valeur gagnés depuis lundi',
+                      SizedBox(
+                          height: 170,
+                          child: CustomPaint(
+                              painter: _Bars([
+                            for (var i = 0; i < k.thisWeek.length; i++) dayLetters[i]
+                          ], [
+                            [for (final v in k.thisWeek) v.toDouble()]
+                          ], [
+                            p.accent
+                          ], p))),
+                      null),
                   chart(
                       'Créées et faites par semaine',
                       'Si les créées dépassent les faites, le backlog grossit',
@@ -327,22 +390,6 @@ class _KpiPageState extends State<KpiPage> {
                             for (final kk in usedKinds) kindColors[kk]!
                           ], p, stacked: true))),
                       [for (final kk in usedKinds) (kinds[kk]!.$1, kindColors[kk]!)]),
-                  if (k.sprints.isNotEmpty)
-                    chart(
-                        'Engagement tenu par sprint',
-                        'Tâches terminées sur tâches engagées, à la clôture',
-                        SizedBox(
-                            height: 170,
-                            child: CustomPaint(
-                                painter: _Bars([
-                              for (final s in k.sprints)
-                                '${dateOf(s.$1).day}/${dateOf(s.$1).month}'
-                            ], [
-                              [for (final s in k.sprints) s.$3 == 0 ? 0 : 100 * s.$2 / s.$3],
-                            ], [
-                              _blue
-                            ], p, suffix: ' %', top: 100))),
-                        null),
                   share('Faites par catégorie', 'Sur $weeks semaines', k.byCat, domainOf, cats),
                   share('Faites par priorité', 'Sur $weeks semaines', k.byPrio,
                       (s) => prioColors[prioNames.indexOf(s)], prioNames),
@@ -380,7 +427,7 @@ class _KpiPageState extends State<KpiPage> {
                           ('Entre 8 et 30 jours', k.ages[1], null),
                           ('Entre 31 et 90 jours', k.ages[2], null),
                           ('Plus de 90 jours', k.ages[3], k.ages[3] > 0 ? prioColors[0] : null),
-                          ('Hors sprint', k.noSprint, null),
+                          ('Qui reviennent', k.repeating, null),
                           ('Jamais touchées depuis 7 jours', k.stale, null),
                           ('Déjà reportées', k.reported, null),
                           ('Reportées 2 fois ou plus', k.reportedTwice,
@@ -483,48 +530,3 @@ class _Bars extends CustomPainter {
 }
 
 /// Points restants jour après jour, et la droite du rythme idéal.
-class _Burn extends CustomPainter {
-  final int total;
-  final List<int> left;
-  final Pal p;
-  _Burn(this.total, this.left, this.p);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const up = 16.0, down = 20.0, pad = 14.0;
-    final h = size.height - up - down;
-    final hi = max(1, total).toDouble();
-    double y(num v) => up + h - h * v / hi;
-    double x(int day) => pad + (size.width - 2 * pad) * day / 7; // 0 = lundi matin, 7 = dimanche soir
-    canvas.drawLine(Offset(0, y(0)), Offset(size.width, y(0)), Paint()..color = p.line);
-    canvas.drawLine(
-        Offset(x(0), y(total)),
-        Offset(x(7), y(0)),
-        Paint()
-          ..color = p.sub
-          ..strokeWidth = 1.5);
-    final line = Paint()
-      ..color = p.accent
-      ..strokeWidth = 3
-      ..style = PaintingStyle.stroke
-      ..strokeJoin = StrokeJoin.round;
-    final path = Path()..moveTo(x(0), y(total));
-    for (var i = 0; i < left.length; i++) {
-      path.lineTo(x(i + 1), y(left[i]));
-    }
-    canvas.drawPath(path, line);
-    for (var i = 0; i < left.length; i++) {
-      canvas.drawCircle(Offset(x(i + 1), y(left[i])), 3.5, Paint()..color = p.accent);
-    }
-    _label(canvas, '$total', Offset(x(0), y(total) - 9), p.ink, bold: true);
-    if (left.isNotEmpty) {
-      _label(canvas, '${left.last}', Offset(x(left.length), y(left.last) - 10), p.ink, bold: true);
-    }
-    for (var i = 0; i < 7; i++) {
-      _label(canvas, dayLetters[i], Offset((x(i) + x(i + 1)) / 2, size.height - 7), p.sub);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _Burn old) => true;
-}
