@@ -6,7 +6,8 @@
     app, ymd, dateOf, hm, dayItems, remindersNow, saveReminder, toggleReminder, removeReminder,
     todayTasks, waiting, doneThisWeek, isDone, toggleDone, toggleToday, repeats, repeatLabel,
     toggleSub, addTask, counts, countUnit, countGoal, countOn, noteOn, runs, deadlineLabel,
-    daysLeft, dueOn, doneDay, record, addDays, mondayOf, subBlocks,
+    daysLeft, dueOn, doneDay, record, addDays, mondayOf, subHook, subDescription, subScript,
+    subScriptText, subExtras, subHasNote,
   } from './store.svelte.js';
   import Compte from './Compte.svelte';
   import { TYPE_ORDER, TYPES, typeOf, typeName, typeIcon, typeColor, filledFields } from './types.js';
@@ -48,10 +49,24 @@
   let counting = $state(null); // la tâche dont on saisit le compte du jour
   let openSubs = $state(new Set()); // les sous-tâches dont le texte est déplié
   let copied = $state('');
-  function copyBlock(id, text) {
-    navigator.clipboard.writeText(text);
-    copied = id;
-    setTimeout(() => { if (copied === id) copied = ''; }, 1600);
+  // « Copié » ne s'affiche que si le texte est vraiment parti dans le presse-papiers : le
+  // navigateur peut refuser, et l'ancienne méthode prend alors le relais.
+  async function copyBlock(id, text) {
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { ok = document.execCommand('copy'); } catch { ok = false; }
+      ta.remove();
+    }
+    copied = ok ? id : 'raté:' + id;
+    setTimeout(() => { if (copied === id || copied === 'raté:' + id) copied = ''; }, ok ? 1600 : 2600);
   }
   function flipSub(key) {
     const n = new Set(openSubs);
@@ -103,6 +118,29 @@
     rText = '';
   }
 </script>
+
+{#snippet card(id, icon, label, text, kind, parts = [])}
+  <div class="card">
+    <div class="chead">
+      <span class="cicon">{icon}</span>
+      <b>{label}</b>
+      <button class="ccopy" class:ok={copied === id} class:ko={copied === 'raté:' + id}
+        onclick={() => copyBlock(id, text)}>
+        {copied === id ? '✓ Copié' : copied === 'raté:' + id ? 'Copie refusée' : '⧉ Copier'}
+      </button>
+    </div>
+    {#if kind === 'script'}
+      {#each parts as [k, name, body]}
+        <div class="part {k}">
+          <span class="pname">{k === 'accroche' ? '⚡' : k === 'chute' ? '🏁' : '☰'} {name}</span>
+          {#each body.split('\n').filter((l) => l.trim()) as line}<p>{line.trim()}</p>{/each}
+        </div>
+      {/each}
+    {:else}
+      <div class="ctext" class:hook={kind === 'hook'}>{text}</div>
+    {/if}
+  </div>
+{/snippet}
 
 <div class="scroll">
   <!-- 1. L'agenda du jour -->
@@ -171,31 +209,38 @@
       </div>
       {#if open === t.id}
         <div class="body">
-          <span class="type" style="color: {typeColor(k)}">{typeName(k)}{#if repeats(t)} · revient {repeatLabel(t)}{/if}</span>
-          <!-- Les sous-tâches d'abord : c'est le travail. Celle qui porte des textes se déplie,
-               un bloc par chose à coller, chacun avec son bouton Copier. -->
+          <!-- Qui elle est, en pastilles : son type, son rythme, d'où elle vient. -->
+          <div class="chips">
+            <span class="chip tint" style="--c: {typeColor(k)}">{typeIcon(k)} {typeName(k)}</span>
+            {#if repeats(t)}<span class="chip">↻ {repeatLabel(t)}</span>{/if}
+            {#if t.source}<span class="chip">💬 {t.source}</span>{/if}
+          </div>
+          <!-- Les sous-tâches d'abord : c'est le travail. Une vidéo montre son idée sous son
+               nom, et s'ouvre sur ses cartes : Script, Hook, Description, un Copier chacune. -->
           {#each (t.subs ?? []) as s}
             {@const key = t.id + '|' + s.title}
-            {@const blocks = subBlocks(s)}
+            {@const rich = subHasNote(s)}
+            {@const shown = openSubs.has(key)}
             <div class="subline">
               <button class="tick" style="color: {s.done ? 'var(--ok)' : typeColor(k)}" onclick={() => toggleSub(t, s)}
                 aria-label={s.done ? 'Rouvrir' : 'Terminer'}>{s.done ? '●' : '○'}</button>
-              <button class="subname" class:done={s.done}
-                onclick={() => (blocks.length ? flipSub(key) : toggleSub(t, s))}>
-                {s.title}
-                {#if blocks.length}<span class="chev">{openSubs.has(key) ? '▴' : '▾'}</span>{/if}
+              <button class="subname" class:done={s.done} onclick={() => (rich ? flipSub(key) : toggleSub(t, s))}>
+                <span class="names">
+                  <b>{s.title}</b>
+                  {#if !shown && subHook(s)}<small>{subHook(s)}</small>{/if}
+                </span>
+                {#if rich}<span class="chev">{shown ? '▴' : '▾'}</span>{/if}
               </button>
             </div>
-            {#if blocks.length && openSubs.has(key)}
-              {#each blocks as [label, text]}
-                <div class="block" style="--c: {typeColor(k)}">
-                  <button class="bhead" onclick={() => copyBlock(key + label, text)}>
-                    <span>{label}</span>
-                    <span class="bcopy" class:ok={copied === key + label}>{copied === key + label ? '✓ Copié' : 'Copier'}</span>
-                  </button>
-                  <div class="btext">{text}</div>
-                </div>
-              {/each}
+            {#if rich && shown}
+              <div class="cards" style="--c: {typeColor(k)}">
+                {#if subScript(s).length}
+                  {@render card(key + 'script', '🎙️', 'Script', subScriptText(s), 'script', subScript(s))}
+                {/if}
+                {#if subHook(s)}{@render card(key + 'hook', '🔤', 'Hook', subHook(s), 'hook')}{/if}
+                {#if subDescription(s)}{@render card(key + 'desc', '📝', 'Description', subDescription(s), 'text')}{/if}
+                {#each subExtras(s) as [label, text]}{@render card(key + label, '🗒️', label, text, 'text')}{/each}
+              </div>
             {/if}
           {/each}
           {#each filledFields(t) as [key, label]}
@@ -203,7 +248,7 @@
             <Note text={String(t.meta[key])} />
           {/each}
           {#if t.note}<Note text={t.note} />{/if}
-          {#if repeats(t) || counts(t)}<h4>Cette semaine</h4>{/if}
+          {#if repeats(t) || counts(t)}<p class="sect">🗓️ Cette semaine</p>{/if}
           {#if repeats(t)}
             {@const mon = mondayOf(now)}
             {@const r = record(t, mon, addDays(now, 1))}
@@ -214,7 +259,7 @@
                 {@const wanted = dueOn(t, d)}
                 {@const ok = doneDay(t, d)}
                 {@const missed = wanted && !ok && !ahead}
-                <span class="d" class:ok class:missed class:wanted>
+                <span class="d" class:ok class:missed class:wanted class:now={ymd(d) === ymd(now)}>
                   <i>{ok ? '✓' : missed ? '✕' : wanted ? '·' : ''}</i><small>{letter}</small>
                 </span>
               {/each}
@@ -405,39 +450,60 @@
          font: inherit; font-weight: 800; cursor: pointer; }
   .big:hover { border-color: var(--c); }
   .big.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
-  .subline { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 99px;
+          border: 1px solid var(--line); font-size: 12px; font-weight: 800; color: var(--sub); }
+  .chip.tint { border-color: transparent; color: var(--ink);
+               background: color-mix(in srgb, var(--c) 14%, transparent); }
+  .sect { margin: 16px 0 2px; font-size: 13.5px; font-weight: 800; color: var(--ink); }
+  .subline { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
   .tick { background: none; border: none; font-size: 20px; line-height: 1; cursor: pointer; padding: 2px; }
-  .subname { flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 10px;
-             background: none; border: none; font: inherit; font-size: 15px; font-weight: 700;
-             color: var(--ink); text-align: left; padding: 6px 4px; cursor: pointer; border-radius: 8px; }
+  .subname { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center;
+             gap: 10px; background: none; border: none; font: inherit; color: var(--ink);
+             text-align: left; padding: 6px 6px; cursor: pointer; border-radius: 10px; }
   .subname:hover { background: color-mix(in srgb, var(--sub) 10%, transparent); }
-  .subname.done { text-decoration: line-through; color: var(--sub); }
+  .names { display: flex; flex-direction: column; min-width: 0; }
+  .names b { font-size: 15px; font-weight: 700; }
+  .names small { font-size: 13px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .subname.done b { text-decoration: line-through; color: var(--sub); }
   .chev { font-size: 16px; }
-  .block { margin: 8px 0 0 30px; border: 1.2px solid color-mix(in srgb, var(--c) 45%, transparent);
-           border-radius: 14px; overflow: hidden; background: var(--card); max-width: 720px; }
-  .bhead { width: 100%; display: flex; justify-content: space-between; align-items: center;
-           padding: 7px 8px 7px 12px; border: none; cursor: pointer; font: inherit;
-           background: color-mix(in srgb, var(--c) 12%, transparent); color: var(--ink);
-           font-size: 12px; font-weight: 900; letter-spacing: .7px; text-transform: uppercase; }
-  .bcopy { background: var(--ink); color: var(--card); border-radius: 99px; padding: 5px 12px;
-           font-size: 12.5px; letter-spacing: 0; text-transform: none; }
-  .bcopy.ok { background: var(--ok); }
-  .btext { padding: 10px 12px 12px; white-space: pre-wrap; font-size: 15px; line-height: 1.45;
-           color: var(--ink); user-select: text; }
+  .cards { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 12px 30px; max-width: 720px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+          padding: 10px 10px 13px 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, .04); }
+  .chead { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+  .chead b { flex: 1; font-size: 15px; font-weight: 800; }
+  .cicon { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; font-size: 15px;
+           background: color-mix(in srgb, var(--c) 14%, transparent); }
+  .ccopy { border: none; cursor: pointer; font: inherit; font-size: 13px; font-weight: 800; color: var(--ink);
+           padding: 6px 13px; border-radius: 99px; background: color-mix(in srgb, var(--c) 13%, transparent); }
+  .ccopy:hover { background: color-mix(in srgb, var(--c) 22%, transparent); }
+  .ccopy.ok { background: var(--ok); color: #fff; }
+  .ccopy.ko { background: var(--p0); color: #fff; }
+  .ctext { white-space: pre-wrap; font-size: 15px; line-height: 1.45; color: var(--ink); user-select: text; }
+  .ctext.hook { font-size: 17px; font-weight: 800; line-height: 1.3; }
+  .part { --pc: #3b82f6; border-left: 3px solid color-mix(in srgb, var(--pc) 70%, transparent);
+          padding-left: 11px; margin-top: 14px; user-select: text; }
+  .part:first-of-type { margin-top: 0; }
+  .part.accroche { --pc: #f59e0b; }
+  .part.chute { --pc: #10b981; }
+  .pname { font-size: 13px; font-weight: 900; color: var(--pc); }
+  .part p { margin: 5px 0 0; font-size: 15.5px; line-height: 1.42; color: var(--ink); }
   .dead { font-size: 11.5px; font-weight: 900; white-space: nowrap; border-radius: 99px;
           padding: 2px 8px; border: 1.2px solid var(--sub); color: var(--sub); }
   .dead.warn { border-color: #f59e0b; color: #f59e0b; background: color-mix(in srgb, #f59e0b 14%, transparent); }
   .dead.red { border-color: var(--p0); color: var(--p0); background: color-mix(in srgb, var(--p0) 14%, transparent); }
   .week { display: flex; gap: 6px; margin: 8px 0 4px; }
   .week .d { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-  .week .d i { width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--line);
+  .week .d i { width: 30px; height: 30px; border-radius: 9px; border: 1px solid var(--line);
                display: flex; align-items: center; justify-content: center; font-style: normal;
                font-weight: 900; font-size: 13px; color: var(--sub); }
   .week .d.wanted i { border-width: 1.6px; }
   .week .d.ok i { border-color: var(--ok); color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, transparent); }
   .week .d.missed i { border-color: var(--p0); color: var(--p0); background: color-mix(in srgb, var(--p0) 16%, transparent); }
-  .week .d small { font-size: 10.5px; font-weight: 800; color: var(--sub); }
-  .held { margin: 0 0 4px; font-size: 12.5px; font-weight: 800; color: var(--sub); }
+  .week .d small { font-size: 11px; font-weight: 800; color: var(--sub); }
+  .week .d.now:not(.ok) i { border-color: var(--ink); border-width: 1.6px; }
+  .week .d.now small { color: var(--ink); }
+  .held { margin: 0 0 4px; font-size: 13px; font-weight: 700; color: var(--ink); }
   .count { background: none; border: none; font: inherit; font-weight: 800; font-size: 13.5px;
            color: var(--ink); padding: 4px 0; cursor: pointer; text-align: left; }
   .journal { margin: 0 0 6px; font-size: 14px; line-height: 1.35; }

@@ -54,13 +54,32 @@ const blockFields = <(String, String, bool)>[
 const bonusEvery = 30;
 
 /// Une sous-tâche : un titre et une case à cocher.
-/// Ce qu'une vidéo donne à copier : (clé, libellé). Le texte à l'écran et la légende se
-/// collent tels quels ; le script, c'est ce qui se dit face caméra.
-const subParts = [
-  ('hook', 'Hook texte'),
-  ('description', 'Description'),
-  ('corps', 'Script à dire'),
-];
+/// Les trois temps d'un script, dans l'ordre où ça se dit : (clé, libellé).
+const scriptParts = [('accroche', 'Accroche'), ('corps', 'Corps'), ('chute', 'Chute')];
+
+final _scriptHead =
+    RegExp(r'^\s*(accroche|hook|corps|chute)\s*:?\s*$', caseSensitive: false);
+
+/// Découpe un script écrit d'un bloc, avec ses titres seuls sur leur ligne (ACCROCHE, CORPS,
+/// CHUTE), en ses trois temps. Ce qui précède le premier titre va au corps ; un titre HOOK
+/// à l'intérieur d'un script, c'est encore l'accroche.
+Map<String, String> splitScript(String text) {
+  final out = <String, List<String>>{};
+  var at = 'corps';
+  for (final line in text.split('\n')) {
+    final m = _scriptHead.firstMatch(line);
+    if (m != null) {
+      final k = m.group(1)!.toLowerCase();
+      at = k == 'hook' ? 'accroche' : k;
+      continue;
+    }
+    (out[at] ??= []).add(line);
+  }
+  return {
+    for (final e in out.entries)
+      if (e.value.join('\n').trim().isNotEmpty) e.key: e.value.join('\n').trim(),
+  };
+}
 
 class Sub {
   String title;
@@ -68,7 +87,7 @@ class Sub {
   int? doneAt; // instant où la case a été cochée
   String result; // résultat propre à la sous-tâche (score d'une prise d'échauffement)
   String note; // le texte long de la sous-tâche : un script, un plan, des consignes
-  Map<String, String> parts; // les textes à copier un par un (clés de `subParts`)
+  Map<String, String> parts; // hook, description, et le script : accroche, corps, chute
   Map<String, dynamic> data; // résultat chiffré d'un bloc de rue (clés de `blockFields`)
   Sub(this.title,
       {this.done = false,
@@ -80,19 +99,44 @@ class Sub {
       : data = data ?? {},
         parts = parts ?? {};
 
-  /// Les blocs à montrer, dans l'ordre : (libellé, texte). Les clés connues d'abord, puis
-  /// celles qu'une conversation aurait ajoutées, puis l'ancien texte unique.
-  List<(String, String)> get blocks => [
-        for (final (k, label) in subParts)
-          if ((parts[k] ?? '').trim().isNotEmpty) (label, parts[k]!.trim()),
+  /// Le texte affiché à l'écran, et la légende à coller sous la vidéo.
+  String get hook => (parts['hook'] ?? '').trim();
+  String get description => (parts['description'] ?? '').trim();
+
+  /// Le script en ses temps : (clé, libellé, texte). Écrit temps par temps, ou d'un seul
+  /// bloc avec ses titres (clé `script`, ou un ancien `corps` qui contient tout).
+  List<(String, String, String)> get script {
+    var m = {for (final (k, _) in scriptParts) k: (parts[k] ?? '').trim()};
+    final raw = (parts['script'] ?? '').trim();
+    if (raw.isNotEmpty) {
+      m = {...m, ...splitScript(raw)};
+    } else if (m['accroche']!.isEmpty &&
+        m['chute']!.isEmpty &&
+        m['corps']!.split('\n').any(_scriptHead.hasMatch)) {
+      m = splitScript(m['corps']!);
+    }
+    return [
+      for (final (k, label) in scriptParts)
+        if ((m[k] ?? '').isNotEmpty) (k, label, m[k]!),
+    ];
+  }
+
+  /// Le script d'un trait, tel qu'il se dit : c'est ce que prend le bouton Copier.
+  String get scriptText => script.map((x) => x.$3).join('\n\n');
+
+  /// Ce qu'une conversation aurait ajouté d'autre, et l'ancien texte unique.
+  List<(String, String)> get extras => [
         for (final e in parts.entries)
-          if (!subParts.any((x) => x.$1 == e.key) && e.value.trim().isNotEmpty)
+          if (!const ['hook', 'description', 'script', 'accroche', 'corps', 'chute']
+                  .contains(e.key) &&
+              e.value.trim().isNotEmpty)
             (e.key, e.value.trim()),
-        if (note.trim().isNotEmpty) ('Script', note.trim()),
+        if (note.trim().isNotEmpty) ('Notes', note.trim()),
       ];
 
-  /// Elle porte un texte à lire : la ligne se déplie.
-  bool get hasNote => blocks.isNotEmpty;
+  /// Elle porte des textes à lire : la ligne se déplie.
+  bool get hasNote =>
+      hook.isNotEmpty || description.isNotEmpty || script.isNotEmpty || extras.isNotEmpty;
 
   int? count(String k) => (data[k] as num?)?.toInt();
 

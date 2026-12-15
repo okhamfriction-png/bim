@@ -12,6 +12,7 @@ import 'screens.dart';
 import 'store.dart';
 import 'types.dart';
 import 'ui.dart';
+import 'url_io.dart' if (dart.library.js_interop) 'url_web.dart';
 
 /// Ce qu'on reconnaît dans le libellé d'un bloc fixe, pour lui donner son icône et sa couleur.
 const _looks = <(List<String>, IconData, Color)>[
@@ -657,21 +658,34 @@ class WeekDots extends StatelessWidget {
               padding: const EdgeInsets.only(right: 6),
               child: Column(children: [
                 Container(
-                  width: 26,
-                  height: 26,
+                  width: 30,
+                  height: 30,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: ok || missed ? c.withValues(alpha: .16) : Colors.transparent,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: c, width: wanted ? 1.6 : 1),
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(
+                        color: d == today && !ok ? p.ink : c,
+                        width: d == today || wanted ? 1.6 : 1),
                   ),
-                  child: Text(ok ? '✓' : (missed ? '✕' : (wanted ? '·' : '')),
-                      style: TextStyle(
-                          fontSize: 13, fontWeight: FontWeight.w900, color: c)),
+                  child: ok
+                      ? Icon(Icons.check_rounded, size: 18, color: c)
+                      : missed
+                          ? Icon(Icons.close_rounded, size: 18, color: c)
+                          : wanted
+                              ? Container(
+                                  width: 5,
+                                  height: 5,
+                                  decoration:
+                                      BoxDecoration(color: c, shape: BoxShape.circle))
+                              : null,
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 3),
                 Text(dayLetters[i],
-                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: p.sub)),
+                    style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: d == today ? p.ink : p.sub)),
               ]),
             );
           }),
@@ -682,7 +696,7 @@ class WeekDots extends StatelessWidget {
               ? 'Rien d\'attendu cette semaine.'
               : 'Tenue $held jour${held > 1 ? 's' : ''} sur $due cette semaine'
                   '${task.counts && counted > 0 ? '  ·  $counted ${task.countUnit}' : ''}',
-          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: p.sub)),
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: p.ink)),
     ]);
   }
 }
@@ -827,16 +841,12 @@ class _TaskLineState extends State<TaskLine> {
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 0, 14, 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text.rich(
-              TextSpan(children: [
-                TextSpan(
-                    text: typeName(k),
-                    style: TextStyle(fontWeight: FontWeight.w900, color: c)),
-                if (t.repeats) TextSpan(text: '  ·  revient ${t.repeatLabel}'),
-                if (t.source.isNotEmpty) TextSpan(text: '  ·  ${t.source}'),
-              ]),
-              style: TextStyle(fontSize: 12.5, height: 1.3, color: p.sub),
-            ),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              InfoChip(typeIcon(k), typeName(k), c, tint: true),
+              if (t.repeats) InfoChip(Icons.autorenew_rounded, t.repeatLabel, p.sub),
+              if (t.source.isNotEmpty)
+                InfoChip(Icons.chat_bubble_outline_rounded, t.source, p.sub),
+            ]),
             for (final f in fields) ...[
               const SizedBox(height: 9),
               Text(f.$2.toUpperCase(),
@@ -846,22 +856,27 @@ class _TaskLineState extends State<TaskLine> {
               const SizedBox(height: 3),
               noteBody(context, fieldOf(t, f.$1), size: 14.5),
             ],
-            if (t.subs.isNotEmpty) const SizedBox(height: 6),
+            if (t.subs.isNotEmpty) const SizedBox(height: 8),
             // Les sous-tâches restent cochables : c'est elles qui disent ce qui est livré.
-            // Celles qui portent un texte (un script, un plan) se déplient pour le lire.
+            // Celle qui porte des textes (une vidéo : son script, son hook, sa description)
+            // montre son idée sous son nom, et se déplie pour tout lire et tout copier.
             for (final s in t.subs)
               Builder(builder: (context) {
                 final shown = openSubs.contains(s.title);
+                void fold() => setState(
+                    () => shown ? openSubs.remove(s.title) : openSubs.add(s.title));
+                void tick() {
+                  HapticFeedback.selectionClick();
+                  store.toggleSub(t, s);
+                  widget.onDone();
+                }
+
                 return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Row(children: [
                       InkWell(
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          store.toggleSub(t, s);
-                          widget.onDone();
-                        },
+                        onTap: tick,
                         customBorder: const CircleBorder(),
                         child: Padding(
                           padding: const EdgeInsets.all(2),
@@ -873,30 +888,39 @@ class _TaskLineState extends State<TaskLine> {
                               color: s.done ? const Color(0xFF22C55E) : c),
                         ),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
-                          onTap: s.hasNote
-                              ? () => setState(() =>
-                                  shown ? openSubs.remove(s.title) : openSubs.add(s.title))
-                              : null,
+                          onTap: s.hasNote ? fold : tick,
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 2),
-                            child: Text(s.title,
-                                style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
-                                    color: s.done ? p.sub : p.ink,
-                                    decoration:
-                                        s.done ? TextDecoration.lineThrough : null)),
+                            padding: const EdgeInsets.symmetric(vertical: 3),
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(s.title,
+                                      style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                          color: s.done ? p.sub : p.ink,
+                                          decoration: s.done
+                                              ? TextDecoration.lineThrough
+                                              : null)),
+                                  if (!shown && s.hook.isNotEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 1),
+                                      child: Text(s.hook,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(fontSize: 13, color: p.sub)),
+                                    ),
+                                ]),
                           ),
                         ),
                       ),
                       if (s.hasNote)
                         IconButton(
-                          onPressed: () => setState(() =>
-                              shown ? openSubs.remove(s.title) : openSubs.add(s.title)),
+                          onPressed: fold,
                           icon: Icon(
                               shown
                                   ? Icons.keyboard_arrow_up_rounded
@@ -906,15 +930,35 @@ class _TaskLineState extends State<TaskLine> {
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                          tooltip: shown ? 'Replier' : 'Lire le texte',
+                          tooltip: shown ? 'Replier' : 'Ouvrir',
                         ),
                     ]),
                   ),
                   if (s.hasNote && shown)
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.only(bottom: 12),
                       child: Column(children: [
-                        for (final (label, text) in s.blocks) CopyBlock(label, text, c),
+                        if (s.script.isNotEmpty)
+                          CopyCard(Icons.mic_rounded, 'Script', s.scriptText, c,
+                              child: ScriptView(s.script)),
+                        if (s.hook.isNotEmpty)
+                          CopyCard(Icons.title_rounded, 'Hook', s.hook, c,
+                              child: SelectableText(s.hook,
+                                  style: TextStyle(
+                                      fontSize: 17,
+                                      height: 1.3,
+                                      fontWeight: FontWeight.w800,
+                                      color: p.ink))),
+                        if (s.description.isNotEmpty)
+                          CopyCard(Icons.edit_note_rounded, 'Description', s.description, c,
+                              child: SelectableText(s.description,
+                                  style:
+                                      TextStyle(fontSize: 15, height: 1.45, color: p.ink))),
+                        for (final (label, text) in s.extras)
+                          CopyCard(Icons.sticky_note_2_outlined, label, text, c,
+                              child: SelectableText(text,
+                                  style:
+                                      TextStyle(fontSize: 15, height: 1.45, color: p.ink))),
                       ]),
                     ),
                 ]);
@@ -924,11 +968,14 @@ class _TaskLineState extends State<TaskLine> {
               TaskBody(t),
             ],
             if (t.repeats || t.counts) ...[
-              const SizedBox(height: 12),
-              Text('CETTE SEMAINE',
-                  style: TextStyle(
-                      fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: .6,
-                      color: p.sub)),
+              const SizedBox(height: 14),
+              Row(children: [
+                Icon(Icons.date_range_rounded, size: 16, color: p.sub),
+                const SizedBox(width: 6),
+                Text('Cette semaine',
+                    style: TextStyle(
+                        fontSize: 13.5, fontWeight: FontWeight.w800, color: p.ink)),
+              ]),
             ],
             // Une tâche qui revient est éphémère : le jour passé ne se rattrape pas, alors
             // la semaine se lit d'un coup d'œil, tenue ou ratée.
@@ -978,25 +1025,72 @@ class _TaskLineState extends State<TaskLine> {
 }
 
 
-/// Un texte à copier d'un geste : son nom en tête, le bouton Copier en face, le texte bien
-/// lisible dessous. Un bloc par chose à coller (le hook texte, la description, le script).
-class CopyBlock extends StatefulWidget {
-  final String label, text;
+/// Une pastille d'information : une icône et quelques mots. Teintée pour le type de la
+/// tâche, simplement cerclée pour le reste.
+class InfoChip extends StatelessWidget {
+  final IconData icon;
+  final String text;
   final Color color;
-  const CopyBlock(this.label, this.text, this.color, {super.key});
+  final bool tint;
+  const InfoChip(this.icon, this.text, this.color, {this.tint = false, super.key});
   @override
-  State<CopyBlock> createState() => _CopyBlockState();
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: tint ? color.withValues(alpha: .14) : null,
+        borderRadius: BorderRadius.circular(99),
+        border: tint ? null : Border.all(color: p.line),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 13, color: color),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text(text,
+              style: TextStyle(
+                  fontSize: 12,
+                  height: 1.2,
+                  fontWeight: FontWeight.w800,
+                  color: tint ? p.ink : p.sub)),
+        ),
+      ]),
+    );
+  }
 }
 
-class _CopyBlockState extends State<CopyBlock> {
-  bool copied = false;
+/// Une carte à copier d'un geste : son icône et son nom, le bouton Copier en face, le
+/// contenu bien lisible dessous. Une carte par chose à coller.
+class CopyCard extends StatefulWidget {
+  final IconData icon;
+  final String label, copy;
+  final Color color;
+  final Widget child;
+  const CopyCard(this.icon, this.label, this.copy, this.color,
+      {required this.child, super.key});
+  @override
+  State<CopyCard> createState() => _CopyCardState();
+}
 
-  void copy() {
-    Clipboard.setData(ClipboardData(text: widget.text));
+class _CopyCardState extends State<CopyCard> {
+  bool copied = false, refused = false;
+
+  /// « Copié » ne s'affiche que si le texte est vraiment parti : un navigateur peut refuser.
+  Future<void> copy() async {
+    var ok = true;
+    try {
+      await Clipboard.setData(ClipboardData(text: widget.copy));
+    } catch (_) {
+      ok = copyFallback(widget.copy);
+    }
+    if (!mounted) return;
     HapticFeedback.selectionClick();
-    setState(() => copied = true);
-    Future.delayed(const Duration(milliseconds: 1600), () {
-      if (mounted) setState(() => copied = false);
+    setState(() {
+      copied = ok;
+      refused = !ok;
+    });
+    Future.delayed(Duration(milliseconds: ok ? 1600 : 2600), () {
+      if (mounted) setState(() => copied = refused = false);
     });
   }
 
@@ -1008,53 +1102,117 @@ class _CopyBlockState extends State<CopyBlock> {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 10, 13),
       decoration: BoxDecoration(
         color: p.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: c.withValues(alpha: .45), width: 1.2),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: p.line),
+        boxShadow: [
+          BoxShadow(
+              color: Colors.black.withValues(alpha: .04),
+              blurRadius: 8,
+              offset: const Offset(0, 2)),
+        ],
       ),
-      clipBehavior: Clip.antiAlias,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Material(
-          color: c.withValues(alpha: .12),
-          child: InkWell(
-            onTap: copy,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
-              child: Row(children: [
-                Expanded(
-                  child: Text(widget.label.toUpperCase(),
+        Row(children: [
+          Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+                color: c.withValues(alpha: .14), borderRadius: BorderRadius.circular(9)),
+            child: Icon(widget.icon, size: 17, color: c),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(widget.label,
+                style: TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.w800, color: p.ink)),
+          ),
+          Material(
+            color: copied
+                ? ok
+                : refused
+                    ? const Color(0xFFDC2626)
+                    : c.withValues(alpha: .13),
+            borderRadius: BorderRadius.circular(99),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(99),
+              onTap: copy,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(
+                      copied
+                          ? Icons.check_rounded
+                          : refused
+                              ? Icons.close_rounded
+                              : Icons.copy_rounded,
+                      size: 15,
+                      color: copied || refused ? Colors.white : c),
+                  const SizedBox(width: 6),
+                  Text(copied ? 'Copié' : (refused ? 'Refusée' : 'Copier'),
                       style: TextStyle(
-                          fontSize: 12,
-                          letterSpacing: .7,
-                          fontWeight: FontWeight.w900,
-                          color: p.ink)),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: copied ? ok : p.ink,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(copied ? Icons.check_rounded : Icons.copy_rounded,
-                        size: 14, color: p.card),
-                    const SizedBox(width: 5),
-                    Text(copied ? 'Copié' : 'Copier',
-                        style: TextStyle(
-                            fontSize: 12.5, fontWeight: FontWeight.w900, color: p.card)),
-                  ]),
-                ),
-              ]),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: copied || refused ? Colors.white : p.ink)),
+                ]),
+              ),
             ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-          child: SelectableText(widget.text,
-              style: TextStyle(fontSize: 15, height: 1.45, color: p.ink)),
-        ),
+        ]),
+        const SizedBox(height: 11),
+        Padding(padding: const EdgeInsets.only(right: 2), child: widget.child),
       ]),
     );
+  }
+}
+
+/// Les trois temps d'un script, chacun avec son repère : l'éclair de l'accroche, les lignes
+/// du corps, le drapeau de la chute. Un filet de couleur les tient à gauche.
+const _scriptLooks = <String, (IconData, Color)>{
+  'accroche': (Icons.bolt_rounded, Color(0xFFF59E0B)),
+  'corps': (Icons.notes_rounded, Color(0xFF3B82F6)),
+  'chute': (Icons.flag_rounded, Color(0xFF10B981)),
+};
+
+class ScriptView extends StatelessWidget {
+  final List<(String, String, String)> parts; // (clé, libellé, texte)
+  const ScriptView(this.parts, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (final (i, (k, label, text)) in parts.indexed)
+        Container(
+          width: double.infinity,
+          margin: EdgeInsets.only(top: i == 0 ? 0 : 14),
+          padding: const EdgeInsets.only(left: 11),
+          decoration: BoxDecoration(
+            border: Border(
+                left: BorderSide(
+                    color: (_scriptLooks[k]?.$2 ?? p.sub).withValues(alpha: .7), width: 3)),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(_scriptLooks[k]?.$1 ?? Icons.notes_rounded,
+                  size: 15, color: _scriptLooks[k]?.$2 ?? p.sub),
+              const SizedBox(width: 5),
+              Text(label,
+                  style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w900,
+                      color: _scriptLooks[k]?.$2 ?? p.sub)),
+            ]),
+            // Une phrase par ligne, avec un peu d'air entre deux : ça se lit en tournant.
+            for (final line in text.split('\n').where((l) => l.trim().isNotEmpty))
+              Padding(
+                padding: const EdgeInsets.only(top: 5),
+                child: SelectableText(line.trim(),
+                    style: TextStyle(fontSize: 15.5, height: 1.42, color: p.ink)),
+              ),
+          ]),
+        ),
+    ]);
   }
 }

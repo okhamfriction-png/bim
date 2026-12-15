@@ -268,12 +268,32 @@ def _text(direct, path):
     return (direct or "").strip() or None
 
 
+SCRIPT_HEAD = re.compile(r"^\s*(accroche|hook|corps|chute)\s*:?\s*$", re.I)
+
+
+def split_script(text):
+    """Un script écrit d'un bloc, avec ses titres seuls sur leur ligne (ACCROCHE, CORPS, CHUTE),
+    rendu en ses trois temps. Ce qui précède le premier titre va au corps ; un titre HOOK à
+    l'intérieur d'un script, c'est encore l'accroche."""
+    out, at = {}, "corps"
+    for line in text.splitlines():
+        m = SCRIPT_HEAD.match(line)
+        if m:
+            at = m.group(1).lower()
+            at = "accroche" if at == "hook" else at
+            continue
+        out.setdefault(at, []).append(line)
+    return {k: "\n".join(v).strip() for k, v in out.items() if "\n".join(v).strip()}
+
+
 def cmd_script(a):
-    """Remplit une sous-tâche d'une tâche vidéo : hook texte, description, script à dire."""
+    """Remplit une vidéo (sous-tâche) : son script en trois temps, son hook, sa description."""
     key = a.key.strip().lower()
     new = {"hook": _text(a.hook, a.hook_file), "description": _text(a.desc, a.desc_file),
-           "corps": _text(a.corps, a.corps_file)}
+           "accroche": _text(a.accroche, None), "corps": _text(a.corps, None),
+           "chute": _text(a.chute, None)}
     new = {k: v for k, v in new.items() if v is not None}
+    whole = _text(a.script, a.script_file)
 
     def fn(doc):
         hits = [t for t in doc.get("tasks", []) if not t.get("deleted") and t.get("status") != "dropped"
@@ -289,9 +309,14 @@ def cmd_script(a):
         s = subs[a.n - 1]
         if a.titre:
             s["title"] = a.titre.strip()
-        if new:
+        if new or whole:
             parts = dict(s.get("parts") or {})
+            if whole:  # un script entier remplace les trois temps d'avant
+                for k in ("script", "accroche", "corps", "chute"):
+                    parts.pop(k, None)
+                parts.update(split_script(whole))
             parts.update(new)
+            parts.pop("script", None)
             s["parts"] = parts
             s.pop("note", None)  # l'ancien texte unique laisse la place aux blocs
             s["done"] = False    # un nouveau script, c'est une vidéo à tourner
@@ -306,7 +331,8 @@ def cmd_script(a):
     if s is None:
         print(hits[0]["title"])
         for i, x in enumerate(hits[0].get("subs", []), 1):
-            got = ", ".join(k for k in ("hook", "description", "corps") if (x.get("parts") or {}).get(k)) or "vide"
+            got = ", ".join(k for k in ("accroche", "corps", "chute", "hook", "description")
+                            if (x.get("parts") or {}).get(k)) or "vide"
             print(f"  {i}. {x['title']}  [{got}]")
     else:
         print(f"Script posé : {hits[0]['title']} → {s['title']}")
@@ -467,16 +493,19 @@ def main():
     r = sub.add_parser("rm", help="supprimer une tâche")
     r.add_argument("key")
     r.set_defaults(fn=cmd_rm)
-    sc = sub.add_parser("script", help="remplir le script d'une sous-tâche vidéo (hook texte, description, script à dire)")
+    sc = sub.add_parser("script", help="remplir une vidéo (sous-tâche) : script, hook, description")
     sc.add_argument("key", help="début du titre de la tâche, ou de son id")
-    sc.add_argument("n", nargs="?", type=int, help="numéro de la sous-tâche (1, 2, 3…) ; sans lui, on liste")
-    sc.add_argument("--titre", help="nouveau nom de la sous-tâche")
+    sc.add_argument("n", nargs="?", type=int, help="numéro de la vidéo (1, 2, 3…) ; sans lui, on liste")
+    sc.add_argument("--titre", help="nouveau nom de la vidéo")
+    sc.add_argument("--script", help="le script entier, avec ses titres ACCROCHE / CORPS / CHUTE seuls sur leur ligne")
+    sc.add_argument("--script-file")
+    sc.add_argument("--accroche", help="un seul temps du script")
+    sc.add_argument("--corps")
+    sc.add_argument("--chute")
     sc.add_argument("--hook", help="le texte affiché à l'écran")
     sc.add_argument("--hook-file")
     sc.add_argument("--desc", help="la description (légende) à coller")
     sc.add_argument("--desc-file")
-    sc.add_argument("--corps", help="ce qui se dit face caméra")
-    sc.add_argument("--corps-file")
     sc.set_defaults(fn=cmd_script)
     c = sub.add_parser("courses", help="liste de courses : voir, ajouter, cocher")
     c.add_argument("articles", nargs="*")

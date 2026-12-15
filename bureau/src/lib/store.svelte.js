@@ -238,19 +238,53 @@ export function repeatLabel(t) {
   return '';
 }
 
-// ---- Ce qu'une sous-tâche donne à copier ----
-// Le texte à l'écran et la légende se collent tels quels ; le script, c'est ce qui se dit.
-export const SUB_PARTS = [['hook', 'Hook texte'], ['description', 'Description'], ['corps', 'Script à dire']];
-/** Les blocs à montrer, dans l'ordre : [libellé, texte]. */
-export function subBlocks(s) {
-  const parts = s.parts ?? {};
-  const out = [];
-  for (const [k, label] of SUB_PARTS) if ((parts[k] ?? '').trim()) out.push([label, parts[k].trim()]);
-  for (const [k, v] of Object.entries(parts))
-    if (!SUB_PARTS.some((x) => x[0] === k) && String(v ?? '').trim()) out.push([k, String(v).trim()]);
-  if ((s.note ?? '').trim()) out.push(['Script', s.note.trim()]);
+// ---- Ce que porte une vidéo ----
+// Son script, en trois temps qui se disent face caméra ; son hook, le texte affiché à
+// l'écran ; sa description, qui se colle sous la vidéo.
+export const SCRIPT_PARTS = [['accroche', 'Accroche'], ['corps', 'Corps'], ['chute', 'Chute']];
+const SCRIPT_HEAD = /^\s*(accroche|hook|corps|chute)\s*:?\s*$/i;
+
+/** Un script écrit d'un bloc, avec ses titres seuls sur leur ligne, rendu en ses trois temps.
+ * Ce qui précède le premier titre va au corps ; un titre HOOK dans un script, c'est l'accroche. */
+export function splitScript(text) {
+  const out = {};
+  let at = 'corps';
+  for (const line of String(text).split('\n')) {
+    const m = line.match(SCRIPT_HEAD);
+    if (m) {
+      at = m[1].toLowerCase() === 'hook' ? 'accroche' : m[1].toLowerCase();
+      continue;
+    }
+    (out[at] ??= []).push(line);
+  }
+  return Object.fromEntries(
+    Object.entries(out).map(([k, v]) => [k, v.join('\n').trim()]).filter(([, v]) => v),
+  );
+}
+const part = (s, k) => String(s.parts?.[k] ?? '').trim();
+export const subHook = (s) => part(s, 'hook');
+export const subDescription = (s) => part(s, 'description');
+/** Le script en ses temps : [clé, libellé, texte]. */
+export function subScript(s) {
+  let m = Object.fromEntries(SCRIPT_PARTS.map(([k]) => [k, part(s, k)]));
+  const raw = part(s, 'script');
+  if (raw) m = { ...m, ...splitScript(raw) };
+  else if (!m.accroche && !m.chute && m.corps.split('\n').some((l) => SCRIPT_HEAD.test(l))) m = splitScript(m.corps);
+  return SCRIPT_PARTS.filter(([k]) => m[k]).map(([k, label]) => [k, label, m[k]]);
+}
+/** Le script d'un trait, tel qu'il se dit : ce que prend le bouton Copier. */
+export const subScriptText = (s) => subScript(s).map((x) => x[2]).join('\n\n');
+/** Ce qu'une conversation aurait ajouté d'autre, et l'ancien texte unique. */
+export function subExtras(s) {
+  const known = ['hook', 'description', 'script', 'accroche', 'corps', 'chute'];
+  const out = Object.entries(s.parts ?? {})
+    .filter(([k, v]) => !known.includes(k) && String(v ?? '').trim())
+    .map(([k, v]) => [k, String(v).trim()]);
+  if ((s.note ?? '').trim()) out.push(['Notes', s.note.trim()]);
   return out;
 }
+export const subHasNote = (s) =>
+  !!(subHook(s) || subDescription(s) || subScript(s).length || subExtras(s).length);
 
 // ---- Ce qu'on compte en cochant ----
 // Certaines tâches ne se cochent pas d'un simple oui : il faut dire combien.
