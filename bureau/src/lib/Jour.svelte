@@ -3,13 +3,15 @@
   // To do (les tâches, rien que les tâches, les deux boutons d'ajout en bas), puis la santé
   // repliée sur la journée. Même ordre et mêmes couleurs que sur le téléphone (lib/tout.dart).
   import {
-    app, ymd, hm, dayItems, remindersNow, saveReminder, toggleReminder, removeReminder,
-    todayTasks, doneThisWeek, isDone, toggleDone, repeats, repeatLabel,
+    app, ymd, dateOf, hm, dayItems, remindersNow, saveReminder, toggleReminder, removeReminder,
+    todayTasks, doneThisWeek, isDone, toggleDone, repeats, repeatLabel, repeatSay,
     toggleSub, addTask, counts, countUnit, countGoal, countOn, runs, deadlineLabel,
     daysLeft, dueOn, doneDay, record, addDays, mondayOf, textsFrom, hasScript,
   } from './store.svelte.js';
   import Compte from './Compte.svelte';
-  import { TYPE_ORDER, TYPES, TYPE_FIELDS, typeOf, typeName, typeIcon, typeColor, filledFields } from './types.js';
+  import { TYPE_ORDER, TYPES, TYPE_FIELDS, GENRES, GENRE_ORDER, genreOf, typeOf, typeName, typeIcon, typeColor, filledFields } from './types.js';
+  import { focusNow, reveal } from './focus.js';
+  import Rythme from './Rythme.svelte';
   import Textes from './Textes.svelte';
   import Task from './Task.svelte';
   import Note from './Note.svelte';
@@ -42,6 +44,7 @@
   // du jour, cochés ou non.
   const reminders = $derived(remindersNow());
   let rhythm = $state(false); // déplie les tâches qui reviennent un autre jour
+  let { said = () => {} } = $props(); // le message court en bas de l'écran
   let adding = $state(''); // '' | 'tache' | 'rappel' : la saisie ouverte en bas
   let counting = $state(null); // la tâche dont on saisit le compte du jour
   let openSubs = $state(new Set()); // les sous-tâches dont le texte est déplié
@@ -117,12 +120,25 @@
   let rText = $state('');
   let rTime = $state('09:00');
   let rRepeat = $state('');
+  let rDays = $state([]); // chaque semaine : les jours choisis, 1 = lundi … 7 = dimanche
+  let rDom = $state(0); // chaque mois : le jour du mois
+  let rGenre = $state('perso');
   function addReminder() {
     const label = cap(rText.trim());
     if (!label) return;
     const [h, m] = rTime.split(':').map(Number);
-    saveReminder(null, label, now, h * 60 + m, rRepeat);
+    const e = saveReminder(null, label, now, h * 60 + m, rRepeat, { genre: rGenre, days: rDays, dom: rDom });
+    // Un rappel qui revient part à son premier passage : s'il n'est pas pour aujourd'hui, il
+    // n'apparaît pas dans l'agenda du jour, alors on dit où il est allé.
+    if (e.date !== ymd(now)) {
+      const when = dateOf(e.date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+      said(`Rappel ${when} à ${hm(e.start)} : ${label}`);
+    }
     rText = '';
+    rRepeat = '';
+    rDays = [];
+    rDom = 0;
+    rGenre = 'perso';
   }
 </script>
 
@@ -176,13 +192,14 @@
     {/each}
     <!-- Un rappel : sa cloche, son heure, la case à cocher au bout. -->
     {#each reminders as e (e.id)}
-      <div class="row ag rem" class:fini={e.done} style="--c: {typeColor('rappel')}">
-        <span class="ico">{typeIcon('rappel')}</span>
+      {@const g = genreOf(e)}
+      <div class="row ag rem" class:fini={e.done} style="--c: {g.color}" title="Rappel · {g.name}">
+        <span class="ico">{g.icon}</span>
         <span class="h" class:red={e.date !== ymd(now)}>{e.date === ymd(now) ? hm(e.start) : 'En retard'}</span>
         <span class="lbl">{e.label}</span>
-        {#if e.repeat}<span class="rep" title="Revient {e.repeat === 'semaine' ? 'toutes les semaines' : e.repeat === 'mois' ? 'tous les mois' : 'tous les ans'}">↻</span>{/if}
+        {#if e.repeat}<span class="rep" title={repeatSay(e)}>↻</span>{/if}
         <button class="x" onclick={() => removeReminder(e)} aria-label="Supprimer le rappel" title="Supprimer">×</button>
-        <button class="check" style="--c: {typeColor('rappel')}" onclick={() => toggleReminder(e)}
+        <button class="check" style="--c: {g.color}" onclick={() => toggleReminder(e)}
           aria-label={e.done ? 'Rouvrir' : 'Fait'} title={e.done ? 'Rouvrir' : 'Fait'}>{e.done ? '●' : '○'}</button>
       </div>
     {/each}
@@ -323,11 +340,10 @@
     </div>
     {#if adding === 'tache'}
       <div class="add">
-        <!-- svelte-ignore a11y_autofocus -->
-        <input autofocus placeholder="Ce qu'il y a à faire" bind:value={text} onkeydown={(e) => e.key === 'Enter' && addIt()} />
+        <input use:focusNow placeholder="Ce qu'il y a à faire" bind:value={text} onkeydown={(e) => e.key === 'Enter' && addIt()} />
         <button class="plus" onclick={addIt} aria-label="Ajouter la tâche">+</button>
       </div>
-      <div class="types">
+      <div class="types" use:reveal>
         {#each TYPE_ORDER as k}
           <button class="pick" class:on={type === k} style="--c: {typeColor(k)}" onclick={() => (type = k)}>
             <span class="dot" style="--c: {typeColor(k)}">{TYPES[k].icon}</span>
@@ -338,17 +354,23 @@
     {/if}
     {#if adding === 'rappel'}
       <div class="add">
-        <!-- svelte-ignore a11y_autofocus -->
-        <input autofocus placeholder="Ce dont il faut se souvenir" bind:value={rText} onkeydown={(e) => e.key === 'Enter' && addReminder()} />
+        <input use:focusNow placeholder="Ce dont il faut se souvenir" bind:value={rText} onkeydown={(e) => e.key === 'Enter' && addReminder()} />
         <input class="time" type="time" bind:value={rTime} aria-label="Heure du rappel" />
-        <select bind:value={rRepeat} aria-label="Quand il revient">
-          <option value="">Une fois</option>
-          <option value="semaine">Chaque semaine</option>
-          <option value="mois">Chaque mois</option>
-          <option value="an">Chaque année</option>
-        </select>
         <button class="plus" onclick={addReminder} aria-label="Ajouter le rappel">+</button>
       </div>
+      <!-- Quand il revient : une fois, certains jours de la semaine, ou un jour du mois. -->
+      <div class="when2"><Rythme bind:repeat={rRepeat} bind:days={rDays} bind:dom={rDom} from={now} /></div>
+      <!-- De quoi il s'agit : enfant, administratif, médical, travail, perso. -->
+      {#key rRepeat}
+      <div class="types" use:reveal>
+        {#each GENRE_ORDER as k}
+          <button class="pick" class:on={rGenre === k} style="--c: {GENRES[k].color}" onclick={() => (rGenre = k)}>
+            <span class="dot" style="--c: {GENRES[k].color}">{GENRES[k].icon}</span>
+            <small>{GENRES[k].short}</small>
+          </button>
+        {/each}
+      </div>
+      {/key}
     {/if}
 
     <!-- Celles qui reviennent un autre jour : pour les retrouver et les régler. -->
@@ -419,10 +441,11 @@
   .add input { flex: 1; min-width: 0; background: none; border: none; font: inherit; color: inherit; padding: 6px 0; }
   .add input:focus { outline: none; }
   .add .time { flex: none; width: 92px; color: var(--sub); }
-  .add select { background: none; border: 1px solid var(--line); border-radius: 8px; color: var(--sub); font: inherit; padding: 4px 6px; }
+  .when2 { padding: 2px 12px 10px; }
   .plus { width: 30px; height: 30px; border-radius: 50%; border: none; background: var(--accent); color: #1c1917;
           font-size: 20px; line-height: 1; cursor: pointer; flex: none; }
-  .types { display: flex; gap: 4px; padding: 6px 12px 12px; }
+  /* La dernière ligne de la saisie : elle monte au-dessus des icônes du bas quand on l'ouvre. */
+  .types { display: flex; gap: 4px; padding: 6px 12px 12px; scroll-margin-bottom: 92px; }
   .pick { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; background: none;
           border: none; cursor: pointer; opacity: .45; color: var(--sub); font: inherit; }
   .pick.on { opacity: 1; color: var(--c); font-weight: 800; }

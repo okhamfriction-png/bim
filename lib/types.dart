@@ -28,6 +28,22 @@ const typeShorts = <String, String>{
 };
 String typeShort(String k) => typeShorts[k] ?? 'Admin';
 
+/// Les genres de rappel : de quoi il s'agit, d'un coup d'œil. Nom, nom court, icône, couleur.
+/// « perso » est celui d'un rappel qui n'en porte pas. Mêmes clés et mêmes couleurs qu'au
+/// bureau (types.js).
+const reminderGenres = <String, (String, String, IconData, Color)>{
+  'enfant': ('Enfant', 'Enfant', Icons.child_care_rounded, Color(0xFFEC4899)),
+  'admin': ('Administratif', 'Admin', Icons.description_rounded, Color(0xFF64748B)),
+  'medical': ('Médical', 'Médical', Icons.medical_services_rounded, Color(0xFFEF4444)),
+  'travail': ('Travail', 'Travail', Icons.work_rounded, Color(0xFF3B82F6)),
+  'perso': ('Perso', 'Perso', Icons.notifications_active_rounded, Color(0xFF10B981)),
+};
+const genreOrder = ['enfant', 'admin', 'medical', 'travail', 'perso'];
+
+/// Le genre d'un rappel : (nom, nom court, icône, couleur).
+(String, String, IconData, Color) genreOf(Map<String, dynamic>? e) =>
+    reminderGenres['${e?['genre'] ?? ''}'] ?? reminderGenres['perso']!;
+
 String typeName(String k) => taskTypes[k]?.$1 ?? 'Administratif';
 IconData typeIcon(String k) => taskTypes[k]?.$2 ?? Icons.description_rounded;
 Color typeColor(String k) => taskTypes[k]?.$3 ?? const Color(0xFF64748B);

@@ -415,9 +415,16 @@ export function toggleDone(t, day = new Date(app.now)) {
   const d = ymd(day);
   const faits = doneDays(t).slice();
   const i = faits.indexOf(d);
-  if (i >= 0) faits.splice(i, 1);
-  else faits.push(d);
-  t.meta = { ...(t.meta ?? {}), faits };
+  let nombres = t.meta?.nombres;
+  if (i >= 0) {
+    faits.splice(i, 1);
+    // Décochée : ce qui avait été compté ce jour-là s'en va avec, et ses points aussi.
+    if (nombres && d in nombres) {
+      nombres = { ...nombres };
+      delete nombres[d];
+    }
+  } else faits.push(d);
+  t.meta = { ...(t.meta ?? {}), faits, ...(nombres ? { nombres } : {}) };
   t.status = 'todo';
   touch(t);
 }
@@ -619,7 +626,7 @@ export function dayItems(day) {
 /** Les rappels d'un jour, par heure : des dates marquées `rappel`, à cocher, sans créneau. */
 export const remindersOn = (day) =>
   (sched().events ?? [])
-    .filter((e) => e.rappel === true && !e.deleted && e.date === ymd(day))
+    .filter((e) => e.rappel === true && !e.deleted && !e.sante && occursOn(e, day))
     .sort((a, b) => a.start - b.start);
 /** Les rappels du jour, et ceux d'avant restés sans coche. */
 export function remindersNow() {
@@ -676,34 +683,102 @@ function touchReminder(e) {
   app.doc.schedule.updatedAt = e.at;
   changed();
 }
-/** Crée un rappel, ou corrige celui donné. `repeat` : '', 'semaine', 'mois' ou 'an'. */
-export function saveReminder(e, label, day, start, repeat = '') {
+/** 1 = lundi … 7 = dimanche. */
+export const isoDay = (d) => ((d.getDay() + 6) % 7) + 1;
+const domIn = (y, m, dom) => new Date(y, m, Math.min(dom, new Date(y, m + 1, 0).getDate()));
+
+/** Crée un rappel, ou corrige celui donné. `repeat` : '' (une fois), 'semaine' ou 'mois'
+ *  ('an' reste lu pour les anciens). Chaque semaine : `days`, les jours choisis (1 = lundi …
+ *  7 = dimanche), un ou plusieurs. Chaque mois : `dom`, le jour du mois. `genre` : enfant,
+ *  admin, medical, travail ou perso. Un réglage laissé à null reste tel qu'il est. La date
+ *  est celle du premier passage : si le jour donné n'en est pas un, le rappel part au suivant. */
+export function saveReminder(e, label, day, start, repeat = '', { genre = null, days = null, dom = null } = {}) {
   const sc = (app.doc.schedule ??= {});
   if (!e) {
     sc.events = [...(sc.events ?? []), { id: newId(), blockId: null, cutEnd: null, rappel: true, done: false }];
     e = sc.events.at(-1);
   }
   e.label = label.trim();
-  e.date = ymd(day);
   e.start = start;
   if (repeat) e.repeat = repeat;
   else delete e.repeat;
-  touchReminder(e);
-}
-/** La date suivante d'un rappel qui revient ; le 31 recule au dernier jour du mois. */
-export function nextDate(d, repeat) {
-  if (repeat === 'semaine') return addDays(d, 7);
-  if (repeat === 'mois') {
-    const last = new Date(d.getFullYear(), d.getMonth() + 2, 0).getDate();
-    return new Date(d.getFullYear(), d.getMonth() + 1, Math.min(d.getDate(), last));
+  if (repeat !== 'semaine') delete e.days;
+  else if (days !== null) {
+    if (days.length) e.days = [...new Set(days)].sort((a, b) => a - b);
+    else delete e.days;
   }
+  if (repeat !== 'mois') delete e.dom;
+  else if (dom !== null) {
+    if (dom >= 1 && dom <= 31) e.dom = dom;
+    else delete e.dom;
+  }
+  e.date = ymd(firstDate(day, repeat, e.days, e.dom));
+  if (genre !== null) {
+    if (genre && genre !== 'perso') e.genre = genre;
+    else delete e.genre;
+  }
+  touchReminder(e);
+  return e;
+}
+/** Le premier jour où tombe un rappel qui revient, à partir de `from` compris. */
+export function firstDate(from, repeat, days = [], dom = 0) {
+  if (repeat === 'semaine' && days?.length) {
+    for (let i = 0; i < 7; i++) if (days.includes(isoDay(addDays(from, i)))) return addDays(from, i);
+  }
+  if (repeat === 'mois' && dom) {
+    const here = domIn(from.getFullYear(), from.getMonth(), dom);
+    return ymd(here) >= ymd(from) ? here : domIn(from.getFullYear(), from.getMonth() + 1, dom);
+  }
+  return from;
+}
+/** La date suivante d'un rappel qui revient. Chaque semaine : le prochain des jours choisis,
+ *  sinon sept jours plus tard. Chaque mois : le jour dit, ramené au dernier jour du mois quand
+ *  il est plus court. */
+export function nextDate(d, repeat, days = [], dom = 0) {
+  if (repeat === 'semaine') {
+    if (!days?.length) return addDays(d, 7);
+    for (let i = 1; i <= 7; i++) if (days.includes(isoDay(addDays(d, i)))) return addDays(d, i);
+  }
+  if (repeat === 'mois') return domIn(d.getFullYear(), d.getMonth() + 1, dom || d.getDate());
   if (repeat === 'an') return new Date(d.getFullYear() + 1, d.getMonth(), d.getDate());
   return d;
 }
-/** Un rappel coché disparaît ; s'il revient, il repart à sa date suivante. */
+/** Ce rappel tombe-t-il ce jour-là ? Sa date, ou un de ses passages suivants s'il revient. */
+export function occursOn(e, day) {
+  const d = ymd(day);
+  if (e.date === d) return true;
+  if (!e.repeat || e.done || !e.date || d < e.date) return false;
+  const first = dateOf(e.date);
+  if (e.repeat === 'semaine') return (e.days?.length ? e.days : [isoDay(first)]).includes(isoDay(day));
+  if (e.repeat === 'mois')
+    return day.getDate() === domIn(day.getFullYear(), day.getMonth(), e.dom || first.getDate()).getDate();
+  if (e.repeat === 'an') return day.getMonth() === first.getMonth() && day.getDate() === first.getDate();
+  return false;
+}
+const JOURS_LONGS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+/** « Chaque lundi et jeudi », « Le 15 de chaque mois » : le rythme d'un rappel, en clair. */
+export function repeatSay(e) {
+  if (e.repeat === 'semaine') {
+    const days = e.days?.length ? e.days : e.date ? [isoDay(dateOf(e.date))] : [];
+    if (days.length === 7) return 'Tous les jours';
+    const names = days.map((d) => JOURS_LONGS[d - 1]);
+    return 'Chaque ' + (names.length > 1 ? names.slice(0, -1).join(', ') + ' et ' + names.at(-1) : names[0] ?? 'semaine');
+  }
+  if (e.repeat === 'mois') {
+    const dom = e.dom || (e.date ? dateOf(e.date).getDate() : 1);
+    return `Le ${dom === 1 ? '1er' : dom} de chaque mois`;
+  }
+  if (e.repeat === 'an') return 'Chaque année';
+  return '';
+}
+/** Un rappel coché disparaît ; s'il revient, il repart à son passage suivant. Coché en
+ *  retard, il saute les passages déjà derrière nous. */
 export function toggleReminder(e) {
   if (e.repeat && !e.done && e.date) {
-    e.date = ymd(nextDate(dateOf(e.date), e.repeat));
+    const today = ymd(new Date(app.now));
+    let n = nextDate(dateOf(e.date), e.repeat, e.days, e.dom);
+    for (let i = 0; i < 400 && ymd(n) < today; i++) n = nextDate(n, e.repeat, e.days, e.dom);
+    e.date = ymd(n);
     e.done = false;
     e.lastDone = Date.now();
   } else {

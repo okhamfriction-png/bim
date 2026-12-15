@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'models.dart';
 import 'store.dart';
+import 'types.dart';
 import 'ui.dart';
 
 const rappelColor = Color(0xFF0D9488);
@@ -97,6 +98,96 @@ String reminderWhen(DateTime day, int minutes) {
   return '$name à ${hm(minutes)}';
 }
 
+/// Quand un rappel revient : une fois, certains jours de la semaine (un ou plusieurs), ou un
+/// jour du mois. Le même choix qu'au bureau (Rythme.svelte).
+class RepeatPicker extends StatelessWidget {
+  final String repeat;
+  final List<int> days; // 1 = lundi … 7 = dimanche
+  final int dom; // le jour du mois, 0 tant qu'il n'est pas choisi
+  final DateTime from;
+  final void Function(String repeat, List<int> days, int dom) onChanged;
+  const RepeatPicker(
+      {required this.repeat,
+      required this.days,
+      required this.dom,
+      required this.from,
+      required this.onChanged,
+      super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    void pick(String r) => onChanged(r, r == 'semaine' && days.isEmpty ? [from.weekday] : days,
+        r == 'mois' && dom == 0 ? from.day : dom);
+    void flip(int d) {
+      final has = days.contains(d);
+      if (has && days.length == 1) return; // il en faut au moins un
+      onChanged(repeat, has ? (days.toList()..remove(d)) : (days.toList()..add(d)..sort()), dom);
+    }
+
+    const letters = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+    return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            Pick('Une fois', repeat.isEmpty, () => pick('')),
+            Pick('Chaque semaine', repeat == 'semaine', () => pick('semaine')),
+            Pick('Chaque mois', repeat == 'mois', () => pick('mois')),
+            if (repeat == 'an') Pick('Chaque année', true, () {}),
+          ]),
+          if (repeat == 'semaine') ...[
+            const SizedBox(height: 10),
+            Row(children: [
+              for (var i = 1; i <= 7; i++)
+                Padding(
+                  padding: const EdgeInsets.only(right: 7),
+                  child: Tooltip(
+                    message: cap(dayNames[i - 1]),
+                    child: GestureDetector(
+                      onTap: () => flip(i),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 150),
+                        width: 34,
+                        height: 34,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: days.contains(i) ? p.accent : Colors.transparent,
+                            border: Border.all(
+                                color: days.contains(i) ? p.accent : p.line, width: 1.5)),
+                        child: Text(letters[i - 1],
+                            style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: days.contains(i) ? p.onAccent : p.sub)),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+          ],
+          if (repeat == 'mois')
+            Stepper2('Le ${dom == 1 ? '1er' : dom} du mois', dom,
+                (v) => onChanged(repeat, days, v < 1 ? 1 : v),
+                max: 31),
+        ]);
+  }
+}
+
+/// De quoi il s'agit : enfant, administratif, médical, travail, perso.
+class GenrePicker extends StatelessWidget {
+  final String genre;
+  final ValueChanged<String> onChanged;
+  const GenrePicker(this.genre, this.onChanged, {super.key});
+  @override
+  Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final k in genreOrder)
+          Pick(reminderGenres[k]!.$2, genre == k, () => onChanged(k),
+              color: reminderGenres[k]!.$4, icon: reminderGenres[k]!.$3),
+      ]);
+}
+
 void openReminder(BuildContext context, {Map<String, dynamic>? event, DateTime? day}) =>
     sheet(context, ReminderSheet(event: event, day: day));
 
@@ -113,6 +204,10 @@ class _ReminderSheetState extends State<ReminderSheet> {
   late DateTime day;
   late int minutes;
   bool dayPicked = false, timePicked = false; // choisi à la main : la phrase ne le change plus
+  late String repeat = '${widget.event?['repeat'] ?? ''}';
+  late List<int> days = widget.event == null ? [] : reminderDays(widget.event!);
+  late int dom = widget.event == null ? 0 : reminderDom(widget.event!);
+  late String genre = '${widget.event?['genre'] ?? 'perso'}';
 
   @override
   void initState() {
@@ -167,13 +262,15 @@ class _ReminderSheetState extends State<ReminderSheet> {
   void save() {
     final label = parseReminder(text.text).text;
     if (label.isEmpty) return;
-    store.saveReminder(widget.event, label, day, minutes);
+    final e = store.saveReminder(widget.event, label, day, minutes,
+        repeat: repeat, genre: genre, days: days, dom: dom);
+    final at = dateOf('${e['date']}'); // un rappel qui revient part à son premier passage
     final messenger = ScaffoldMessenger.of(context);
     Navigator.pop(context);
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
-          content: Text('Rappel ${reminderWhen(day, minutes)} : $label'),
+          content: Text('Rappel ${reminderWhen(at, minutes)} : $label'),
           duration: const Duration(seconds: 3)));
   }
 
@@ -234,6 +331,19 @@ class _ReminderSheetState extends State<ReminderSheet> {
         const SizedBox(width: 10),
         chip(Icons.schedule_rounded, hm(minutes), pickTime),
       ]),
+      const SizedBox(height: 14),
+      RepeatPicker(
+          repeat: repeat,
+          days: days,
+          dom: dom,
+          from: day,
+          onChanged: (r, d, m) => setState(() {
+                repeat = r;
+                days = d;
+                dom = m;
+              })),
+      const SizedBox(height: 12),
+      GenrePicker(genre, (g) => setState(() => genre = g)),
       const SizedBox(height: 18),
       Row(children: [
         if (e != null) ...[
@@ -297,6 +407,10 @@ class RemindersPanel extends StatelessWidget {
                       onPressed: () => store.toggleReminder(e),
                       icon: Icon(done ? Icons.check_circle_rounded : Icons.circle_outlined,
                           color: done ? rappelColor : p.sub)),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Icon(genreOf(e).$3, size: 18, color: done ? p.sub : genreOf(e).$4),
+                  ),
                   Expanded(
                     child: Text('${e['label']}',
                         style: TextStyle(

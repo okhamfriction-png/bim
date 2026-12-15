@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'models.dart';
 import 'rappels.dart';
 import 'store.dart';
+import 'types.dart';
 import 'ui.dart';
 
 DateTime _day(DateTime d, [int plus = 0]) => DateTime(d.year, d.month, d.day + plus);
@@ -504,14 +505,14 @@ class _TimeGrid extends StatelessWidget {
                               padding: EdgeInsets.symmetric(
                                   horizontal: wide ? 9 : 2, vertical: wide ? 3 : 1),
                               decoration: BoxDecoration(
-                                  color: rappelColor,
+                                  color: genreOf(e).$4,
                                   borderRadius: BorderRadius.circular(99),
                                   border: Border.all(color: p.card, width: 1.5)),
                               child: Row(mainAxisSize: MainAxisSize.min, children: [
                                 Icon(
                                     e['done'] == true
                                         ? Icons.check_rounded
-                                        : Icons.notifications_active_rounded,
+                                        : genreOf(e).$3,
                                     size: wide ? 16 : 13,
                                     color: Colors.white),
                                 if (wide)

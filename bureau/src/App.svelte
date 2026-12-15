@@ -104,7 +104,7 @@
     <span class="date">{fmtDate.format(now)}</span>
     <button class="pts" onclick={() => focus('kpi')}
       title="Points de la semaine · +{todayPts} aujourd'hui · {tokens.left > 0 ? `${tokens.left} jeton${tokens.left > 1 ? 's' : ''} bonus à dépenser` : `jeton bonus : ${tokens.progress} / ${BONUS_EVERY} pts de rue`}">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" /></svg>
+      <span class="ball" aria-hidden="true">🏀</span>
       <b>{weekPts}</b> {weekPts < 2 ? 'point' : 'points'}
     </button>
     <span class="grow"></span>
@@ -137,7 +137,7 @@
   <main>
     {#if show('jour')}
       <section class="block">
-        <Jour />
+        <Jour {said} />
       </section>
     {/if}
 
@@ -225,10 +225,10 @@
   .date::first-letter { text-transform: uppercase; }
   /* Les points de la semaine : une étoile, un chiffre. */
   .pts { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px 5px 9px; border-radius: 99px;
-         background: color-mix(in srgb, var(--ok) 13%, var(--card)); font-size: 14px; font-weight: 800;
+         background: color-mix(in srgb, #f97316 14%, var(--card)); font-size: 14px; font-weight: 800;
          color: var(--ink); white-space: nowrap; }
-  .pts svg { width: 17px; height: 17px; fill: var(--ok); }
-  .pts b { font-size: 18px; font-weight: 900; color: var(--ok); line-height: 1; }
+  .pts .ball { font-size: 17px; line-height: 1; }
+  .pts b { font-size: 18px; font-weight: 900; color: #ea580c; line-height: 1; }
   /* Les boutons à icône seule : version mobile, réglages. */
   .ico { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 11px;
          border: 1px solid var(--line); background: var(--card); color: var(--ink); flex: none; }

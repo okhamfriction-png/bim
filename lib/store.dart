@@ -509,6 +509,8 @@ class Store extends ChangeNotifier {
     final days = t.doneDays.toList();
     if (days.contains(d)) {
       days.remove(d);
+      // Décochée : ce qui avait été compté ce jour-là s'en va avec, et ses points aussi.
+      if (t.counted.containsKey(d)) t.meta['nombres'] = t.counted..remove(d);
     } else {
       days.add(d);
     }
@@ -1193,48 +1195,105 @@ class Store extends ChangeNotifier {
       .where((e) => e['rappel'] == true && e['sante'] == null && e['deleted'] != true)
       .toList();
 
-  /// Crée un rappel, ou corrige celui donné. `repeat` vide, ou 'semaine', 'mois' ou 'an' :
-  /// un rappel qui revient se repose tout seul à sa date suivante quand on le coche.
-  void saveReminder(Map<String, dynamic>? e, String label, DateTime day, int start,
-      {String repeat = ''}) {
+  /// Crée un rappel, ou corrige celui donné. `repeat` : vide (une fois), 'semaine' ou 'mois'.
+  /// Chaque semaine : `days`, les jours choisis (1 = lundi … 7 = dimanche). Chaque mois :
+  /// `dom`, le jour du mois. `genre` : enfant, admin, medical, travail ou perso. Un réglage
+  /// laissé à null reste tel qu'il est. La date est celle du premier passage : si le jour
+  /// donné n'en est pas un, le rappel part au suivant. Un rappel qui revient se repose tout
+  /// seul à son passage suivant quand on le coche.
+  Map<String, dynamic> saveReminder(Map<String, dynamic>? e, String label, DateTime day, int start,
+      {String repeat = '', String? genre, List<int>? days, int? dom}) {
     if (e == null) {
       e = {'id': newId(), 'blockId': null, 'cutEnd': null, 'rappel': true, 'done': false};
       schedule.events.add(e);
     }
     e['label'] = label.trim();
-    e['date'] = ymd(day);
     e['start'] = start;
     if (repeat.isEmpty) {
       e.remove('repeat');
     } else {
       e['repeat'] = repeat;
     }
+    if (repeat != 'semaine') {
+      e.remove('days');
+    } else if (days != null) {
+      if (days.isEmpty) {
+        e.remove('days');
+      } else {
+        e['days'] = days.toSet().toList()..sort();
+      }
+    }
+    if (repeat != 'mois') {
+      e.remove('dom');
+    } else if (dom != null) {
+      if (dom >= 1 && dom <= 31) {
+        e['dom'] = dom;
+      } else {
+        e.remove('dom');
+      }
+    }
+    e['date'] = ymd(firstDate(day, repeat, days: reminderDays(e), dom: reminderDom(e)));
+    if (genre != null) {
+      if (genre.isEmpty || genre == 'perso') {
+        e.remove('genre');
+      } else {
+        e['genre'] = genre;
+      }
+    }
     e['at'] = nowMs();
     _saveSchedule();
+    return e;
   }
 
-  /// La date suivante d'un rappel qui revient. Le 31 d'un mois sans 31 recule au dernier jour.
-  static DateTime nextDate(DateTime d, String repeat) {
+  /// Le premier jour où tombe un rappel qui revient, à partir de `from` compris.
+  static DateTime firstDate(DateTime from, String repeat,
+      {List<int> days = const [], int dom = 0}) {
+    final f = DateTime(from.year, from.month, from.day);
+    if (repeat == 'semaine' && days.isNotEmpty) {
+      for (var i = 0; i < 7; i++) {
+        final n = DateTime(f.year, f.month, f.day + i);
+        if (days.contains(n.weekday)) return n;
+      }
+    }
+    if (repeat == 'mois' && dom > 0) {
+      final here = domIn(f.year, f.month, dom);
+      return here.isBefore(f) ? domIn(f.year, f.month + 1, dom) : here;
+    }
+    return f;
+  }
+
+  /// La date suivante d'un rappel qui revient. Chaque semaine : le prochain des jours
+  /// choisis, sinon sept jours plus tard. Chaque mois : le jour dit, ramené au dernier jour
+  /// du mois quand il est plus court.
+  static DateTime nextDate(DateTime d, String repeat, {List<int> days = const [], int dom = 0}) {
     switch (repeat) {
       case 'semaine':
-        return d.add(const Duration(days: 7));
+        for (var i = 1; i <= 7 && days.isNotEmpty; i++) {
+          final n = DateTime(d.year, d.month, d.day + i);
+          if (days.contains(n.weekday)) return n;
+        }
+        return DateTime(d.year, d.month, d.day + 7);
       case 'mois':
-        final m = d.month == 12 ? 1 : d.month + 1;
-        final y = d.month == 12 ? d.year + 1 : d.year;
-        final last = DateTime(y, m + 1, 0).day;
-        return DateTime(y, m, d.day > last ? last : d.day);
+        return domIn(d.year, d.month + 1, dom > 0 ? dom : d.day);
       case 'an':
         return DateTime(d.year + 1, d.month, d.day);
     }
     return d;
   }
 
-  /// Un rappel coché disparaît ; s'il revient, il repart à sa date suivante.
+  /// Un rappel coché disparaît ; s'il revient, il repart à son passage suivant. Coché en
+  /// retard, il saute les passages déjà derrière nous.
   void toggleReminder(Map<String, dynamic> e) {
     final repeat = '${e['repeat'] ?? ''}';
     final day = '${e['date'] ?? ''}';
     if (repeat.isNotEmpty && e['done'] != true && day.isNotEmpty) {
-      e['date'] = ymd(nextDate(dateOf(day), repeat));
+      final days = reminderDays(e), dom = reminderDom(e);
+      final today = ymd(DateTime.now());
+      var n = nextDate(dateOf(day), repeat, days: days, dom: dom);
+      for (var i = 0; i < 400 && ymd(n).compareTo(today) < 0; i++) {
+        n = nextDate(n, repeat, days: days, dom: dom);
+      }
+      e['date'] = ymd(n);
       e['done'] = false;
       e['lastDone'] = nowMs();
     } else {

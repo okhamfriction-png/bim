@@ -13,6 +13,19 @@ export const TYPES = {
 
 export const TYPE_ORDER = ['appel', 'video', 'micro', 'maxime', 'admin', 'rappel'];
 
+/** Les genres de rappel : de quoi il s'agit, d'un coup d'œil. « perso » est celui d'un rappel
+ *  qui n'en porte pas. Mêmes clés et mêmes couleurs que sur le téléphone (lib/types.dart). */
+export const GENRES = {
+  enfant: { name: 'Enfant', short: 'Enfant', icon: '🧒', color: '#ec4899' },
+  admin: { name: 'Administratif', short: 'Admin', icon: '📄', color: '#64748b' },
+  medical: { name: 'Médical', short: 'Médical', icon: '🩺', color: '#ef4444' },
+  travail: { name: 'Travail', short: 'Travail', icon: '💼', color: '#3b82f6' },
+  perso: { name: 'Perso', short: 'Perso', icon: '🔔', color: '#10b981' },
+};
+export const GENRE_ORDER = ['enfant', 'admin', 'medical', 'travail', 'perso'];
+/** Le genre d'un rappel, avec son nom, son icône et sa couleur. */
+export const genreOf = (e) => GENRES[e?.genre] ?? GENRES.perso;
+
 /** Le type d'une tâche : celui qu'elle porte, sinon deviné. Rien ne reste sans couleur. */
 export function typeOf(t) {
   const k = t.meta?.type;

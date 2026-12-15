@@ -11,6 +11,66 @@ DateTime dateOf(String s) {
   return DateTime(p[0], p[1], p[2]);
 }
 
+// ---- Rappels qui reviennent ----
+// `repeat` : 'semaine' ou 'mois' ('an' reste lu pour les anciens). Chaque semaine : `days`,
+// les jours choisis (1 = lundi … 7 = dimanche), un ou plusieurs ; sans eux, le jour de sa
+// date. Chaque mois : `dom`, le jour du mois ; sans lui, celui de sa date.
+
+/// Le jour `dom` de ce mois-là, ramené au dernier jour quand le mois est plus court.
+DateTime domIn(int y, int m, int dom) {
+  final last = DateTime(y, m + 1, 0).day;
+  return DateTime(y, m, dom > last ? last : dom);
+}
+
+List<int> reminderDays(Map<String, dynamic> e) =>
+    [for (final d in (e['days'] as List?) ?? const []) (d as num).toInt()];
+int reminderDom(Map<String, dynamic> e) => (e['dom'] as num?)?.toInt() ?? 0;
+
+/// Ce rappel tombe-t-il ce jour-là ? Sa date, ou un de ses passages suivants s'il revient.
+bool reminderOccursOn(Map<String, dynamic> e, DateTime day) {
+  final d = ymd(day);
+  final date = '${e['date'] ?? ''}';
+  if (date == d) return true;
+  final repeat = '${e['repeat'] ?? ''}';
+  if (repeat.isEmpty || e['done'] == true || date.length != 10 || d.compareTo(date) < 0) {
+    return false;
+  }
+  final first = dateOf(date);
+  switch (repeat) {
+    case 'semaine':
+      final days = reminderDays(e);
+      return (days.isEmpty ? [first.weekday] : days).contains(day.weekday);
+    case 'mois':
+      final dom = reminderDom(e);
+      return day.day == domIn(day.year, day.month, dom > 0 ? dom : first.day).day;
+    case 'an':
+      return day.month == first.month && day.day == first.day;
+  }
+  return false;
+}
+
+/// « Chaque lundi et jeudi », « Le 15 de chaque mois » : le rythme d'un rappel, en clair.
+String reminderRepeatSay(Map<String, dynamic> e) {
+  const names = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+  final date = '${e['date'] ?? ''}';
+  switch ('${e['repeat'] ?? ''}') {
+    case 'semaine':
+      var days = reminderDays(e);
+      if (days.isEmpty && date.length == 10) days = [dateOf(date).weekday];
+      if (days.length == 7) return 'Tous les jours';
+      if (days.isEmpty) return 'Chaque semaine';
+      final l = [for (final d in days) names[d - 1]];
+      return 'Chaque ${l.length > 1 ? '${l.sublist(0, l.length - 1).join(', ')} et ${l.last}' : l.first}';
+    case 'mois':
+      var dom = reminderDom(e);
+      if (dom == 0) dom = date.length == 10 ? dateOf(date).day : 1;
+      return 'Le ${dom == 1 ? '1er' : dom} de chaque mois';
+    case 'an':
+      return 'Chaque année';
+  }
+  return '';
+}
+
 final _rnd = Random();
 String newId() {
   const c = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -662,7 +722,11 @@ class Schedule {
   /// Les rappels d'un jour, par heure : des dates marquées `rappel`, montrées comme un repère
   /// à cocher (`done`) et non comme un créneau. Supprimé = `deleted`, sans date.
   List<Map<String, dynamic>> remindersOn(DateTime day) => events
-      .where((e) => e['rappel'] == true && e['deleted'] != true && e['date'] == ymd(day))
+      .where((e) =>
+          e['rappel'] == true &&
+          e['deleted'] != true &&
+          e['sante'] == null &&
+          reminderOccursOn(e, day))
       .toList()
     ..sort((a, b) => (a['start'] as num).compareTo(b['start'] as num));
 

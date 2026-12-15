@@ -6,6 +6,9 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import 'models.dart';
+import 'types.dart';
+
 final _plugin = FlutterLocalNotificationsPlugin();
 bool _ready = false;
 
@@ -41,7 +44,8 @@ Future<void> initNotifs() async {
 /// Un identifiant stable et positif, pour reposer le même rappel sans le dupliquer.
 int _idOf(String id) => id.hashCode & 0x3fffffff;
 
-/// Repose toutes les notifications : les rappels à venir des 60 prochains jours.
+/// Repose toutes les notifications : les rappels à venir des 60 prochains jours, et pour un
+/// rappel qui revient, chacun de ses passages sur cette période.
 /// Appelée à chaque fois que les rappels changent — on efface tout et on repose, c'est la
 /// seule façon sûre de ne pas garder une notification pour un rappel effacé.
 Future<void> syncNotifs(List<Map<String, dynamic>> reminders) async {
@@ -52,26 +56,37 @@ Future<void> syncNotifs(List<Map<String, dynamic>> reminders) async {
   final until = now.add(const Duration(days: 60));
   for (final e in reminders) {
     final day = '${e['date'] ?? ''}';
-    if (e['deleted'] == true || e['done'] == true || day.isEmpty) continue;
+    if (e['deleted'] == true || e['done'] == true || day.length != 10) continue;
     final label = '${e['label'] ?? ''}'.trim();
     if (label.isEmpty) continue;
-    final p = day.split('-');
-    if (p.length != 3) continue;
     final start = (e['start'] as num?)?.toInt() ?? 0;
-    final when = tz.TZDateTime(tz.local, int.parse(p[0]), int.parse(p[1]), int.parse(p[2]))
-        .add(Duration(minutes: start));
-    if (when.isBefore(now) || when.isAfter(until)) continue;
-    try {
-      await _plugin.zonedSchedule(
-        _idOf('${e['id']}'),
-        'Rappel',
-        label,
-        when,
-        _details,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      );
-    } catch (_) {
-      // Droit d'alarme exacte refusé : on laisse tomber ce rappel plutôt que de planter.
+    final genre = genreOf(e).$1;
+    final title = e['genre'] == null ? 'Rappel' : 'Rappel · $genre';
+    // Un rappel qui revient sonne à chacun de ses passages, pas seulement au prochain : sa
+    // date, puis les jours suivants où il tombe. Une seule fois sinon.
+    final first = dateOf(day);
+    final repeats = '${e['repeat'] ?? ''}'.isNotEmpty;
+    var n = 0;
+    for (var i = 0; i <= (repeats ? 60 : 0); i++) {
+      final d = DateTime(first.year, first.month, first.day + i);
+      if (i > 0 && !reminderOccursOn(e, d)) continue;
+      final when =
+          tz.TZDateTime(tz.local, d.year, d.month, d.day).add(Duration(minutes: start));
+      if (when.isAfter(until)) break;
+      if (when.isBefore(now)) continue;
+      try {
+        await _plugin.zonedSchedule(
+          _idOf(n == 0 ? '${e['id']}' : '${e['id']}#$n'),
+          title,
+          label,
+          when,
+          _details,
+          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        );
+      } catch (_) {
+        // Droit d'alarme exacte refusé : on laisse tomber ce rappel plutôt que de planter.
+      }
+      n++;
     }
   }
 }

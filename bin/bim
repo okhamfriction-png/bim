@@ -475,6 +475,10 @@ def cmd_courses(a):
             print(("[x] " if i.get("done") else "[ ] ") + i["text"])
 
 
+# Les genres de rappel : les mêmes que dans l'appli (lib/types.dart, bureau/src/lib/types.js).
+GENRES = ("enfant", "admin", "medical", "travail", "perso")
+
+
 def cmd_rappel(a):
     """Rappels de l'agenda : un repère à l'heure dite, pas un créneau."""
     def alive(doc):
@@ -510,6 +514,10 @@ def cmd_rappel(a):
             sys.exit("Jour au format 2026-11-29, heure au format 11:00 ou 11h30.")
         label = a.texte.strip()
         label = label[:1].upper() + label[1:]
+        genre = (a.type or "").strip().lower().replace("é", "e")
+        genre = {"administratif": "admin", "enfants": "enfant", "boulot": "travail", "sante": "medical"}.get(genre, genre)
+        if genre and genre not in GENRES:
+            sys.exit(f"Genre inconnu. Choix : {', '.join(GENRES)}")
 
         def fn(doc):
             sc = doc.setdefault("schedule", {})
@@ -518,7 +526,8 @@ def cmd_rappel(a):
                 return False
             sc.setdefault("events", []).append({
                 "id": new_id(), "date": day, "start": start, "label": label, "blockId": None,
-                "cutEnd": None, "rappel": True, "done": False, "at": now_ms()})
+                "cutEnd": None, "rappel": True, "done": False, "at": now_ms(),
+                **({"genre": genre} if genre and genre != "perso" else {})})
             sc["updatedAt"] = now_ms()
             return True
 
@@ -531,7 +540,8 @@ def cmd_rappel(a):
         print("Aucun rappel.")
     for e in items:
         print(("[x] " if e.get("done") else "[ ] ")
-              + f"{e['date']} {e['start'] // 60:02d}:{e['start'] % 60:02d}  {e['label']}")
+              + f"{e['date']} {e['start'] // 60:02d}:{e['start'] % 60:02d}  {e['label']}"
+              + (f"  ({e['genre']})" if e.get("genre") else ""))
 
 
 def main():
@@ -587,6 +597,7 @@ def main():
     ra.add_argument("texte", nargs="?")
     ra.add_argument("-j", "--jour", help="jour, au format 2026-11-29 (aujourd'hui par défaut)")
     ra.add_argument("-H", "--heure", help="heure, 11:00 ou 11h30 (9 h par défaut)")
+    ra.add_argument("-t", "--type", help="genre du rappel : enfant, admin, medical, travail (perso par défaut)")
     ra.add_argument("--fait", help="cocher le rappel qui commence ainsi")
     ra.set_defaults(fn=cmd_rappel)
     args = p.parse_args()

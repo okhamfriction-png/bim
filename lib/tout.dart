@@ -4,10 +4,12 @@
 // Pas de blocs de priorité, pas de fiche : une tâche tient sur une ligne, et un appui la
 // déplie en lecture.
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import 'liaison.dart';
 import 'models.dart';
+import 'rappels.dart';
 import 'sante.dart';
 import 'screens.dart';
 import 'store.dart';
@@ -116,11 +118,11 @@ class WeekPoints extends StatelessWidget {
       listenable: store,
       builder: (context, _) {
         final p = Pal.of(context);
-        const g = Color(0xFF16A34A);
+        const g = Color(0xFFEA580C); // l'orange du ballon, celui du panier marqué à chaque point
         return Tooltip(
           message: 'Points de la semaine · +${store.valueToday} aujourd\'hui',
           child: Material(
-            color: Color.alphaBlend(g.withValues(alpha: .13), p.card),
+            color: Color.alphaBlend(const Color(0xFFF97316).withValues(alpha: .14), p.card),
             borderRadius: BorderRadius.circular(99),
             child: InkWell(
               borderRadius: BorderRadius.circular(99),
@@ -128,7 +130,7 @@ class WeekPoints extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(9, 5, 12, 5),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.star_rounded, size: 19, color: g),
+                  const Icon(Icons.sports_basketball_rounded, size: 20, color: Color(0xFFF97316)),
                   const SizedBox(width: 5),
                   Text('${store.valueWeek}',
                       style: const TextStyle(
@@ -232,7 +234,6 @@ class _Agenda extends StatelessWidget {
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     // Les rappels arrivent ici, le jour dit : ceux d'avant restés ouverts, puis ceux du jour.
     final reminders = store.remindersToday;
-    final bell = typeColor('rappel');
 
     return Panel(
       margin: const EdgeInsets.fromLTRB(14, 4, 14, 8),
@@ -292,7 +293,9 @@ class _Agenda extends StatelessWidget {
           Builder(builder: (context) {
             final done = e['done'] == true;
             final late = '${e['date']}' != ymd(now);
+            final (_, _, glyph, bell) = genreOf(e);
             return InkWell(
+              onTap: () => openReminder(context, event: e),
               onLongPress: () {
                 HapticFeedback.mediumImpact();
                 store.removeReminder(e);
@@ -300,7 +303,7 @@ class _Agenda extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(25, 5, 4, 5),
                 child: Row(children: [
-                  Icon(Icons.notifications_active_rounded, size: 21, color: done ? p.sub : bell),
+                  Icon(glyph, size: 21, color: done ? p.sub : bell),
                   const SizedBox(width: 11),
                   SizedBox(
                     width: 62,
@@ -323,7 +326,9 @@ class _Agenda extends StatelessWidget {
                   if ('${e['repeat'] ?? ''}'.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(left: 6),
-                      child: Icon(Icons.autorenew_rounded, size: 16, color: p.sub),
+                      child: Tooltip(
+                          message: reminderRepeatSay(e),
+                          child: Icon(Icons.autorenew_rounded, size: 16, color: p.sub)),
                     ),
                   IconButton(
                     tooltip: done ? 'Rouvrir' : 'Fait',
@@ -362,8 +367,33 @@ class _JourneeState extends State<_Journee> {
   final remind = TextEditingController();
   String type = 'video';
   String repeat = '';
+  List<int> rDays = []; // chaque semaine : les jours choisis, 1 = lundi … 7 = dimanche
+  int rDom = 0; // chaque mois : le jour du mois
+  String genre = 'perso';
   TimeOfDay time = const TimeOfDay(hour: 9, minute: 0);
   String adding = ''; // '' | 'tache' | 'rappel' : la saisie ouverte en bas
+  final addKey = GlobalKey(); // les deux boutons et la saisie dépliée dessous
+
+  /// Déplie ou replie une saisie. Elle s'ouvre tout en bas de la carte, là où flottent les
+  /// icônes : on fait monter la liste pour qu'elle soit entière au-dessus d'elles.
+  void open(String key) {
+    setState(() => adding = adding == key ? '' : key);
+    if (adding.isNotEmpty) reveal();
+  }
+
+  /// Une fois la saisie dessinée, la remonte si son bas passe sous les icônes.
+  void reveal() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        final c = addKey.currentContext;
+        final box = c?.findRenderObject();
+        if (c == null || !c.mounted || box is! RenderBox) return;
+        final pos = Scrollable.maybeOf(c)?.position;
+        if (pos == null) return;
+        final to = RenderAbstractViewport.of(box).getOffsetToReveal(box, 1).offset + dockSpace;
+        if (to > pos.pixels) {
+          pos.animateTo(to.clamp(0.0, pos.maxScrollExtent),
+              duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
+        }
+      });
   bool rhythm = false; // déplie les tâches qui reviennent un autre jour
 
   // La carte suit les données : une synchro, une tâche posée ailleurs, et elle se redessine.
@@ -412,10 +442,24 @@ class _JourneeState extends State<_Journee> {
     final label = cap(remind.text.trim());
     if (label.isEmpty) return;
     HapticFeedback.mediumImpact();
-    store.saveReminder(
-        null, label, DateTime.now(), time.hour * 60 + time.minute, repeat: repeat);
+    final e = store.saveReminder(null, label, DateTime.now(), time.hour * 60 + time.minute,
+        repeat: repeat, genre: genre, days: rDays, dom: rDom);
+    // Un rappel qui revient part à son premier passage : s'il n'est pas pour aujourd'hui, il
+    // n'apparaît pas dans l'agenda du jour, alors on dit où il est allé.
+    if ('${e['date']}' != ymd(DateTime.now())) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+            content: Text(
+                'Rappel ${reminderWhen(dateOf('${e['date']}'), (e['start'] as num).toInt())} : $label')));
+    }
     remind.clear();
-    setState(() {});
+    setState(() {
+      repeat = '';
+      rDays = [];
+      rDom = 0;
+      genre = 'perso';
+    });
   }
 
   /// Une ligne pliante : le chevron, le libellé, le compte.
@@ -454,7 +498,7 @@ class _JourneeState extends State<_Journee> {
       return Expanded(
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() => adding = on ? '' : key),
+          onTap: () => open(key),
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: 12),
             decoration: BoxDecoration(
@@ -497,6 +541,7 @@ class _JourneeState extends State<_Journee> {
         for (final t in done) TaskLine(t, onDone: () => setState(() {}), ghost: true),
         // Les deux boutons d'ajout, en bas : une tâche ou un rappel.
         Padding(
+          key: addKey,
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: Column(children: [
             Row(children: [
@@ -511,6 +556,8 @@ class _JourneeState extends State<_Journee> {
                   child: TextField(
                     controller: task,
                     autofocus: true,
+                    // Le champ monte avec ce qui est dessous (les types), au-dessus des icônes.
+                    scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, dockSpace + 96),
                     textCapitalization: TextCapitalization.sentences,
                     textInputAction: TextInputAction.done,
                     onSubmitted: (_) => addTask(),
@@ -560,6 +607,9 @@ class _JourneeState extends State<_Journee> {
                   child: TextField(
                     controller: remind,
                     autofocus: true,
+                    // Le champ monte avec ce qui est dessous (rythme, jours, genre), au-dessus
+                    // des icônes.
+                    scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, dockSpace + 210),
                     textCapitalization: TextCapitalization.sentences,
                     textInputAction: TextInputAction.done,
                     onSubmitted: (_) => addRemind(),
@@ -580,25 +630,35 @@ class _JourneeState extends State<_Journee> {
                   child: Text(hm(time.hour * 60 + time.minute),
                       style: TextStyle(fontWeight: FontWeight.w800, color: p.sub)),
                 ),
-                PopupMenuButton<String>(
-                  tooltip: 'Quand il revient',
-                  initialValue: repeat,
-                  onSelected: (v) => setState(() => repeat = v),
-                  icon: Icon(Icons.autorenew_rounded,
-                      size: 21, color: repeat.isEmpty ? p.sub : c),
-                  itemBuilder: (context) => const [
-                    PopupMenuItem(value: '', child: Text('Une seule fois')),
-                    PopupMenuItem(value: 'semaine', child: Text('Toutes les semaines')),
-                    PopupMenuItem(value: 'mois', child: Text('Tous les mois')),
-                    PopupMenuItem(value: 'an', child: Text('Tous les ans')),
-                  ],
-                ),
                 IconButton(
                   onPressed: addRemind,
                   icon: Icon(Icons.add_circle_rounded, color: c, size: 28),
                   visualDensity: VisualDensity.compact,
                 ),
               ]),
+              // Quand il revient, puis de quoi il s'agit.
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: RepeatPicker(
+                    repeat: repeat,
+                    days: rDays,
+                    dom: rDom,
+                    from: DateTime.now(),
+                    onChanged: (r, d, m) {
+                      setState(() {
+                        repeat = r;
+                        rDays = d;
+                        rDom = m;
+                      });
+                      reveal(); // la saisie grandit d'une ligne quand on choisit les jours
+                    }),
+              ),
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: GenrePicker(genre, (g) => setState(() => genre = g)),
+              ),
             ],
           ]),
         ),

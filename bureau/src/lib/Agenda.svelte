@@ -4,6 +4,7 @@
     remindersOn, remindersNow, toggleReminder,
   } from './store.svelte.js';
   import Rappel from './Rappel.svelte';
+  import { genreOf } from './types.js';
 
   let { said = () => {} } = $props();
   let editing = $state(null); // { event } ou { day } : la fiche de rappel ouverte
@@ -65,6 +66,7 @@
     {#each due as e (e.id)}
       <div class="rem" class:done={e.done}>
         <button class="tick" onclick={() => toggleReminder(e)} title={e.done ? 'À refaire' : "C'est fait"}>{e.done ? '✓' : ''}</button>
+        <span class="genre" title={genreOf(e).name}>{genreOf(e).icon}</span>
         <button class="lab" onclick={() => (editing = { event: e })}>{e.label}</button>
         <span class:late={overdue(e)}>{e.date === ymd(today) ? '' : `${fmtDue.format(dateOf(e.date))} · `}{hm(e.start)}</span>
       </div>
@@ -110,8 +112,9 @@
           {/if}
         {/each}
         {#each remindersOn(d) as e (e.id)}
-          <button class="rap" class:done={e.done} style="top: {top(e.start)}px" title="{hm(e.start)} · {e.label}"
-            onclick={() => (editing = { event: e })}>🔔 {week ? '' : `${hm(e.start)} · `}{e.label}</button>
+          <button class="rap" class:done={e.done} style="top: {top(e.start)}px; background: {genreOf(e).color}"
+            title="{hm(e.start)} · {e.label} · {genreOf(e).name}"
+            onclick={() => (editing = { event: e })}>{genreOf(e).icon} {week ? '' : `${hm(e.start)} · `}{e.label}</button>
         {/each}
         {#if showNow}
           <div class="now" class:here={ymd(d) === ymd(today)} style="top: {nowY}px"></div>
@@ -132,6 +135,7 @@
     color: #fff; font-size: 12px; font-weight: 900; line-height: 1;
   }
   .rem.done .tick { background: #0d9488; }
+  .rem .genre { font-size: 14px; }
   .rem .lab { flex: 1; text-align: left; font-weight: 700; }
   .rem.done .lab { text-decoration: line-through; color: var(--sub); }
   .rem span { font-weight: 800; color: var(--sub); white-space: nowrap; }
