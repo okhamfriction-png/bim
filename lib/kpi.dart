@@ -381,27 +381,6 @@ class _KpiPageState extends State<KpiPage> {
                         (v) => setState(() => period = v),
                         expand: true),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-                    child: GridView.count(
-                      crossAxisCount: 3,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      mainAxisSpacing: 8,
-                      crossAxisSpacing: 8,
-                      childAspectRatio: 1.45,
-                      children: [
-                        tile('Faites', '${k.totalDone}', span, _ok),
-                        tile('Créées', '${k.totalCreated}',
-                            rate == null ? null : '$rate % de faites'),
-                        tile('Points', '${k.totalPoints}', 'de valeur'),
-                        tile('Délai médian', Kpi.days(Kpi.median(k.lead)), 'création → fait'),
-                        tile('Ouvertes', '${k.open}', '${k.parked} au parking'),
-                        tile('Abandonnées', '${k.totalDropped}', null,
-                            k.totalDropped > 0 ? prioColors[0] : null),
-                      ],
-                    ),
-                  ),
                   // Ce qui revient : tenu, raté, et combien. Le cœur de ce qui se mesure.
                   if (k.rituals.isNotEmpty)
                     Panel(
@@ -432,11 +411,13 @@ class _KpiPageState extends State<KpiPage> {
                                         style: TextStyle(
                                             fontSize: 15,
                                             fontWeight: FontWeight.w900,
-                                            color: r.rate >= .8
-                                                ? _ok
-                                                : (r.rate >= .5
-                                                    ? const Color(0xFFF59E0B)
-                                                    : prioColors[0]))),
+                                            color: (r.missed == 0 && r.held < r.due
+                                                ? p.sub
+                                                : r.rate >= .8
+                                                    ? _ok
+                                                    : (r.rate >= .5
+                                                        ? const Color(0xFFF59E0B)
+                                                        : prioColors[0])))),
                                   ]),
                                   const SizedBox(height: 6),
                                   ClipRRect(
@@ -445,28 +426,53 @@ class _KpiPageState extends State<KpiPage> {
                                         value: r.rate,
                                         minHeight: 8,
                                         backgroundColor: p.line,
-                                        color: r.rate >= .8
-                                            ? _ok
-                                            : (r.rate >= .5
-                                                ? const Color(0xFFF59E0B)
-                                                : prioColors[0])),
+                                        color: (r.missed == 0 && r.held < r.due
+                                                ? p.sub
+                                                : r.rate >= .8
+                                                    ? _ok
+                                                    : (r.rate >= .5
+                                                        ? const Color(0xFFF59E0B)
+                                                        : prioColors[0]))),
                                   ),
                                   const SizedBox(height: 5),
                                   Text(
                                       [
-                                        '${(100 * r.rate).round()} % tenue',
+                                        '${r.held} jour${r.held > 1 ? 's' : ''} fait${r.held > 1 ? 's' : ''}',
                                         if (r.missed > 0)
-                                          '${r.missed} jour${r.missed > 1 ? 's' : ''} raté${r.missed > 1 ? 's' : ''}',
+                                          '${r.missed} raté${r.missed > 1 ? 's' : ''}',
+                                        if (r.due - r.held - r.missed > 0) 'aujourd\'hui à faire',
                                         if (r.task.counts)
                                           '${r.counted} ${r.task.countUnit}',
                                         if (r.task.counts && r.held > 0)
                                           '${(r.counted / r.held).toStringAsFixed(1).replaceAll('.0', '')} par jour tenu',
                                       ].join('  ·  '),
-                                      style: TextStyle(fontSize: 12.5, color: p.sub)),
+                                      style: TextStyle(
+                                          fontSize: 13, fontWeight: FontWeight.w600, color: p.ink)),
                                 ]),
                           ),
                       ],
                     ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                    child: GridView.count(
+                      crossAxisCount: 3,
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      mainAxisSpacing: 8,
+                      crossAxisSpacing: 8,
+                      childAspectRatio: 1.18,
+                      children: [
+                        tile('Faites', '${k.totalDone}', span, _ok),
+                        tile('Créées', '${k.totalCreated}',
+                            rate == null ? null : '$rate % de faites'),
+                        tile('Points', '${k.totalPoints}', 'de valeur'),
+                        tile('Délai médian', Kpi.days(Kpi.median(k.lead)), 'création → fait'),
+                        tile('Ouvertes', '${k.open}', '${k.parked} au parking'),
+                        tile('Abandonnées', '${k.totalDropped}', null,
+                            k.totalDropped > 0 ? prioColors[0] : null),
+                      ],
+                    ),
+                  ),
                   chart(
                       weeks == 1
                           ? (back == 0

@@ -1110,7 +1110,7 @@ class Store extends ChangeNotifier {
       ..result = ''
       ..createdAt = nowMs()
       ..updatedAt = nowMs()
-      ..subs = [for (final s in t.subs) Sub(s.title, note: s.note)]
+      ..subs = [for (final s in t.subs) Sub(s.title, note: s.note, parts: {...s.parts})]
       ..rank = t.rank + .5;
     c.meta.remove('reports');
     c.meta.remove('reporteDe');

@@ -825,7 +825,7 @@ class _TaskLineState extends State<TaskLine> {
       // Déplié : ce qu'il y a à savoir, et rien d'autre.
       if (open)
         Padding(
-          padding: const EdgeInsets.fromLTRB(52, 0, 14, 12),
+          padding: const EdgeInsets.fromLTRB(18, 0, 14, 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text.rich(
               TextSpan(children: [
@@ -846,44 +846,7 @@ class _TaskLineState extends State<TaskLine> {
               const SizedBox(height: 3),
               noteBody(context, fieldOf(t, f.$1), size: 14.5),
             ],
-            // Une tâche qui revient est éphémère : le jour passé ne se rattrape pas, alors
-            // la semaine se lit d'un coup d'œil, tenue ou ratée.
-            if (t.repeats) ...[
-              const SizedBox(height: 10),
-              WeekDots(t),
-            ],
-            if (t.counts) ...[
-              const SizedBox(height: 9),
-              InkWell(
-                onTap: () async {
-                  await sheet<bool>(context, CountSheet(t, DateTime.now()));
-                  if (mounted) setState(() {});
-                  widget.onDone();
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(children: [
-                    Icon(Icons.tag_rounded, size: 17, color: c),
-                    const SizedBox(width: 7),
-                    Text(
-                        '${t.countOn(DateTime.now())} ${t.countUnit}'
-                        '${t.countGoal > 0 ? ' sur ${t.countGoal}' : ''}  ·  corriger',
-                        style: TextStyle(
-                            fontSize: 13.5, fontWeight: FontWeight.w800, color: p.sub)),
-                  ]),
-                ),
-              ),
-              if (t.noteOn(DateTime.now()).isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(t.noteOn(DateTime.now()),
-                      style: TextStyle(fontSize: 14, height: 1.35, color: p.ink)),
-                ),
-            ],
-            if (t.note.trim().isNotEmpty || t.links.isNotEmpty || t.whole) ...[
-              const SizedBox(height: 8),
-              TaskBody(t),
-            ],
+            if (t.subs.isNotEmpty) const SizedBox(height: 6),
             // Les sous-tâches restent cochables : c'est elles qui disent ce qui est livré.
             // Celles qui portent un texte (un script, un plan) se déplient pour le lire.
             for (final s in t.subs)
@@ -906,8 +869,8 @@ class _TaskLineState extends State<TaskLine> {
                               s.done
                                   ? Icons.check_circle_rounded
                                   : Icons.radio_button_unchecked_rounded,
-                              size: 19,
-                              color: s.done ? const Color(0xFF22C55E) : p.sub),
+                              size: 22,
+                              color: s.done ? const Color(0xFF22C55E) : c),
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -922,7 +885,8 @@ class _TaskLineState extends State<TaskLine> {
                             padding: const EdgeInsets.symmetric(vertical: 2),
                             child: Text(s.title,
                                 style: TextStyle(
-                                    fontSize: 14,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
                                     color: s.done ? p.sub : p.ink,
                                     decoration:
                                         s.done ? TextDecoration.lineThrough : null)),
@@ -937,8 +901,8 @@ class _TaskLineState extends State<TaskLine> {
                               shown
                                   ? Icons.keyboard_arrow_up_rounded
                                   : Icons.keyboard_arrow_down_rounded,
-                              size: 20,
-                              color: p.sub),
+                              size: 24,
+                              color: p.ink),
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
@@ -947,43 +911,150 @@ class _TaskLineState extends State<TaskLine> {
                     ]),
                   ),
                   if (s.hasNote && shown)
-                    Container(
-                      width: double.infinity,
-                      margin: const EdgeInsets.only(left: 27, bottom: 8),
-                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-                      decoration: BoxDecoration(
-                        color: p.sub.withValues(alpha: .07),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        SelectableText(s.note.trim(),
-                            style: TextStyle(fontSize: 14, height: 1.4, color: p.ink)),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton.icon(
-                            onPressed: () {
-                              Clipboard.setData(ClipboardData(text: s.note.trim()));
-                              ScaffoldMessenger.of(context)
-                                ..hideCurrentSnackBar()
-                                ..showSnackBar(const SnackBar(
-                                    content: Text('Script copié'),
-                                    duration: Duration(seconds: 1)));
-                            },
-                            icon: const Icon(Icons.copy_rounded, size: 16),
-                            label: const Text('Copier'),
-                            style: TextButton.styleFrom(
-                                foregroundColor: p.sub,
-                                visualDensity: VisualDensity.compact,
-                                textStyle: const TextStyle(
-                                    fontSize: 13, fontWeight: FontWeight.w800)),
-                          ),
-                        ),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Column(children: [
+                        for (final (label, text) in s.blocks) CopyBlock(label, text, c),
                       ]),
                     ),
                 ]);
               }),
+            if (t.note.trim().isNotEmpty || t.links.isNotEmpty || t.whole) ...[
+              const SizedBox(height: 8),
+              TaskBody(t),
+            ],
+            if (t.repeats || t.counts) ...[
+              const SizedBox(height: 12),
+              Text('CETTE SEMAINE',
+                  style: TextStyle(
+                      fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: .6,
+                      color: p.sub)),
+            ],
+            // Une tâche qui revient est éphémère : le jour passé ne se rattrape pas, alors
+            // la semaine se lit d'un coup d'œil, tenue ou ratée.
+            if (t.repeats) ...[
+              const SizedBox(height: 10),
+              WeekDots(t),
+            ],
+            if (t.counts) ...[
+              const SizedBox(height: 9),
+              InkWell(
+                onTap: () async {
+                  await sheet<bool>(context, CountSheet(t, DateTime.now()));
+                  if (mounted) setState(() {});
+                  widget.onDone();
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(children: [
+                    Icon(Icons.tag_rounded, size: 17, color: c),
+                    const SizedBox(width: 7),
+                    Text(
+                        '${t.countOn(DateTime.now())} ${t.countUnit}'
+                        '${t.countGoal > 0 ? ' sur ${t.countGoal}' : ''} aujourd\'hui',
+                        style: TextStyle(
+                            fontSize: 14, fontWeight: FontWeight.w800, color: p.ink)),
+                    const SizedBox(width: 8),
+                    Text('Modifier',
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: c,
+                            decoration: TextDecoration.underline)),
+                  ]),
+                ),
+              ),
+              if (t.noteOn(DateTime.now()).isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(t.noteOn(DateTime.now()),
+                      style: TextStyle(fontSize: 14, height: 1.35, color: p.ink)),
+                ),
+            ],
           ]),
         ),
     ]);
+  }
+}
+
+
+/// Un texte à copier d'un geste : son nom en tête, le bouton Copier en face, le texte bien
+/// lisible dessous. Un bloc par chose à coller (le hook texte, la description, le script).
+class CopyBlock extends StatefulWidget {
+  final String label, text;
+  final Color color;
+  const CopyBlock(this.label, this.text, this.color, {super.key});
+  @override
+  State<CopyBlock> createState() => _CopyBlockState();
+}
+
+class _CopyBlockState extends State<CopyBlock> {
+  bool copied = false;
+
+  void copy() {
+    Clipboard.setData(ClipboardData(text: widget.text));
+    HapticFeedback.selectionClick();
+    setState(() => copied = true);
+    Future.delayed(const Duration(milliseconds: 1600), () {
+      if (mounted) setState(() => copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final c = widget.color;
+    const ok = Color(0xFF16A34A);
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 8),
+      decoration: BoxDecoration(
+        color: p.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: c.withValues(alpha: .45), width: 1.2),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Material(
+          color: c.withValues(alpha: .12),
+          child: InkWell(
+            onTap: copy,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
+              child: Row(children: [
+                Expanded(
+                  child: Text(widget.label.toUpperCase(),
+                      style: TextStyle(
+                          fontSize: 12,
+                          letterSpacing: .7,
+                          fontWeight: FontWeight.w900,
+                          color: p.ink)),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: copied ? ok : p.ink,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(copied ? Icons.check_rounded : Icons.copy_rounded,
+                        size: 14, color: p.card),
+                    const SizedBox(width: 5),
+                    Text(copied ? 'Copié' : 'Copier',
+                        style: TextStyle(
+                            fontSize: 12.5, fontWeight: FontWeight.w900, color: p.card)),
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+          child: SelectableText(widget.text,
+              style: TextStyle(fontSize: 15, height: 1.45, color: p.ink)),
+        ),
+      ]),
+    );
   }
 }

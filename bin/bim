@@ -260,6 +260,58 @@ def cmd_done(a):
                  else "Plusieurs tâches correspondent :\n" + "\n".join(f"  {t['id']}  {t['title']}" for t in hits))
 
 
+def _text(direct, path):
+    """Le texte donné en clair, ou lu dans un fichier."""
+    if path:
+        with open(os.path.expanduser(path), encoding="utf-8") as f:
+            return f.read().strip()
+    return (direct or "").strip() or None
+
+
+def cmd_script(a):
+    """Remplit une sous-tâche d'une tâche vidéo : hook texte, description, script à dire."""
+    key = a.key.strip().lower()
+    new = {"hook": _text(a.hook, a.hook_file), "description": _text(a.desc, a.desc_file),
+           "corps": _text(a.corps, a.corps_file)}
+    new = {k: v for k, v in new.items() if v is not None}
+
+    def fn(doc):
+        hits = [t for t in doc.get("tasks", []) if not t.get("deleted") and t.get("status") != "dropped"
+                and (t["id"].startswith(key) or t["title"].lower().startswith(key))]
+        if len(hits) != 1:
+            return hits, None
+        t = hits[0]
+        subs = t.setdefault("subs", [])
+        if a.n is None:
+            return hits, None
+        while len(subs) < a.n:
+            subs.append({"title": f"Vidéo {len(subs) + 1}", "done": False})
+        s = subs[a.n - 1]
+        if a.titre:
+            s["title"] = a.titre.strip()
+        if new:
+            parts = dict(s.get("parts") or {})
+            parts.update(new)
+            s["parts"] = parts
+            s.pop("note", None)  # l'ancien texte unique laisse la place aux blocs
+            s["done"] = False    # un nouveau script, c'est une vidéo à tourner
+            s.pop("doneAt", None)
+        t["updatedAt"] = now_ms()
+        return hits, s
+
+    hits, s = change(fn, f"bim : script {a.key[:50]}")
+    if len(hits) != 1:
+        sys.exit("Aucune tâche trouvée." if not hits
+                 else "Plusieurs tâches correspondent :\n" + "\n".join(f"  {t['id']}  {t['title']}" for t in hits))
+    if s is None:
+        print(hits[0]["title"])
+        for i, x in enumerate(hits[0].get("subs", []), 1):
+            got = ", ".join(k for k in ("hook", "description", "corps") if (x.get("parts") or {}).get(k)) or "vide"
+            print(f"  {i}. {x['title']}  [{got}]")
+    else:
+        print(f"Script posé : {hits[0]['title']} → {s['title']}")
+
+
 def cmd_rm(a):
     key = a.key.strip().lower()
 
@@ -415,6 +467,17 @@ def main():
     r = sub.add_parser("rm", help="supprimer une tâche")
     r.add_argument("key")
     r.set_defaults(fn=cmd_rm)
+    sc = sub.add_parser("script", help="remplir le script d'une sous-tâche vidéo (hook texte, description, script à dire)")
+    sc.add_argument("key", help="début du titre de la tâche, ou de son id")
+    sc.add_argument("n", nargs="?", type=int, help="numéro de la sous-tâche (1, 2, 3…) ; sans lui, on liste")
+    sc.add_argument("--titre", help="nouveau nom de la sous-tâche")
+    sc.add_argument("--hook", help="le texte affiché à l'écran")
+    sc.add_argument("--hook-file")
+    sc.add_argument("--desc", help="la description (légende) à coller")
+    sc.add_argument("--desc-file")
+    sc.add_argument("--corps", help="ce qui se dit face caméra")
+    sc.add_argument("--corps-file")
+    sc.set_defaults(fn=cmd_script)
     c = sub.add_parser("courses", help="liste de courses : voir, ajouter, cocher")
     c.add_argument("articles", nargs="*")
     c.add_argument("--pris", help="cocher l'article qui commence ainsi")

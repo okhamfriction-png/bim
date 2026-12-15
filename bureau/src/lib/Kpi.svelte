@@ -34,29 +34,21 @@
   <div class="seg">
     {#each PERIODS as [key, label]}<button class:on={period === key} onclick={() => { app.ui.kpiPeriod = key; saveUi(); }}>{label}</button>{/each}
   </div>
-  <div class="tiles">
-    <div class="tile"><small>Faites</small><b class="ok">{k.totalDone}</b><small>{span}</small></div>
-    <div class="tile"><small>Créées</small><b>{k.totalCreated}</b><small>{rate == null ? '' : `${rate} % de faites`}</small></div>
-    <div class="tile"><small>Points</small><b>{k.totalPoints}</b><small>de valeur</small></div>
-    <div class="tile"><small>Délai médian</small><b>{days(median(k.lead))}</b><small>création → fait</small></div>
-    <div class="tile"><small>Ouvertes</small><b>{k.open}</b><small>{k.parked} au parking</small></div>
-    <div class="tile"><small>Abandonnées</small><b class:bad={k.totalDropped > 0}>{k.totalDropped}</b></div>
-  </div>
-
   {#if k.rituals.length}
     <div class="box">
       <h4>Ce qui revient <small>Tenu ou raté {span}, et ce que ça a donné</small></h4>
       {#each k.rituals as r}
-        {@const col = r.rate >= 0.8 ? 'var(--ok)' : r.rate >= 0.5 ? '#f59e0b' : 'var(--p0)'}
+        {@const col = r.missed === 0 && r.held < r.due ? 'var(--sub)' : r.rate >= 0.8 ? 'var(--ok)' : r.rate >= 0.5 ? '#f59e0b' : 'var(--p0)'}
         <div class="ritual">
           <div class="rtop">
             <span class="rname">{r.task.title}</span>
             <b style="color: {col}">{r.held}/{r.due}</b>
           </div>
           <div class="bar"><i style="width: {Math.round(100 * r.rate)}%; background: {col}"></i></div>
-          <small class="muted">
-            {[`${Math.round(100 * r.rate)} % tenue`,
-              r.missed > 0 ? `${r.missed} jour${r.missed > 1 ? 's' : ''} raté${r.missed > 1 ? 's' : ''}` : null,
+          <small class="rsay">
+            {[`${r.held} jour${r.held > 1 ? 's' : ''} fait${r.held > 1 ? 's' : ''}`,
+              r.missed > 0 ? `${r.missed} raté${r.missed > 1 ? 's' : ''}` : null,
+              r.due - r.held - r.missed > 0 ? "aujourd'hui à faire" : null,
               r.counts ? `${r.counted} ${r.unit}` : null,
               r.counts && r.held ? `${(r.counted / r.held).toFixed(1).replace('.0', '')} par jour tenu` : null,
             ].filter(Boolean).join('  ·  ')}
@@ -65,6 +57,15 @@
       {/each}
     </div>
   {/if}
+
+  <div class="tiles">
+    <div class="tile"><small>Faites</small><b class="ok">{k.totalDone}</b><small>{span}</small></div>
+    <div class="tile"><small>Créées</small><b>{k.totalCreated}</b><small>{rate == null ? '' : `${rate} % de faites`}</small></div>
+    <div class="tile"><small>Points</small><b>{k.totalPoints}</b><small>de valeur</small></div>
+    <div class="tile"><small>Délai médian</small><b>{days(median(k.lead))}</b><small>création → fait</small></div>
+    <div class="tile"><small>Ouvertes</small><b>{k.open}</b><small>{k.parked} au parking</small></div>
+    <div class="tile"><small>Abandonnées</small><b class:bad={k.totalDropped > 0}>{k.totalDropped}</b></div>
+  </div>
 
   <div class="box">
     <h4>{weeks === 1 ? (back === 0 ? 'Cette semaine' : 'La semaine passée') : 'La dernière semaine'}, jour par jour
@@ -149,6 +150,7 @@
   .legend { margin: 0; padding: 6px 14px 10px; font-size: 12.5px; color: var(--sub); }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin: 0 6px 0 10px; }
   .legend i:first-child { margin-left: 0; }
+  .rsay { font-size: 13px; font-weight: 600; color: var(--ink); }
   .ritual { padding: 9px 14px; border-top: 1px solid var(--line); }
   .rtop { display: flex; align-items: center; gap: 10px; }
   .rname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }

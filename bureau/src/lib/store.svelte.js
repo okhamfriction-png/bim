@@ -238,6 +238,20 @@ export function repeatLabel(t) {
   return '';
 }
 
+// ---- Ce qu'une sous-tâche donne à copier ----
+// Le texte à l'écran et la légende se collent tels quels ; le script, c'est ce qui se dit.
+export const SUB_PARTS = [['hook', 'Hook texte'], ['description', 'Description'], ['corps', 'Script à dire']];
+/** Les blocs à montrer, dans l'ordre : [libellé, texte]. */
+export function subBlocks(s) {
+  const parts = s.parts ?? {};
+  const out = [];
+  for (const [k, label] of SUB_PARTS) if ((parts[k] ?? '').trim()) out.push([label, parts[k].trim()]);
+  for (const [k, v] of Object.entries(parts))
+    if (!SUB_PARTS.some((x) => x[0] === k) && String(v ?? '').trim()) out.push([k, String(v).trim()]);
+  if ((s.note ?? '').trim()) out.push(['Script', s.note.trim()]);
+  return out;
+}
+
 // ---- Ce qu'on compte en cochant ----
 // Certaines tâches ne se cochent pas d'un simple oui : il faut dire combien.
 

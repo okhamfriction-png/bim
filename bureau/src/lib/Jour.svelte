@@ -6,7 +6,7 @@
     app, ymd, dateOf, hm, dayItems, remindersNow, saveReminder, toggleReminder, removeReminder,
     todayTasks, waiting, doneThisWeek, isDone, toggleDone, toggleToday, repeats, repeatLabel,
     toggleSub, addTask, counts, countUnit, countGoal, countOn, noteOn, runs, deadlineLabel,
-    daysLeft, dueOn, doneDay, record, addDays, mondayOf,
+    daysLeft, dueOn, doneDay, record, addDays, mondayOf, subBlocks,
   } from './store.svelte.js';
   import Compte from './Compte.svelte';
   import { TYPE_ORDER, TYPES, typeOf, typeName, typeIcon, typeColor, filledFields } from './types.js';
@@ -47,6 +47,12 @@
   let adding = $state(''); // '' | 'tache' | 'rappel' : la saisie ouverte en bas
   let counting = $state(null); // la tâche dont on saisit le compte du jour
   let openSubs = $state(new Set()); // les sous-tâches dont le texte est déplié
+  let copied = $state('');
+  function copyBlock(id, text) {
+    navigator.clipboard.writeText(text);
+    copied = id;
+    setTimeout(() => { if (copied === id) copied = ''; }, 1600);
+  }
   function flipSub(key) {
     const n = new Set(openSubs);
     n.has(key) ? n.delete(key) : n.add(key);
@@ -166,6 +172,38 @@
       {#if open === t.id}
         <div class="body">
           <span class="type" style="color: {typeColor(k)}">{typeName(k)}{#if repeats(t)} · revient {repeatLabel(t)}{/if}</span>
+          <!-- Les sous-tâches d'abord : c'est le travail. Celle qui porte des textes se déplie,
+               un bloc par chose à coller, chacun avec son bouton Copier. -->
+          {#each (t.subs ?? []) as s}
+            {@const key = t.id + '|' + s.title}
+            {@const blocks = subBlocks(s)}
+            <div class="subline">
+              <button class="tick" style="color: {s.done ? 'var(--ok)' : typeColor(k)}" onclick={() => toggleSub(t, s)}
+                aria-label={s.done ? 'Rouvrir' : 'Terminer'}>{s.done ? '●' : '○'}</button>
+              <button class="subname" class:done={s.done}
+                onclick={() => (blocks.length ? flipSub(key) : toggleSub(t, s))}>
+                {s.title}
+                {#if blocks.length}<span class="chev">{openSubs.has(key) ? '▴' : '▾'}</span>{/if}
+              </button>
+            </div>
+            {#if blocks.length && openSubs.has(key)}
+              {#each blocks as [label, text]}
+                <div class="block" style="--c: {typeColor(k)}">
+                  <button class="bhead" onclick={() => copyBlock(key + label, text)}>
+                    <span>{label}</span>
+                    <span class="bcopy" class:ok={copied === key + label}>{copied === key + label ? '✓ Copié' : 'Copier'}</span>
+                  </button>
+                  <div class="btext">{text}</div>
+                </div>
+              {/each}
+            {/if}
+          {/each}
+          {#each filledFields(t) as [key, label]}
+            <h4>{label}</h4>
+            <Note text={String(t.meta[key])} />
+          {/each}
+          {#if t.note}<Note text={t.note} />{/if}
+          {#if repeats(t) || counts(t)}<h4>Cette semaine</h4>{/if}
           {#if repeats(t)}
             {@const mon = mondayOf(now)}
             {@const r = record(t, mon, addDays(now, 1))}
@@ -188,38 +226,10 @@
           {/if}
           {#if counts(t)}
             <button class="count" onclick={() => (counting = t)}>
-              # {countOn(t, now)} {countUnit(t)}{countGoal(t) ? ` sur ${countGoal(t)}` : ''} · corriger
+              <b># {countOn(t, now)} {countUnit(t)}{countGoal(t) ? ` sur ${countGoal(t)}` : ''} aujourd'hui</b> <u style="color: {typeColor(k)}">Modifier</u>
             </button>
             {#if noteOn(t, now)}<p class="journal">{noteOn(t, now)}</p>{/if}
           {/if}
-          {#each filledFields(t) as [key, label]}
-            <h4>{label}</h4>
-            <Note text={String(t.meta[key])} />
-          {/each}
-          {#if t.note}<Note text={t.note} />{/if}
-          <!-- Une sous-tâche peut porter un texte (un script) : la ligne se déplie pour le lire. -->
-          {#each (t.subs ?? []) as s}
-            {@const key = t.id + '|' + s.title}
-            <div class="subline">
-              <button class="sub" onclick={() => toggleSub(t, s)}>{s.done ? '☑' : '☐'}</button>
-              <button class="sub grow" class:done={s.done}
-                onclick={() => (s.note ? flipSub(key) : toggleSub(t, s))}>
-                {s.title}
-              </button>
-              {#if s.note}
-                <button class="sub" aria-label={openSubs.has(key) ? 'Replier' : 'Lire le texte'}
-                  onclick={() => flipSub(key)}>
-                  {openSubs.has(key) ? '▴' : '▾'}
-                </button>
-              {/if}
-            </div>
-            {#if s.note && openSubs.has(key)}
-              <div class="script">
-                <Note text={s.note} />
-                <button class="copy" onclick={() => navigator.clipboard.writeText(s.note.trim())}>Copier</button>
-              </div>
-            {/if}
-          {/each}
           {#each t.links ?? [] as u}<a class="link" href={u} target="_blank" rel="noreferrer">{u}</a>{/each}
         </div>
       {/if}
@@ -395,13 +405,25 @@
          font: inherit; font-weight: 800; cursor: pointer; }
   .big:hover { border-color: var(--c); }
   .big.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
-  .subline { display: flex; align-items: flex-start; gap: 4px; }
-  .subline .grow { flex: 1; text-align: left; }
-  .subline .grow.done { text-decoration: line-through; color: var(--sub); }
-  .script { margin: 0 0 10px 22px; padding: 10px 12px 4px; border-radius: 12px;
-            background: color-mix(in srgb, var(--sub) 8%, transparent); }
-  .copy { display: block; margin-left: auto; background: none; border: none; font: inherit;
-          font-size: 13px; font-weight: 800; color: var(--sub); cursor: pointer; padding: 4px; }
+  .subline { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+  .tick { background: none; border: none; font-size: 20px; line-height: 1; cursor: pointer; padding: 2px; }
+  .subname { flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+             background: none; border: none; font: inherit; font-size: 15px; font-weight: 700;
+             color: var(--ink); text-align: left; padding: 6px 4px; cursor: pointer; border-radius: 8px; }
+  .subname:hover { background: color-mix(in srgb, var(--sub) 10%, transparent); }
+  .subname.done { text-decoration: line-through; color: var(--sub); }
+  .chev { font-size: 16px; }
+  .block { margin: 8px 0 0 30px; border: 1.2px solid color-mix(in srgb, var(--c) 45%, transparent);
+           border-radius: 14px; overflow: hidden; background: var(--card); max-width: 720px; }
+  .bhead { width: 100%; display: flex; justify-content: space-between; align-items: center;
+           padding: 7px 8px 7px 12px; border: none; cursor: pointer; font: inherit;
+           background: color-mix(in srgb, var(--c) 12%, transparent); color: var(--ink);
+           font-size: 12px; font-weight: 900; letter-spacing: .7px; text-transform: uppercase; }
+  .bcopy { background: var(--ink); color: var(--card); border-radius: 99px; padding: 5px 12px;
+           font-size: 12.5px; letter-spacing: 0; text-transform: none; }
+  .bcopy.ok { background: var(--ok); }
+  .btext { padding: 10px 12px 12px; white-space: pre-wrap; font-size: 15px; line-height: 1.45;
+           color: var(--ink); user-select: text; }
   .dead { font-size: 11.5px; font-weight: 900; white-space: nowrap; border-radius: 99px;
           padding: 2px 8px; border: 1.2px solid var(--sub); color: var(--sub); }
   .dead.warn { border-color: #f59e0b; color: #f59e0b; background: color-mix(in srgb, #f59e0b 14%, transparent); }
@@ -417,7 +439,7 @@
   .week .d small { font-size: 10.5px; font-weight: 800; color: var(--sub); }
   .held { margin: 0 0 4px; font-size: 12.5px; font-weight: 800; color: var(--sub); }
   .count { background: none; border: none; font: inherit; font-weight: 800; font-size: 13.5px;
-           color: var(--sub); padding: 4px 0; cursor: pointer; text-align: left; }
+           color: var(--ink); padding: 4px 0; cursor: pointer; text-align: left; }
   .journal { margin: 0 0 6px; font-size: 14px; line-height: 1.35; }
   .fold { width: 100%; text-align: left; background: none; border: none; border-top: 1px solid var(--line);
           font: inherit; font-weight: 800; color: var(--sub); padding: 10px 14px; cursor: pointer; }

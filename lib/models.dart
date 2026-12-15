@@ -54,23 +54,45 @@ const blockFields = <(String, String, bool)>[
 const bonusEvery = 30;
 
 /// Une sous-tâche : un titre et une case à cocher.
+/// Ce qu'une vidéo donne à copier : (clé, libellé). Le texte à l'écran et la légende se
+/// collent tels quels ; le script, c'est ce qui se dit face caméra.
+const subParts = [
+  ('hook', 'Hook texte'),
+  ('description', 'Description'),
+  ('corps', 'Script à dire'),
+];
+
 class Sub {
   String title;
   bool done;
   int? doneAt; // instant où la case a été cochée
   String result; // résultat propre à la sous-tâche (score d'une prise d'échauffement)
   String note; // le texte long de la sous-tâche : un script, un plan, des consignes
+  Map<String, String> parts; // les textes à copier un par un (clés de `subParts`)
   Map<String, dynamic> data; // résultat chiffré d'un bloc de rue (clés de `blockFields`)
   Sub(this.title,
       {this.done = false,
       this.doneAt,
       this.result = '',
       this.note = '',
+      Map<String, String>? parts,
       Map<String, dynamic>? data})
-      : data = data ?? {};
+      : data = data ?? {},
+        parts = parts ?? {};
+
+  /// Les blocs à montrer, dans l'ordre : (libellé, texte). Les clés connues d'abord, puis
+  /// celles qu'une conversation aurait ajoutées, puis l'ancien texte unique.
+  List<(String, String)> get blocks => [
+        for (final (k, label) in subParts)
+          if ((parts[k] ?? '').trim().isNotEmpty) (label, parts[k]!.trim()),
+        for (final e in parts.entries)
+          if (!subParts.any((x) => x.$1 == e.key) && e.value.trim().isNotEmpty)
+            (e.key, e.value.trim()),
+        if (note.trim().isNotEmpty) ('Script', note.trim()),
+      ];
 
   /// Elle porte un texte à lire : la ligne se déplie.
-  bool get hasNote => note.trim().isNotEmpty;
+  bool get hasNote => blocks.isNotEmpty;
 
   int? count(String k) => (data[k] as num?)?.toInt();
 
@@ -97,6 +119,9 @@ class Sub {
       doneAt: (j['doneAt'] as num?)?.toInt(),
       result: '${j['result'] ?? ''}',
       note: '${j['note'] ?? ''}',
+      parts: j['parts'] is Map
+          ? {for (final e in (j['parts'] as Map).entries) '${e.key}': '${e.value ?? ''}'}
+          : null,
       data: j['data'] is Map ? Map<String, dynamic>.from(j['data'] as Map) : null);
   Map<String, dynamic> toJson() => {
         'title': title,
@@ -104,6 +129,7 @@ class Sub {
         if (doneAt != null) 'doneAt': doneAt,
         if (result.isNotEmpty) 'result': result,
         if (note.isNotEmpty) 'note': note,
+        if (parts.isNotEmpty) 'parts': parts,
         if (data.isNotEmpty) 'data': data,
       };
 }
