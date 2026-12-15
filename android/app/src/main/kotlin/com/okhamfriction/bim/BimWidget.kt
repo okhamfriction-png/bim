@@ -68,27 +68,14 @@ class BimWidget : AppWidgetProvider() {
             val alpha = WidgetPrefs.alpha(context)
             views.setInt(R.id.bg, "setImageAlpha", alpha * 255 / 100)
 
-            // En tête : les points du sprint et le rythme (avance en vert, retard en rouge).
+            // En tête : les points de la semaine, un chiffre. Pas de cible ni de rythme.
             if (data == null) {
                 views.setViewVisibility(R.id.score, View.GONE)
             } else {
                 val pts = data.optInt("pts", 0)
-                val total = data.optInt("total", 0)
-                val ahead = data.optInt("ahead", 0)
-                val tail = when {
-                    data.optBoolean("late", false) -> "  sprint à clôturer"
-                    ahead > 0 -> "  +$ahead d'avance"
-                    ahead < 0 -> "  ${-ahead} de retard"
-                    else -> "  dans le rythme"
-                }
-                val line = SpannableString("$pts / $total pts$tail")
-                val at = line.length - tail.length
-                val tone = when {
-                    data.optBoolean("late", false) -> 0xFFF59E0B.toInt()
-                    ahead < 0 -> 0xFFEF4444.toInt()
-                    else -> 0xFF16A34A.toInt()
-                }
-                line.setSpan(ForegroundColorSpan(tone), at, line.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val head = "$pts pt${if (pts > 1) "s" else ""}"
+                val line = SpannableString("$head  cette semaine")
+                line.setSpan(ForegroundColorSpan(0xFF16A34A.toInt()), 0, head.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 line.setSpan(StyleSpan(Typeface.BOLD), 0, line.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 views.setTextViewText(R.id.score, line)
                 views.setViewVisibility(R.id.score, View.VISIBLE)

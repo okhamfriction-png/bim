@@ -1,19 +1,41 @@
 // Tableau de bord : mêmes calculs que l'appli du téléphone (lib/kpi.dart), à partir des tâches
 // et des clôtures. Rien n'est enregistré ici.
 import {
-  app, kindOf, coefOf, catOf, parked, repeats, doneDays, valueBetween, record, counts,
-  countUnit, mondayOf, addDays, dateOf, whole, PRIO, ymd, health, healthDays, HEALTH,
+  app, kindOf, catOf, parked, repeats, valueBetween, pointsBetween, firstPointAt, kidsWeek,
+  record, counts, countUnit, mondayOf, addDays, dateOf, PRIO, ymd, health, healthDays, HEALTH,
 } from './store.svelte.js';
 
 const DAY = 86400000;
 const subs = (t) => t.subs ?? [];
-/** Instants où les unités d'une tâche ont été livrées. */
-const deliveries = (t) =>
-  repeats(t)
-    ? doneDays(t).map((d) => dateOf(d).getTime())
-    : !subs(t).length || whole(t)
-    ? t.status === 'done' ? [t.doneAt ?? t.updatedAt] : []
-    : subs(t).filter((s) => s.done).map((s) => s.doneAt ?? t.doneAt ?? t.updatedAt);
+
+/** Les `n` dernières semaines jusqu'à celle du lundi `last`, de la plus ancienne à la plus
+ * récente : son total de points, si les enfants étaient là, si elle est encore en cours, et
+ * si elle compte (rien ne compte avant la toute première chose faite). */
+export function weekHistory(last, n) {
+  const first = firstPointAt();
+  const cur = mondayOf(new Date(app.now)).getTime();
+  return Array.from({ length: n }, (_, i) => {
+    const monday = addDays(last, -7 * (n - 1 - i));
+    const end = addDays(monday, 7).getTime();
+    return {
+      monday,
+      pts: valueBetween(monday.getTime(), end),
+      kids: kidsWeek(monday),
+      running: monday.getTime() >= cur,
+      counted: first != null && end > first,
+    };
+  });
+}
+/** Moyenne et record des semaines d'une sorte. La moyenne ne prend que les semaines finies. */
+export function weekStats(h, kids) {
+  const done = h.filter((w) => w.kids === kids && w.counted && !w.running).map((w) => w.pts);
+  const all = h.filter((w) => w.kids === kids && w.counted).map((w) => w.pts);
+  return {
+    n: done.length,
+    avg: done.length ? done.reduce((a, b) => a + b, 0) / done.length : null,
+    best: Math.max(0, ...all),
+  };
+}
 
 export const median = (l) => {
   if (!l.length) return null;
@@ -35,7 +57,7 @@ export function kpi(weeks, back = 0) {
   const zero = () => Array(weeks).fill(0);
   const k = {
     weeks, back, mondays, created: zero(), done: zero(), dropped: zero(),
-    points: Array.from({ length: weeks }, () => ({})),
+    points: span.map(([a, b]) => pointsBetween(a, b)), // par semaine : type de tâche → points
     byCat: {}, byPrio: {}, lead: [], leadByPrio: {},
     open: 0, parked: 0, repeating: 0, stale: 0, reported: 0, reportedTwice: 0, ages: [0, 0, 0, 0],
     thisWeek: [],
@@ -45,14 +67,6 @@ export function kpi(weeks, back = 0) {
   };
   for (const t of app.doc.tasks) {
     if (t.deleted) continue;
-    const kind = kindOf(t);
-    const coef = kind ? coefOf(t) : 0;
-    if (coef) {
-      for (const d of deliveries(t)) {
-        const i = ix(d);
-        if (i >= 0) k.points[i][kind] = (k.points[i][kind] ?? 0) + coef;
-      }
-    }
     const c = ix(t.createdAt);
     if (c >= 0) k.created[c]++;
     if (t.status === 'done') {
@@ -103,6 +117,9 @@ export function kpi(weeks, back = 0) {
   k.totalCreated = sum(k.created);
   k.totalDropped = sum(k.dropped);
   k.totalPoints = sum(k.points.map((w) => sum(Object.values(w))));
+  // Les points de la période, par type de tâche.
+  k.pointsByType = {};
+  for (const w of k.points) for (const [x, v] of Object.entries(w)) k.pointsByType[x] = (k.pointsByType[x] ?? 0) + v;
   return k;
 }
 

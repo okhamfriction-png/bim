@@ -15,15 +15,53 @@ import 'ui.dart';
 
 const _day = 86400000;
 const _ok = Color(0xFF22C55E);
-const kindColors = <String, Color>{
-  'rue': Color(0xFFF59E0B),
-  'paris': Color(0xFFEF4444),
-  'montee': Color(0xFFA855F7),
-  'short': Color(0xFF0EA5E9),
-  'rangement': Color(0xFF22C55E),
-  'recap': Color(0xFF14B8A6),
-  'echauffement': Color(0xFFF97316),
-};
+
+/// Les deux sortes de semaine : elles ne se comparent pas, avec les enfants il en fait moins.
+const kidsColor = Color(0xFFF59E0B);
+const freeColor = Color(0xFF3B82F6);
+
+/// Couleur d'une ligne du barème : celle du type, gris pour « autres ».
+Color pointColor(String k) => k == 'autre' ? const Color(0xFF94A3B8) : typeColor(k);
+
+/// Une semaine de points : son lundi, son total, et si les enfants étaient là.
+class WeekPts {
+  final DateTime monday;
+  final int pts;
+  final bool kids;
+  final bool running; // la semaine en cours, pas encore finie
+  final bool counted; // faux avant la toute première chose comptée
+  const WeekPts(this.monday, this.pts, this.kids, this.running, this.counted);
+}
+
+/// Les `n` dernières semaines jusqu'à celle de `last`, de la plus ancienne à la plus récente.
+List<WeekPts> weekHistory(DateTime last, int n) {
+  final first = store.firstPointAt;
+  final cur = store.weekStart;
+  return [
+    for (var i = n - 1; i >= 0; i--)
+      () {
+        final m = DateTime(last.year, last.month, last.day - 7 * i);
+        final end = DateTime(m.year, m.month, m.day + 7);
+        return WeekPts(
+            m,
+            store.valueBetween(m.millisecondsSinceEpoch, end.millisecondsSinceEpoch),
+            store.kidsOn(m),
+            !m.isBefore(cur),
+            first != null && end.millisecondsSinceEpoch > first);
+      }()
+  ];
+}
+
+/// Moyenne et record des semaines d'une sorte. La moyenne ne prend que les semaines finies.
+({int n, double? avg, int best}) weekStats(List<WeekPts> h, bool kids) {
+  final done = [for (final w in h) if (w.kids == kids && w.counted && !w.running) w.pts];
+  final all = [for (final w in h) if (w.kids == kids && w.counted) w.pts];
+  return (
+    n: done.length,
+    avg: done.isEmpty ? null : done.fold(0, (a, b) => a + b) / done.length,
+    best: all.fold(0, max),
+  );
+}
 
 /// Tous les indicateurs sur `weeks` semaines, en reculant de `back` semaines depuis la
 /// semaine en cours : `back` à 0 finit sur cette semaine, à 1 sur la semaine passée.
@@ -32,7 +70,7 @@ class Kpi {
   final int back;
   final List<DateTime> mondays = [];
   final List<int> created = [], done = [], dropped = [];
-  final List<Map<String, int>> points = []; // par semaine : type → points de valeur
+  final List<Map<String, int>> points = []; // par semaine : type de tâche → points
   final Map<String, int> byCat = {}, byPrio = {};
   final List<double> lead = []; // jours entre la création et la fin
   final Map<int, List<double>> leadByPrio = {};
@@ -70,8 +108,7 @@ class Kpi {
       final a = mondays[i].millisecondsSinceEpoch;
       final b =
           DateTime(mondays[i].year, mondays[i].month, mondays[i].day + 7).millisecondsSinceEpoch;
-      final u = store.unitsBetween(a, b);
-      points.add({for (final e in u.entries) e.key: e.value * (store.schedule.coef[e.key] ?? 0)});
+      points.add(store.pointsBetween(a, b));
     }
     final nowMs = now.millisecondsSinceEpoch;
     for (final t in store.tasks) {
@@ -134,6 +171,15 @@ class Kpi {
   int get totalDropped => dropped.fold(0, (a, b) => a + b);
   int get totalPoints => points.fold(0, (a, w) => a + w.values.fold(0, (x, y) => x + y));
 
+  /// Les points de la période, par type de tâche.
+  Map<String, int> get pointsByType {
+    final out = <String, int>{};
+    for (final w in points) {
+      w.forEach((k, v) => out[k] = (out[k] ?? 0) + v);
+    }
+    return out;
+  }
+
   static double? median(List<double> l) {
     if (l.isEmpty) return null;
     final s = [...l]..sort();
@@ -177,12 +223,17 @@ class SemainePanel extends StatelessWidget {
     final w = store.weekStart;
     final mon = DateTime(w.year, w.month, w.day - 7 * back);
     final (held, planned) = store.schedule.count(mon);
-    final before = store.valueBetween(
-        mon.subtract(const Duration(days: 7)).millisecondsSinceEpoch,
-        mon.millisecondsSinceEpoch);
     final now = store.valueBetween(mon.millisecondsSinceEpoch,
         DateTime(mon.year, mon.month, mon.day + 7).millisecondsSinceEpoch);
-    final diff = now - before;
+    // Une semaine avec les enfants ne se compare qu'à une autre semaine avec les enfants.
+    final kids = store.kidsOn(mon);
+    final sort = kids ? 'avec enfants' : 'sans enfants';
+    final same = [
+      for (final w in weekHistory(DateTime(mon.year, mon.month, mon.day - 7), 8))
+        if (w.kids == kids && w.counted) w
+    ];
+    final before = same.isEmpty ? null : same.last.pts;
+    final diff = now - (before ?? 0);
     final sante = store.healthIn(ymd(mon)).values.fold(0, (a, b) => a + b);
     return Panel(margin: const EdgeInsets.fromLTRB(16, 2, 16, 6), children: [
       Padding(
@@ -192,11 +243,19 @@ class SemainePanel extends StatelessWidget {
               child: Text('Semaine du ${_range(mon)}',
                   style:
                       TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: p.ink))),
-          if (planned > 0)
-            Pill('Blocs tenus  $held / $planned', const Color(0xFF16A34A),
-                icon: Icons.check_circle_rounded),
+          Pill(kids ? 'Avec enfants' : 'Sans enfants', kids ? kidsColor : freeColor,
+              icon: kids ? Icons.family_restroom_rounded : Icons.self_improvement_rounded),
         ]),
       ),
+      if (planned > 0)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 12, 4),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Pill('Blocs tenus  $held / $planned', const Color(0xFF16A34A),
+                icon: Icons.check_circle_rounded),
+          ),
+        ),
       Padding(
         padding: const EdgeInsets.fromLTRB(14, 9, 12, 10),
         child: Row(children: [
@@ -222,15 +281,16 @@ class SemainePanel extends StatelessWidget {
                   style:
                       TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: p.sub)),
             Text(
-                before == 0
-                    ? 'première semaine comptée'
-                    : (diff == 0
-                        ? 'comme la semaine d\'avant'
-                        : '${diff > 0 ? '+' : ''}$diff vs la semaine d\'avant'),
+                // Un repère, pas une cible : devant, on le dit ; sinon on rappelle le chiffre.
+                before == null
+                    ? 'première semaine $sort'
+                    : (diff > 0
+                        ? '+$diff vs la dernière $sort'
+                        : 'dernière $sort : $before pts'),
                 style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
-                    color: diff < 0 ? prioColors[0] : const Color(0xFF16A34A))),
+                    color: before != null && diff > 0 ? const Color(0xFF16A34A) : p.sub)),
           ]),
         ]),
       ),
@@ -362,10 +422,21 @@ class _KpiPageState extends State<KpiPage> {
             ]);
           }
 
-          final usedKinds = [
-            for (final kk in kinds.keys)
-              if (k.points.any((w) => (w[kk] ?? 0) > 0)) kk
-          ];
+          // Les semaines de points : huit au moins, pour voir d'où l'on vient. Chaque sorte
+          // de semaine a sa moyenne et son record, sans cible à atteindre.
+          final hist = weekHistory(k.mondays.last, max(weeks, 8));
+          String stat(String name, bool kids) {
+            final x = weekStats(hist, kids);
+            if (x.avg == null) {
+              return x.best > 0 ? '$name  ·  ${x.best} pts en cours' : '$name  ·  pas encore de semaine';
+            }
+            return '$name  ·  moyenne ${x.avg!.round()} pts  ·  record ${x.best}';
+          }
+
+          final typeNames = {
+            for (final t in pointTypes.keys) t: t == 'autre' ? 'Autres' : typeShort(t)
+          };
+          final byType = k.pointsByType;
           // Le même tableau de bord en onglet (sans barre de titre) ou en page.
           final body = Center(
               child: ConstrainedBox(
@@ -465,7 +536,7 @@ class _KpiPageState extends State<KpiPage> {
                         tile('Faites', '${k.totalDone}', span, _ok),
                         tile('Créées', '${k.totalCreated}',
                             rate == null ? null : '$rate % de faites'),
-                        tile('Points', '${k.totalPoints}', 'de valeur'),
+                        tile('Points', '${k.totalPoints}', span),
                         tile('Délai médian', Kpi.days(Kpi.median(k.lead)), 'création → fait'),
                         tile('Ouvertes', '${k.open}', '${k.parked} au parking'),
                         tile('Abandonnées', '${k.totalDropped}', null,
@@ -479,7 +550,7 @@ class _KpiPageState extends State<KpiPage> {
                               ? 'Cette semaine, jour par jour'
                               : 'La semaine passée, jour par jour')
                           : 'La dernière semaine, jour par jour',
-                      'Points de valeur gagnés depuis le lundi',
+                      'Points gagnés depuis le lundi',
                       SizedBox(
                           height: 170,
                           child: CustomPaint(
@@ -491,6 +562,58 @@ class _KpiPageState extends State<KpiPage> {
                             p.accent
                           ], p))),
                       null),
+                  Panel(
+                      header: const PanelHead('Points par semaine',
+                          subtitle: 'Avec ou sans enfants, à ne pas comparer'),
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
+                          child: SizedBox(
+                              height: 170,
+                              child: CustomPaint(
+                                  painter: _Bars([
+                                for (final w in hist) '${w.monday.day}/${w.monday.month}'
+                              ], [
+                                [for (final w in hist) w.kids ? 0.0 : w.pts.toDouble()],
+                                [for (final w in hist) w.kids ? w.pts.toDouble() : 0.0],
+                              ], const [
+                                freeColor,
+                                kidsColor
+                              ], p, stacked: true))),
+                        ),
+                        // Chaque sorte de semaine a sa moyenne et son record : un repère.
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+                          child: Column(children: [
+                            for (final (name, kids, color) in const [
+                              ('Sans enfants', false, freeColor),
+                              ('Avec enfants', true, kidsColor),
+                            ])
+                              Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 3),
+                                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Container(
+                                      width: 10,
+                                      height: 10,
+                                      margin: const EdgeInsets.only(right: 8, top: 4),
+                                      decoration: BoxDecoration(
+                                          color: color, borderRadius: BorderRadius.circular(3))),
+                                  Expanded(
+                                      child: Text(stat(name, kids),
+                                          style: TextStyle(fontSize: 13, color: p.ink))),
+                                ]),
+                              ),
+                          ]),
+                        ),
+                      ]),
+                  share(
+                      'Points par type',
+                      cap(span),
+                      {for (final e in byType.entries) typeNames[e.key] ?? 'Autres': e.value},
+                      (name) => pointColor(typeNames.entries
+                          .firstWhere((e) => e.value == name, orElse: () => typeNames.entries.last)
+                          .key),
+                      [for (final t in pointTypes.keys) typeNames[t]!]),
                   chart(
                       'Créées et faites par semaine',
                       'Si les créées dépassent les faites, le backlog grossit',
@@ -505,19 +628,6 @@ class _KpiPageState extends State<KpiPage> {
                             _ok
                           ], p))),
                       [('Créées', p.sub), ('Faites', _ok)]),
-                  chart(
-                      'Points de valeur par semaine',
-                      'Par type de tâche',
-                      SizedBox(
-                          height: 170,
-                          child: CustomPaint(
-                              painter: _Bars(labels, [
-                            for (final kk in usedKinds)
-                              [for (final w in k.points) (w[kk] ?? 0).toDouble()]
-                          ], [
-                            for (final kk in usedKinds) kindColors[kk]!
-                          ], p, stacked: true))),
-                      [for (final kk in usedKinds) (kinds[kk]!.$1, kindColors[kk]!)]),
                   share('Faites par catégorie', cap(span), k.byCat, domainOf, cats),
                   share('Faites par priorité', cap(span), k.byPrio,
                       (s) => prioColors[prioNames.indexOf(s)], prioNames),

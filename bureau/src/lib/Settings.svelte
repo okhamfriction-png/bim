@@ -1,5 +1,5 @@
 <script>
-  import { app, saveUi, link } from './store.svelte.js';
+  import { app, saveUi, link, POINT_TYPES, typePoints, setTypePoints } from './store.svelte.js';
   import { syncNotes } from './notes.svelte.js';
 
   let { close, liaison } = $props();
@@ -35,6 +35,18 @@
         onchange={(e) => { app.ui.lightFrom = Math.min(23, Math.max(0, +e.currentTarget.value || 0)); saveUi(); }} /> h.
     </p>
   {/if}
+
+  <h3>Points par type de tâche</h3>
+  <p class="muted small">Ce que rapporte chaque chose faite. Pas de cible : les points s'additionnent,
+    et le tableau de bord montre où tu en es, semaine après semaine.</p>
+  {#each Object.entries(POINT_TYPES) as [k, [name, unit]]}
+    <div class="pts">
+      <span><b>{name}</b><small>{unit}</small></span>
+      <button class="step" onclick={() => setTypePoints(k, typePoints(k) - 1)} disabled={typePoints(k) <= 0} aria-label="Moins pour {name}">−</button>
+      <b class="n">{typePoints(k)}</b>
+      <button class="step" onclick={() => setTypePoints(k, typePoints(k) + 1)} disabled={typePoints(k) >= 20} aria-label="Plus pour {name}">+</button>
+    </div>
+  {/each}
 
   <h3>Synchronisation</h3>
   <p class="muted">Le même fichier que sur le téléphone, dans ton dépôt GitHub privé.</p>
@@ -74,4 +86,12 @@
   p { margin: 0; }
   .small { font-size: 12.5px; }
   input.hour { width: 58px; padding: 2px 6px; }
+  .pts { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+  .pts span { flex: 1; display: flex; flex-direction: column; line-height: 1.25; }
+  .pts span b { font-weight: 700; }
+  .pts small { color: var(--sub); font-size: 12.5px; }
+  .pts .n { width: 26px; text-align: center; font-size: 16px; font-weight: 800; }
+  .step { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); font-size: 18px;
+          font-weight: 800; line-height: 1; color: var(--ink); background: var(--card); }
+  .step:disabled { opacity: .35; }
 </style>

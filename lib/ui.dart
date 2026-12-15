@@ -433,6 +433,9 @@ class _TaskSheetState extends State<TaskSheet> {
   late bool call = widget.task?.call ?? false;
   late bool more = widget.task != null;
   late String kind = widget.task?.kind ?? '';
+
+  /// Points par unité réglés sur cette tâche ; null : ceux de son type.
+  late int? points = widget.task?.ownPoints;
   // Quand la tâche revient : '' (une seule fois), 'jours', 'mois', 'an' ou 'dates'.
   late String repeat = widget.task?.repeat ?? '';
   late List<int> days = widget.task?.repeatDays.toList() ?? [DateTime.now().weekday];
@@ -456,11 +459,18 @@ class _TaskSheetState extends State<TaskSheet> {
     };
   }
 
-  /// Ce qu'on écrit pour le compte à tenir et pour l'échéance.
+  /// Ce que le barème donne à cette tâche, d'après son type.
+  int get _typePoints {
+    final k = widget.task?.pointsType ?? (call && domain == 'Mission' ? 'appel' : 'autre');
+    return store.schedule.typePts[k] ?? 1;
+  }
+
+  /// Ce qu'on écrit pour le compte à tenir, pour l'échéance et pour ses points à elle.
   Map<String, dynamic> get _extraMeta {
     final u = unit.text.trim();
     final g = int.tryParse(goal.text.trim()) ?? 0;
     return {
+      if (points != null) 'points': points,
       if (u.isNotEmpty) 'compte': u,
       if (u.isNotEmpty && g > 0) 'cible': g,
       if (deadline.length == 10 && repeat.isEmpty) 'avant': deadline,
@@ -503,6 +513,7 @@ class _TaskSheetState extends State<TaskSheet> {
       t.meta.remove('compte');
       t.meta.remove('cible');
       t.meta.remove('avant');
+      t.meta.remove('points');
       t.meta.addAll(_repeatMeta);
       t.meta.addAll(_extraMeta);
       if (repeat.isNotEmpty) t.status = 'todo';
@@ -738,13 +749,20 @@ class _TaskSheetState extends State<TaskSheet> {
               child: const Text('Descriptif, liens, résultat…')),
         ),
       if (more) ...[
-        _label(context, 'POINTS DE VALEUR'),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          Pick('Aucun', kind.isEmpty, () => setState(() => kind = '')),
-          for (final k in kinds.entries)
-            Pick('${k.value.$1} · ${store.schedule.coef[k.key]}', kind == k.key,
-                () => setState(() => kind = k.key)),
-        ]),
+        _label(context, 'POINTS'),
+        Stepper2(
+            points == null ? 'Ceux de son type' : 'Réglés pour cette tâche',
+            points ?? _typePoints,
+            (v) => setState(() => points = v),
+            sub: 'Par sous-tâche cochée, ou par chose comptée',
+            max: 99),
+        if (points != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+                onPressed: () => setState(() => points = null),
+                child: Text('Revenir aux $_typePoints du type')),
+          ),
         Row(children: [
           Expanded(child: _label(context, 'DESCRIPTIF')),
           if (note.text.trim().isNotEmpty)
@@ -882,10 +900,16 @@ class _SyncSheetState extends State<SyncSheet> {
             Pick(prioNames[i], store.widgetPrios.contains(i), () => store.toggleWidgetPrio(i),
                 color: prioColors[i]),
         ]),
-        _label(context, 'POINTS DE VALEUR PAR UNITÉ LIVRÉE'),
-        for (final k in kinds.entries)
-          Stepper2('${k.value.$1} (par ${k.value.$2.substring(0, k.value.$2.length - 1)})',
-              store.schedule.coef[k.key] ?? 0, (v) => store.setCoef(k.key, v)),
+        _label(context, 'POINTS PAR TYPE DE TÂCHE'),
+        Text(
+            'Ce que rapporte chaque chose faite. Pas de cible : les points s\'additionnent, '
+            'et le tableau de bord montre où tu en es, semaine après semaine.',
+            style: TextStyle(color: p.sub)),
+        const SizedBox(height: 6),
+        for (final k in pointTypes.entries)
+          Stepper2(k.value.$1, store.schedule.typePts[k.key] ?? k.value.$3,
+              (v) => store.setTypePoints(k.key, v),
+              sub: k.value.$2, max: 20),
         _label(context, 'SYNCHRONISATION'),
         Text(
             'Tes tâches vivent dans un fichier d\'un dépôt GitHub privé. Le téléphone, le web et tes sessions Claude lisent et écrivent le même.',
@@ -966,15 +990,23 @@ class _SyncSheetState extends State<SyncSheet> {
 /// Une ligne de réglage : un libellé, moins, la valeur, plus.
 class Stepper2 extends StatelessWidget {
   final String label;
+  final String? sub; // précision sous le libellé
   final int value, step;
   final int? max;
   final ValueChanged<int> onChanged;
-  const Stepper2(this.label, this.value, this.onChanged, {this.step = 1, this.max, super.key});
+  const Stepper2(this.label, this.value, this.onChanged,
+      {this.step = 1, this.max, this.sub, super.key});
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     return Row(children: [
-      Expanded(child: Text(label, style: TextStyle(fontSize: 15, color: p.ink))),
+      Expanded(
+          child: sub == null
+              ? Text(label, style: TextStyle(fontSize: 15, color: p.ink))
+              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(label, style: TextStyle(fontSize: 15, color: p.ink)),
+                  Text(sub!, style: TextStyle(fontSize: 12.5, color: p.sub)),
+                ])),
       IconButton(
           tooltip: 'Moins',
           visualDensity: VisualDensity.compact,

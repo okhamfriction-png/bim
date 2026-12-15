@@ -738,11 +738,8 @@ class Store extends ChangeNotifier {
         'widget',
         jsonEncode({
           'count': q.length,
-          // Les points du sprint, mis en avant dans le widget : gagnés, engagés, rythme du jour.
+          // Les points de la semaine : un chiffre, sans cible ni rythme.
           'pts': valueWeek,
-          'total': sprintTotal,
-          'ahead': sprintAhead,
-          'late': lateSprint != null,
           'tasks': [for (final t in q.take(40)) {'p': t.priority, 't': t.title, 'c': t.cat, 'k': t.kindOf, 'call': t.call, 'ty': typeOf(t)}],
           'days': days,
         }));
@@ -848,62 +845,98 @@ class Store extends ChangeNotifier {
         : '${t.unitsDone}/${t.unitsTotal} ${k.$2} · ${earnedOf(t)}/${pts(plannedOf(t))}';
   }
 
-  /// Instants où les unités d'une tâche ont été livrées. Une tâche qui revient livre une
-  /// unité par jour coché : c'est ce qui nourrit les chiffres de la semaine.
-  Iterable<int> _deliveries(Task t) sync* {
-    if (t.repeats) {
+  // ---- Points : un barème par type de tâche, sans cible ----
+  // On compte ce qui a été fait, c'est tout : le but est d'en faire le plus possible chaque
+  // semaine, pas d'atteindre un chiffre. Le détail se lit dans le tableau de bord.
+
+  /// Points par unité d'une tâche : ceux réglés sur elle, sinon ceux de son type.
+  int unitPoints(Task t) =>
+      (t.ownPoints ?? schedule.typePts[t.pointsType] ?? 1).clamp(0, 99);
+
+  static int _noon(String day) =>
+      dateOf(day).add(const Duration(hours: 12)).millisecondsSinceEpoch;
+
+  /// Ce qu'une tâche a livré : (instant, nombre d'unités).
+  /// - elle compte en cochant : ce qu'il a noté ce jour-là (personnes interrogées, maximes,
+  ///   vidéos) ; un jour coché sans compte vaut une unité ;
+  /// - elle revient : une unité par jour coché ;
+  /// - elle a des sous-tâches : une unité par sous-tâche cochée ;
+  /// - sinon : une unité quand elle est faite.
+  Iterable<(int, int)> _deliveries(Task t) sync* {
+    if (t.counts) {
+      final n = t.counted;
+      for (final d in {...n.keys, ...t.doneDays}) {
+        if (d.length != 10) continue;
+        final units = n[d] ?? 1;
+        if (units > 0) yield (_noon(d), units);
+      }
+    } else if (t.repeats) {
       for (final d in t.doneDays) {
-        if (d.length == 10) yield dateOf(d).add(const Duration(hours: 12)).millisecondsSinceEpoch;
+        if (d.length == 10) yield (_noon(d), 1);
       }
-    } else if (t.subs.isEmpty || t.whole) {
-      if (t.status == 'done') yield t.doneAt ?? t.updatedAt;
+    } else if (t.subs.isEmpty) {
+      if (t.status == 'done') yield (t.doneAt ?? t.updatedAt, 1);
     } else {
+      var any = false;
       for (final s in t.subs) {
-        if (s.done) yield s.doneAt ?? t.doneAt ?? t.updatedAt;
+        if (!s.done) continue;
+        any = true;
+        yield (s.doneAt ?? t.doneAt ?? t.updatedAt, 1);
       }
+      // Cochée d'un coup, sans passer par ses sous-tâches : elle compte une fois.
+      if (!any && t.status == 'done') yield (t.doneAt ?? t.updatedAt, 1);
     }
   }
 
-  /// Unités livrées par type entre deux instants.
-  Map<String, int> unitsBetween(int from, int to) {
+  /// Points gagnés entre deux instants, par type de tâche (clés de `pointTypes`).
+  Map<String, int> pointsBetween(int from, int to) {
     final out = <String, int>{};
     for (final t in tasks) {
-      if (t.deleted || t.kindOf.isEmpty || coefOf(t) == 0) continue;
-      final n = _deliveries(t).where((d) => d >= from && d < to).length;
-      if (n > 0) out[t.kindOf] = (out[t.kindOf] ?? 0) + n;
+      if (t.deleted) continue;
+      final c = unitPoints(t);
+      if (c == 0) continue;
+      var n = 0;
+      for (final (at, units) in _deliveries(t)) {
+        if (at >= from && at < to) n += units;
+      }
+      if (n > 0) out[t.pointsType] = (out[t.pointsType] ?? 0) + n * c;
     }
     return out;
   }
-
-  int _value(Map<String, int> units) =>
-      units.entries.fold(0, (a, e) => a + e.value * (schedule.coef[e.key] ?? 0));
 
   /// Le lundi 0 h de la semaine en cours, et le lundi suivant : la semaine se boucle toute
   /// seule le dimanche à minuit, il n'y a plus rien à clôturer.
   DateTime get weekStart => Schedule.mondayOf(DateTime.now());
   DateTime get weekEnd => weekStart.add(const Duration(days: 7));
 
-  /// Unités livrées cette semaine, par type.
-  Map<String, int> get weekUnits =>
-      unitsBetween(weekStart.millisecondsSinceEpoch, weekEnd.millisecondsSinceEpoch);
-
-  /// Points de valeur gagnés cette semaine (lundi → dimanche).
-  int get valueWeek => _value(weekUnits);
+  /// L'instant de la toute première chose comptée, null si rien ne l'est encore : avant,
+  /// les semaines ne disent rien et ne pèsent pas dans les moyennes.
+  int? get firstPointAt {
+    int? first;
+    for (final t in tasks) {
+      if (t.deleted || unitPoints(t) == 0) continue;
+      for (final (at, _) in _deliveries(t)) {
+        if (first == null || at < first) first = at;
+      }
+    }
+    return first;
+  }
 
   /// Points gagnés entre deux instants.
-  int valueBetween(int from, int to) => _value(unitsBetween(from, to));
+  int valueBetween(int from, int to) =>
+      pointsBetween(from, to).values.fold(0, (a, b) => a + b);
+
+  /// Points gagnés cette semaine (lundi → dimanche).
+  int get valueWeek =>
+      valueBetween(weekStart.millisecondsSinceEpoch, weekEnd.millisecondsSinceEpoch);
 
   /// Points gagnés un jour donné.
-  int valueOn(DateTime d) => _value(unitsBetween(
+  int valueOn(DateTime d) => valueBetween(
       DateTime(d.year, d.month, d.day).millisecondsSinceEpoch,
-      DateTime(d.year, d.month, d.day + 1).millisecondsSinceEpoch));
+      DateTime(d.year, d.month, d.day + 1).millisecondsSinceEpoch);
 
   /// Ce que la journée a rapporté.
-  int get valueToday {
-    final n = DateTime.now();
-    return _value(unitsBetween(DateTime(n.year, n.month, n.day).millisecondsSinceEpoch,
-        DateTime(n.year, n.month, n.day + 1).millisecondsSinceEpoch));
-  }
+  int get valueToday => valueOn(DateTime.now());
 
   bool kidsWeek(String sprint) =>
       schedule.nameOf(schedule.weekOf(dateOf(sprint))).toLowerCase().contains('avec');
@@ -921,44 +954,11 @@ class Store extends ChangeNotifier {
   int p0In(String sprint) =>
       tasks.where((t) => !t.deleted && t.sprint == sprint && t.priority == 0).length;
 
-  /// Le total affiché sous le score : tous les points engagés dans le sprint en cours.
-  /// La cible reste un repère à côté, elle ne borne plus la barre.
-  int get sprintTotal {
-    final p = plannedIn(current);
-    return p > 0 ? p : targetOf(current);
+  /// Points gagnés dans la rue depuis le début : micro-trottoirs et maximes.
+  int get rueTotal {
+    final all = pointsBetween(0, 9007199254740991);
+    return (all['micro'] ?? 0) + (all['maxime'] ?? 0);
   }
-
-  /// Le rythme du sprint en cours : les points qu'il faudrait avoir à cet instant pour finir
-  /// ses points engagés dimanche soir, au prorata du temps écoulé depuis lundi 0 h.
-  int get sprintPace {
-    final m = dateOf(current);
-    final part = DateTime.now().difference(m).inMinutes / (7 * 24 * 60);
-    return (sprintTotal * part.clamp(0, 1)).round();
-  }
-
-  /// Points d'avance (positif) ou de retard (négatif) sur ce rythme.
-  int get sprintAhead => valueWeek - sprintPace;
-
-  /// « 3 pts d'avance », « 12 pts de retard », « dans le rythme ».
-  String get paceLabel {
-    final n = sprintAhead;
-    if (n == 0) return 'dans le rythme';
-    final pts = 'pt${n.abs() > 1 ? 's' : ''}';
-    return n > 0 ? '$n $pts d\'avance' : '${-n} $pts de retard';
-  }
-
-  /// « Il manque 12 points, soit 4 blocs de rue. », vide si la cible est atteinte.
-  String get gapText {
-    final gap = targetOf(current) - valueWeek;
-    if (gap <= 0) return '';
-    final c = schedule.coef['rue'] ?? 0;
-    final n = c > 0 ? (gap / c).ceil() : 0;
-    return 'Il manque $gap point${gap > 1 ? 's' : ''}'
-        '${n > 0 ? ', soit $n bloc${n > 1 ? 's' : ''} de rue' : ''}.';
-  }
-
-  /// Points gagnés en abordage de rue depuis le début, tous sprints confondus.
-  int get rueTotal => _value({'rue': unitsBetween(0, 9007199254740991)['rue'] ?? 0});
 
   int get bonusEarned => rueTotal ~/ bonusEvery;
 
@@ -974,24 +974,22 @@ class Store extends ChangeNotifier {
     _saveSchedule();
   }
 
-  void setCoef(String kind, int v) {
-    schedule.coef[kind] = v.clamp(0, 20);
+  /// Règle le barème d'un type de tâche.
+  void setTypePoints(String type, int v) {
+    if (!pointTypes.containsKey(type)) return;
+    schedule.typePts[type] = v.clamp(0, 20);
+    schedule.typesAt = nowMs();
     _saveSchedule();
   }
 
-  void setTarget(String sprint, int v) {
-    if (closed(sprint)) return;
-    schedule.targets[sprint] = v.clamp(0, 500);
-    _saveSchedule();
-  }
-
-  void setDefaultTarget({required bool kids, required int v}) {
-    if (kids) {
-      schedule.targetKids = v.clamp(0, 500);
+  /// Règle les points d'une tâche en particulier ; null : elle reprend ceux de son type.
+  void setOwnPoints(Task t, int? v) {
+    if (v == null) {
+      t.meta.remove('points');
     } else {
-      schedule.targetFree = v.clamp(0, 500);
+      t.meta['points'] = v.clamp(0, 99);
     }
-    _saveSchedule();
+    touch(t);
   }
 
   /// Toutes cochées : la tâche est faite. Une case décochée : elle redevient à faire.
@@ -1352,6 +1350,8 @@ class Store extends ChangeNotifier {
     cfg.checks.forEach((k, v) => checks[k] = checks.containsKey(k) && checks[k]! < v ? checks[k]! : v);
     // Réglages des points : le côté le plus récent qui les connaît.
     final pts = newer.hasPoints ? newer : (older.hasPoints ? older : newer);
+    // Le barème par type : le côté qui l'a réglé en dernier.
+    final bar = l.typesAt >= r.typesAt ? l : r;
     final reviews = [l.reviewedOn, r.reviewedOn].whereType<String>().toList()..sort();
     schedule = Schedule(
       updatedAt: newer.updatedAt,
@@ -1366,6 +1366,8 @@ class Store extends ChangeNotifier {
       since: cfg.since,
       sprints: {...l.sprints, ...r.sprints}.toList()..sort(),
       coef: pts.coef,
+      types: bar.typePts,
+      typesAt: bar.typesAt,
       targets: {...(identical(pts, l) ? r : l).targets, ...pts.targets},
       targetKids: pts.targetKids,
       targetFree: pts.targetFree,

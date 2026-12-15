@@ -1,7 +1,8 @@
 <script>
   // Tableau de bord : chiffres clés et courbes, comme dans l'appli du téléphone (lib/kpi.dart).
-  import { kpi, median, days } from './kpi.js';
-  import { app, saveUi, KINDS, CATS, PRIO, dateOf, addDays } from './store.svelte.js';
+  import { kpi, median, days, weekHistory, weekStats } from './kpi.js';
+  import { app, saveUi, POINT_TYPES, CATS, PRIO, dateOf, addDays } from './store.svelte.js';
+  import { TYPES, typeColor } from './types.js';
   import Bars from './Bars.svelte';
   import SanteKpi from './SanteKpi.svelte';
 
@@ -21,9 +22,18 @@
   const span = $derived(weeks === 1 ? (back === 0 ? 'cette semaine' : 'la semaine passée') : `sur ${weeks} semaines`);
   const labels = $derived(k.mondays.map((m) => `${m.getDate()}/${m.getMonth() + 1}`));
   const rate = $derived(k.totalCreated ? Math.round((100 * k.totalDone) / k.totalCreated) : null);
-  const KIND_COLOR = { rue: '#f59e0b', paris: '#ef4444', montee: '#a855f7', short: '#0ea5e9', rangement: '#22c55e', recap: '#14b8a6', echauffement: '#f97316' };
+  // Les deux sortes de semaine : elles ne se comparent pas, avec les enfants il en fait moins.
+  const KIDS = '#f59e0b', FREE = '#3b82f6';
+  // Huit semaines au moins, pour voir d'où l'on vient ; chaque sorte a sa moyenne et son record.
+  const hist = $derived(weekHistory(k.mondays[k.mondays.length - 1], Math.max(weeks, 8)));
+  const stat = (name, kids) => {
+    const x = weekStats(hist, kids);
+    if (x.avg == null) return x.best > 0 ? `${name} · ${x.best} pts en cours` : `${name} · pas encore de semaine`;
+    return `${name} · moyenne ${Math.round(x.avg)} pts · record ${x.best}`;
+  };
+  const typeLabel = (x) => (x === 'autre' ? 'Autres' : TYPES[x]?.short ?? POINT_TYPES[x][0]);
+  const pointColor = (x) => (x === 'autre' ? '#94a3b8' : typeColor(x));
   const CAT_COLOR = { Mission: '#3b82f6', Contenu: '#f59e0b', Destiny: '#a855f7', Personnel: '#22c55e', Parking: '#94a3b8' };
-  const usedKinds = $derived(Object.keys(KINDS).filter((x) => k.points.some((w) => (w[x] ?? 0) > 0)));
   const fmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' });
   const range = (s) => `${fmt.format(dateOf(s))} au ${fmt.format(addDays(dateOf(s), 6))}`;
   const total = (o) => Object.values(o).reduce((a, b) => a + b, 0);
@@ -61,7 +71,7 @@
   <div class="tiles">
     <div class="tile"><small>Faites</small><b class="ok">{k.totalDone}</b><small>{span}</small></div>
     <div class="tile"><small>Créées</small><b>{k.totalCreated}</b><small>{rate == null ? '' : `${rate} % de faites`}</small></div>
-    <div class="tile"><small>Points</small><b>{k.totalPoints}</b><small>de valeur</small></div>
+    <div class="tile"><small>Points</small><b>{k.totalPoints}</b><small>{span}</small></div>
     <div class="tile"><small>Délai médian</small><b>{days(median(k.lead))}</b><small>création → fait</small></div>
     <div class="tile"><small>Ouvertes</small><b>{k.open}</b><small>{k.parked} au parking</small></div>
     <div class="tile"><small>Abandonnées</small><b class:bad={k.totalDropped > 0}>{k.totalDropped}</b></div>
@@ -69,9 +79,31 @@
 
   <div class="box">
     <h4>{weeks === 1 ? (back === 0 ? 'Cette semaine' : 'La semaine passée') : 'La dernière semaine'}, jour par jour
-      <small>Points de valeur gagnés depuis le lundi</small></h4>
+      <small>Points gagnés depuis le lundi</small></h4>
     <div class="pad"><Bars labels={['L', 'M', 'M', 'J', 'V', 'S', 'D'].slice(0, k.thisWeek.length)}
       series={[k.thisWeek]} colors={['var(--accent)']} /></div>
+  </div>
+
+  <div class="box">
+    <h4>Points par semaine <small>Avec ou sans enfants, à ne pas comparer</small></h4>
+    <div class="pad">
+      <Bars labels={hist.map((w) => `${w.monday.getDate()}/${w.monday.getMonth() + 1}`)} stacked
+        series={[hist.map((w) => (w.kids ? 0 : w.pts)), hist.map((w) => (w.kids ? w.pts : 0))]} colors={[FREE, KIDS]} />
+    </div>
+    <p class="legend stats"><span><i style="background: {FREE}"></i>{stat('Sans enfants', false)}</span>
+      <span><i style="background: {KIDS}"></i>{stat('Avec enfants', true)}</span></p>
+  </div>
+
+  <div class="box">
+    <h4>Points par type <small>{span.charAt(0).toUpperCase() + span.slice(1)}</small></h4>
+    {#if !k.totalPoints}<p class="muted pad">Rien sur la période.</p>{/if}
+    {#each Object.keys(POINT_TYPES).filter((x) => k.pointsByType[x]) as x}
+      <div class="share">
+        <span>{typeLabel(x)}</span>
+        <div class="bar"><i style="width: {(100 * k.pointsByType[x]) / k.totalPoints}%; background: {pointColor(x)}"></i></div>
+        <b>{k.pointsByType[x]} · {Math.round((100 * k.pointsByType[x]) / k.totalPoints)} %</b>
+      </div>
+    {/each}
   </div>
 
   <div class="box">
@@ -79,15 +111,6 @@
     <div class="pad"><Bars {labels} series={[k.created, k.done]} colors={['var(--sub)', 'var(--ok)']} /></div>
     <p class="legend"><i style="background: var(--sub)"></i>Créées <i style="background: var(--ok)"></i>Faites</p>
   </div>
-
-  <div class="box">
-    <h4>Points de valeur par semaine <small>Par type de tâche</small></h4>
-    <div class="pad">
-      <Bars {labels} stacked series={usedKinds.map((x) => k.points.map((w) => w[x] ?? 0))} colors={usedKinds.map((x) => KIND_COLOR[x])} />
-    </div>
-    <p class="legend">{#each usedKinds as x}<i style="background: {KIND_COLOR[x]}"></i>{KINDS[x].name} {/each}</p>
-  </div>
-
 
   {#each [['Faites par catégorie', k.byCat, CATS, (c) => CAT_COLOR[c]], ['Faites par priorité', k.byPrio, PRIO, (c) => `var(--p${PRIO.indexOf(c)})`]] as [title, data, order, color]}
     <div class="box">
@@ -150,6 +173,8 @@
   .legend { margin: 0; padding: 6px 14px 10px; font-size: 12.5px; color: var(--sub); }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin: 0 6px 0 10px; }
   .legend i:first-child { margin-left: 0; }
+  .legend.stats { display: flex; flex-direction: column; gap: 3px; }
+  .legend.stats i { margin-left: 0; }
   .rsay { font-size: 13px; font-weight: 600; color: var(--ink); }
   .ritual { padding: 9px 14px; border-top: 1px solid var(--line); }
   .rtop { display: flex; align-items: center; gap: 10px; }

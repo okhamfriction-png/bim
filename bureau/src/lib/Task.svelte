@@ -1,7 +1,7 @@
 <script>
   import { tick } from 'svelte';
   import {
-    PRIO, CATS, KINDS, iconOf, pointsLabel, unitsLabel, dateOf, catOf,
+    PRIO, CATS, iconOf, unitsLabel, dateOf, catOf, unitPoints, ownPoints, setOwnPoints, typePoints, pointsType,
     repeatOf, setRepeat, repeatLabel,
     complete, reopen, toggleSub, addSub, removeSub, renameSub, duplicate, remove, touch, whole, setPrise, priseSummary, noted, kindOf, BLOCK_FIELDS, blockSummary, hasData, setSubField,
   } from './store.svelte.js';
@@ -61,7 +61,6 @@
         : '',
     ].filter(Boolean).join(' · '),
   );
-  const points = $derived(pointsLabel(t));
   const REPEATS = [['', 'Une seule fois'], ['jours', 'Jours de la semaine'], ['mois', 'Chaque mois'], ['an', 'Chaque année'], ['dates', 'Dates choisies']];
   const JOURS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
   const dayOn = (t, i) => {
@@ -143,7 +142,6 @@
         {/if}
       </span>
     </button>
-    {#if points}<span class="pts">{points}</span>{/if}
     <span class="chip" style="background: var(--p{t.priority})">{PRIO[t.priority]}</span>
     <button
       class="check"
@@ -235,11 +233,16 @@
             {#each CATS as c}<option>{c}</option>{/each}
           </select>
         </label>
-        <label>Type de points
-          <select value={t.kind ?? ''} onchange={(e) => { t.kind = e.currentTarget.value; touch(t); }}>
-            <option value="">Aucun</option>
-            {#each Object.entries(KINDS) as [k, v]}<option value={k}>{v.name}</option>{/each}
-          </select>
+        <label>Points <small class="hint">par sous-tâche cochée ou chose comptée</small>
+          <span class="ptsrow">
+            <input type="number" min="0" max="99" value={unitPoints(t)}
+              onchange={(e) => setOwnPoints(t, e.currentTarget.value === '' ? null : +e.currentTarget.value)} />
+            {#if ownPoints(t) != null}
+              <button class="btn" type="button" onclick={() => setOwnPoints(t, null)}>Revenir aux {typePoints(pointsType(t))} du type</button>
+            {:else}
+              <small class="hint">ceux de son type</small>
+            {/if}
+          </span>
         </label>
         <label>Quand elle revient
           <select value={repeatOf(t)} onchange={(e) => setRepeat(t, e.currentTarget.value)}>
@@ -354,10 +357,6 @@
   .title { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .done .title { text-decoration: line-through; }
   .meta { font-size: 12.5px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .pts {
-    flex: none; font-size: 12.5px; font-weight: 800; padding: 2px 8px; border-radius: 6px;
-    color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, var(--card));
-  }
   .check {
     width: 24px; height: 24px; flex: none; border-radius: 50%; border: 2px solid var(--sub);
     display: grid; place-items: center; font-weight: 900; font-size: 13px;
@@ -390,6 +389,9 @@
   .sub:hover .x { visibility: visible; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; color: var(--sub); }
+  .ptsrow { display: flex; align-items: center; gap: 8px; }
+  .ptsrow input { width: 70px; }
+  .hint { font-weight: 500; color: var(--sub); }
   .grid .wide { grid-column: 1 / -1; }
   textarea { resize: vertical; }
   .note { display: flex; flex-direction: column; gap: 4px; }

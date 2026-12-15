@@ -32,6 +32,20 @@ const kinds = <String, (String, String, int)>{
   'echauffement': ('Échauffement', 'sprints', 2),
 };
 
+/// Le barème : (nom, ce qui compte pour une unité, points par unité par défaut), par type de
+/// tâche. Une unité, c'est ce qu'il compte en cochant (une personne interrogée, une maxime,
+/// une vidéo), sinon une sous-tâche cochée, sinon la tâche elle-même. `autre` : toute tâche
+/// à laquelle il n'a pas donné de type. Pas de cible : on compte, c'est tout.
+const pointTypes = <String, (String, String, int)>{
+  'video': ('Vidéo', 'par vidéo', 1),
+  'micro': ('Micro-trottoir', 'par personne interrogée', 1),
+  'maxime': ('Maxime de rue', 'par maxime', 2),
+  'admin': ('Administratif', 'par tâche ou sous-tâche', 2),
+  'appel': ('Appel', 'par appel', 1),
+  'rappel': ('Rappel', 'par rappel', 1),
+  'autre': ('Autres tâches', 'par tâche ou sous-tâche', 1),
+};
+
 /// Types payés une seule fois, quand la tâche entière est validée : ses sous-tâches
 /// (les prises à publier) ne rapportent rien une par une.
 const wholeKinds = {'echauffement'};
@@ -255,6 +269,16 @@ class Task {
   /// Unités à livrer : une par sous-tâche, sinon la tâche elle-même.
   bool get whole => wholeKinds.contains(kindOf);
 
+  /// La ligne du barème qui la paie : le type qu'il lui a donné, un appel, sinon « autre ».
+  String get pointsType {
+    final k = '${meta['type'] ?? ''}';
+    if (k != 'autre' && pointTypes.containsKey(k)) return k;
+    return call ? 'appel' : 'autre';
+  }
+
+  /// Points par unité réglés sur cette tâche-là ; null : ceux de son type.
+  int? get ownPoints => (meta['points'] as num?)?.toInt();
+
   /// Record du sprint : le plus de secondes tenues avant le premier « euh » (null si rien n'est noté).
   int? get best {
     final r = [for (final s in subs) if (s.noted) s.held!];
@@ -470,7 +494,9 @@ class Schedule {
   String? reviewedOn; // dimanche de la dernière revue faite
   List<String> sprints; // sprints créés : le lundi de chaque semaine
   int since; // les blocs commencés avant cet instant ne sont pas comptés
-  Map<String, int> coef; // points de valeur par unité, par type
+  Map<String, int> coef; // ancien barème des sprints, gardé tel quel dans le fichier
+  Map<String, int> typePts; // le barème : points par unité, par type de tâche
+  int typesAt; // dernier réglage du barème (ms) : à la fusion, le plus récent gagne
   Map<String, int> targets; // cible de points corrigée à la main, par sprint
   int targetKids; // cible d'une semaine avec enfants
   int targetFree; // cible d'une semaine sans enfants
@@ -494,6 +520,8 @@ class Schedule {
     this.since = 0,
     List<String>? sprints,
     Map<String, int>? coef,
+    Map<String, int>? types,
+    this.typesAt = 0,
     Map<String, int>? targets,
     this.targetKids = 70,
     this.targetFree = 90,
@@ -503,6 +531,7 @@ class Schedule {
   })  : spent = spent ?? [],
         closures = closures ?? {},
         coef = {for (final k in kinds.entries) k.key: coef?[k.key] ?? k.value.$3},
+        typePts = {for (final k in pointTypes.entries) k.key: types?[k.key] ?? k.value.$3},
         targets = targets ?? {},
         blocks = blocks ?? [],
         sprints = sprints ?? [],
@@ -529,6 +558,8 @@ class Schedule {
         since: ((j['since'] ?? 0) as num).toInt(),
         sprints: ((j['sprints'] ?? []) as List).map((e) => '$e').toList(),
         coef: _ints(j['points']?['coef']),
+        types: _ints(j['points']?['types']),
+        typesAt: ((j['points']?['typesAt'] ?? 0) as num).toInt(),
         targets: _ints(j['points']?['targets']),
         targetKids: ((j['points']?['kids'] ?? 70) as num).toInt(),
         targetFree: ((j['points']?['free'] ?? 90) as num).toInt(),
@@ -558,6 +589,8 @@ class Schedule {
         'sprints': sprints.toList()..sort(),
         'points': {
           'coef': {for (final k in kinds.keys) k: coef[k]},
+          'types': {for (final k in pointTypes.keys) k: typePts[k]},
+          'typesAt': typesAt,
           'targets': Map.fromEntries(
               targets.entries.toList()..sort((a, b) => a.key.compareTo(b.key))),
           'kids': targetKids,

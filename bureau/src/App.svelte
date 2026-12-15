@@ -1,8 +1,9 @@
 <script>
   import {
     app, sync, ymd, dateOf, addDays, weekStart, valueWeek, valueToday,
-    healthTotal, HEALTH, bonus, BONUS_EVERY, saveUi, valueBetween,
+    healthTotal, HEALTH, bonus, BONUS_EVERY, saveUi, valueBetween, kidsWeek,
   } from './lib/store.svelte.js';
+  import { weekHistory } from './lib/kpi.js';
   import Kpi from './lib/Kpi.svelte';
   import Sante from './lib/Sante.svelte';
   import Panier from './lib/Panier.svelte';
@@ -72,8 +73,11 @@
   const fmtDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const fmtShort = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
   const semaine = $derived(`${fmtShort.format(mon)} – ${fmtShort.format(addDays(mon, 6))}`);
-  // Les points de la semaine passée, pour situer celle-ci.
-  const before = $derived(valueBetween(addDays(mon, -7).getTime(), mon.getTime()));
+  // Avec ou sans enfants : une semaine ne se compare qu'à la dernière de la même sorte.
+  const kids = $derived(kidsWeek(mon));
+  const sort = $derived(kids ? 'avec enfants' : 'sans enfants');
+  const before = $derived(
+    weekHistory(addDays(mon, -7), 8).filter((w) => w.kids === kids && w.counted).at(-1)?.pts ?? null);
   // Une vue à la fois, choisie par les quatre icônes du bas.
   const TABS = [['jour', 'Tout'], ['agenda', 'Agenda'], ['notes', 'Notes'], ['kpi', 'KPI']];
   const view = $derived(TABS.some(([k]) => k === app.ui.focus) ? app.ui.focus : 'jour');
@@ -158,8 +162,9 @@
             <span class="ball">🏀</span>
             <div class="num">{#key value}<b>{value}</b>{/key}<span>pts {kpiBack === 0 ? 'cette semaine' : 'cette semaine-là'}</span></div>
             <div class="track">
-              <small>{kpiBack === 0 ? `+${valueToday()} aujourd'hui · ` : ''}{before === 0 ? 'première semaine comptée' : value === before ? "comme la semaine d'avant" : `${value > before ? '+' : ''}${value - before} vs la semaine d'avant`}</small>
+              <small>{kpiBack === 0 ? `+${valueToday()} aujourd'hui · ` : ''}{before == null ? `première semaine ${sort}` : value > before ? `+${value - before} vs la dernière ${sort}` : `dernière ${sort} : ${before} pts`}</small>
             </div>
+            <span class="chip" class:kids>{kids ? '👨‍👧 Avec enfants' : '🧘 Sans enfants'}</span>
             <span class="chip">🌱 Santé {sante}/{7 * HEALTH.length}</span>
           </div>
           <div>
@@ -285,6 +290,7 @@
   .score .track .bar { height: 10px; border-radius: 99px; background: var(--line); overflow: hidden; }
   .score .track .bar i { display: block; height: 100%; border-radius: 99px; background: var(--ok); transition: width .6s ease; }
   .score small { color: var(--sub); font-size: 12.5px; }
+  .score .chip.kids { border-color: #f59e0b; }
   .score .chip { color: var(--ink); font-weight: 800; font-size: 13.5px; white-space: nowrap; padding: 5px 10px; border-radius: 99px; border: 1px solid var(--line); }
   @keyframes bump { 0% { transform: scale(1.5); } 100% { transform: scale(1); } }
   .scroll { overflow: auto; flex: 1; min-height: 0; }

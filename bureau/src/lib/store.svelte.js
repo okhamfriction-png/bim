@@ -1,6 +1,6 @@
 // État de Bim sur le bureau : même fichier backlog.json que l'appli du téléphone
 // (dépôt GitHub privé), mêmes règles de fusion. Le bureau ne modifie que les tâches ;
-// l'agenda et les réglages de points sont lus tels quels.
+// l'agenda est lu tel quel. Seul réglage partagé qu'il écrit : le barème des points par type.
 
 export const PRIO = ['P0', 'P1', 'P2', 'P3', 'P4'];
 export const LANES = ['Non négociable', 'Important', 'Si le temps', 'Petite tâche', 'Parking'];
@@ -445,33 +445,101 @@ export const doneThisWeek = () => {
     .sort((a, b) => b.doneAt - a.doneAt);
 };
 
-// ---- Points de valeur ----
+// ---- Points : un barème par type de tâche, sans cible ----
+// On compte ce qui a été fait, c'est tout : le but est d'en faire le plus possible chaque
+// semaine, pas d'atteindre un chiffre. Mêmes règles que l'appli du téléphone (lib/store.dart).
 
-function deliveries(t) {
-  if (repeats(t)) return doneDays(t).map((d) => dateOf(d).getTime());
-  if (!subs(t).length || whole(t)) return t.status === 'done' ? [t.doneAt ?? t.updatedAt] : [];
-  return subs(t)
-    .filter((s) => s.done)
-    .map((s) => s.doneAt ?? t.doneAt ?? t.updatedAt);
+/** Le barème : [nom, ce qui compte pour une unité, points par unité par défaut], par type de
+ * tâche. « autre » : toute tâche à laquelle il n'a pas donné de type. */
+export const POINT_TYPES = {
+  video: ['Vidéo', 'par vidéo', 1],
+  micro: ['Micro-trottoir', 'par personne interrogée', 1],
+  maxime: ['Maxime de rue', 'par maxime', 2],
+  admin: ['Administratif', 'par tâche ou sous-tâche', 2],
+  appel: ['Appel', 'par appel', 1],
+  rappel: ['Rappel', 'par rappel', 1],
+  autre: ['Autres tâches', 'par tâche ou sous-tâche', 1],
+};
+/** La ligne du barème qui paie une tâche : son type choisi, un appel, sinon « autre ». */
+export const pointsType = (t) => {
+  const k = t.meta?.type;
+  if (k && k !== 'autre' && POINT_TYPES[k]) return k;
+  return t.call ? 'appel' : 'autre';
+};
+export const typePoints = (k) => Number(sched().points?.types?.[k] ?? POINT_TYPES[k]?.[2] ?? 1);
+/** Points par unité réglés sur cette tâche-là ; null : ceux de son type. */
+export const ownPoints = (t) => (Number.isFinite(t.meta?.points) ? Number(t.meta.points) : null);
+export const unitPoints = (t) => Math.min(99, Math.max(0, ownPoints(t) ?? typePoints(pointsType(t))));
+export function setOwnPoints(t, v) {
+  t.meta ??= {};
+  if (v == null) delete t.meta.points;
+  else t.meta.points = Math.min(99, Math.max(0, Math.round(v)));
+  touch(t);
 }
-/** Points gagnés entre deux instants (tout depuis toujours si from vaut 0).
- * Une tâche qui revient compte une unité par jour coché. */
-export function valueBetween(from, to) {
-  let n = 0;
-  for (const t of app.doc.tasks) {
-    if (t.deleted || !kindOf(t)) continue;
-    const ds = deliveries(t);
-    n += coefOf(t) * (from ? ds.filter((d) => d >= from && d < to).length : ds.length);
+/** Règle le barème d'un type. À la fusion, le côté qui l'a réglé en dernier gagne. */
+export function setTypePoints(k, v) {
+  if (!POINT_TYPES[k]) return;
+  const sc = (app.doc.schedule ??= {});
+  const p = (sc.points ??= {});
+  p.types = { ...Object.fromEntries(Object.keys(POINT_TYPES).map((x) => [x, typePoints(x)])), [k]: Math.min(20, Math.max(0, Math.round(v))) };
+  p.typesAt = Date.now();
+  sc.updatedAt = p.typesAt;
+  changed();
+}
+
+const noon = (day) => dateOf(day).getTime() + 12 * 3600000;
+/** Ce qu'une tâche a livré : des [instant, nombre d'unités].
+ * - elle compte en cochant : ce qu'il a noté ce jour-là (personnes interrogées, maximes,
+ *   vidéos) ; un jour coché sans compte vaut une unité ;
+ * - elle revient : une unité par jour coché ;
+ * - elle a des sous-tâches : une unité par sous-tâche cochée ;
+ * - sinon : une unité quand elle est faite. */
+export function deliveries(t) {
+  if (counts(t)) {
+    const n = t.meta?.nombres ?? {};
+    return [...new Set([...Object.keys(n), ...doneDays(t)])]
+      .filter((d) => d.length === 10)
+      .map((d) => [noon(d), n[d] == null ? 1 : Number(n[d]) || 0])
+      .filter(([, u]) => u > 0);
   }
-  return n;
+  if (repeats(t)) return doneDays(t).filter((d) => d.length === 10).map((d) => [noon(d), 1]);
+  const at = t.doneAt ?? t.updatedAt;
+  if (!subs(t).length) return t.status === 'done' ? [[at, 1]] : [];
+  const ds = subs(t).filter((x) => x.done).map((x) => [x.doneAt ?? at, 1]);
+  // Cochée d'un coup, sans passer par ses sous-tâches : elle compte une fois.
+  return ds.length || t.status !== 'done' ? ds : [[at, 1]];
 }
-/** Jetons bonus : un tous les 30 points de rue gagnés depuis le début, moins ceux dépensés. */
+/** Points gagnés entre deux instants, par type de tâche. */
+export function pointsBetween(from, to) {
+  const out = {};
+  for (const t of app.doc.tasks) {
+    if (t.deleted) continue;
+    const c = unitPoints(t);
+    if (!c) continue;
+    let n = 0;
+    for (const [at, u] of deliveries(t)) if (at >= from && at < to) n += u;
+    if (n) out[pointsType(t)] = (out[pointsType(t)] ?? 0) + n * c;
+  }
+  return out;
+}
+/** Points gagnés entre deux instants. */
+export const valueBetween = (from, to) =>
+  Object.values(pointsBetween(from, to)).reduce((a, b) => a + b, 0);
+/** L'instant de la toute première chose comptée, null si rien ne l'est encore. */
+export function firstPointAt() {
+  let first = null;
+  for (const t of app.doc.tasks) {
+    if (t.deleted || !unitPoints(t)) continue;
+    for (const [at] of deliveries(t)) if (first == null || at < first) first = at;
+  }
+  return first;
+}
+/** Jetons bonus : un tous les 30 points gagnés dans la rue (micro-trottoirs et maximes)
+ * depuis le début, moins ceux dépensés. */
 export const BONUS_EVERY = 30;
 export const bonus = () => {
-  let rue = 0;
-  for (const t of app.doc.tasks) {
-    if (!t.deleted && kindOf(t) === 'rue') rue += coefOf(t) * deliveries(t).length;
-  }
+  const all = pointsBetween(0, Number.MAX_SAFE_INTEGER);
+  const rue = (all.micro ?? 0) + (all.maxime ?? 0);
   const spent = sched().points?.spent?.length ?? 0;
   return { left: Math.max(0, Math.floor(rue / BONUS_EVERY) - spent), progress: rue % BONUS_EVERY };
 };
@@ -486,19 +554,6 @@ export const valueToday = () => {
   const a = new Date(d.getFullYear(), d.getMonth(), d.getDate());
   return valueBetween(a.getTime(), addDays(a, 1).getTime());
 };
-export const plannedIn = (s) =>
-  app.doc.tasks.filter((t) => !t.deleted && t.sprint === s).reduce((a, t) => a + plannedOf(t), 0);
-/** Le total affiché sous le score : tous les points engagés dans le sprint en cours.
- * La cible reste un repère à côté, elle ne borne plus la barre. */
-export const sprintTotal = (s) => plannedIn(s) || targetOf(s);
-export const p0In = (s) =>
-  app.doc.tasks.filter((t) => !t.deleted && t.sprint === s && t.priority === 0).length;
-export function targetOf(s) {
-  const p = sched().points ?? {};
-  if (p.targets?.[s] != null) return p.targets[s];
-  return kidsWeek(dateOf(s)) ? p.kids ?? 70 : p.free ?? 90;
-}
-
 // ---- Agenda (lecture seule) ----
 
 export function weekOf(d) {
@@ -868,16 +923,16 @@ const b64encode = (s) => {
   return btoa(bin);
 };
 const canon = (tasks) => JSON.stringify([...tasks].sort((a, b) => (a.id < b.id ? -1 : 1)));
-/** Ce que le bureau écrit dans l'agenda : les clôtures, les sprints créés par une clôture, les rappels. */
+/** Ce que le bureau écrit dans l'agenda : les clôtures, les sprints créés par une clôture, les rappels, le barème. */
 const canonSprints = (d) => {
   const c = d.schedule?.closures ?? {};
   const raps = (d.schedule?.events ?? []).filter((e) => e.rappel === true).map((e) => [e.id, e.at ?? 0]).sort();
-  return JSON.stringify([[...(d.schedule?.sprints ?? [])].sort(), Object.keys(c).sort().map((k) => [k, c[k].at ?? 0]), raps]);
+  return JSON.stringify([[...(d.schedule?.sprints ?? [])].sort(), Object.keys(c).sort().map((k) => [k, c[k].at ?? 0]), raps, d.schedule?.points?.typesAt ?? 0]);
 };
 
 /** Fusion par tâche : la version la plus récente gagne. L'agenda vient du dépôt, sauf les
  *  clôtures (pour un même sprint, la décision la plus récente l'emporte), les sprints et les
- *  rappels, réunis. */
+ *  rappels, réunis, et le barème des points (le dernier réglé). */
 function merge(remote) {
   const mine = new Map(app.doc.tasks.map((t) => [t.id, t]));
   const out = [];
@@ -903,6 +958,10 @@ function merge(remote) {
   const kept = [...raps.values()].filter((e) => !(e.deleted && (e.at ?? 0) < old)).sort((a, b) => (a.id < b.id ? -1 : 1));
   if (kept.length || (rs.events ?? []).length) schedule.events = [...kept, ...(rs.events ?? []).filter((e) => e.rappel !== true)];
   if (Object.keys(cl).length) schedule.closures = cl;
+  // Le barème des points : le côté qui l'a réglé en dernier.
+  if ((ls.points?.typesAt ?? 0) > (rs.points?.typesAt ?? 0)) {
+    schedule.points = { ...(rs.points ?? {}), types: ls.points.types, typesAt: ls.points.typesAt };
+  }
   if (canonSprints({ schedule }) !== canonSprints(remote)) schedule.updatedAt = Math.max(rs.updatedAt ?? 0, ls.updatedAt ?? 0);
   return { ...remote, tasks: out, schedule };
 }
