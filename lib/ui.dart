@@ -488,9 +488,9 @@ class _TaskSheetState extends State<TaskSheet> {
   }
 
   void save() {
-    final s = title.text.trim();
-    if (s.isEmpty) return;
     final t = widget.task;
+    final s = t == null ? cap(title.text.trim()) : title.text.trim();
+    if (s.isEmpty) return;
     final ls = links.text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
     final isCall = call && domain == 'Mission';
     if (t == null) {

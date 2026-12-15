@@ -46,6 +46,20 @@
   let rhythm = $state(false); // déplie les tâches qui reviennent un autre jour
   let { said = () => {} } = $props(); // le message court en bas de l'écran
   let adding = $state(''); // '' | 'tache' | 'rappel' : la saisie ouverte en bas
+  let need = $state(''); // 'tache' | 'rappel' : « + » pressé alors que rien n'est écrit
+  let field = $state(null); // le champ de la saisie ouverte
+
+  /** Ouvre ou referme une saisie. */
+  function openAdd(kind) {
+    adding = adding === kind ? '' : kind;
+    need = '';
+  }
+  /** « + » pressé sans rien d'écrit : le champ passe en rouge, dit quoi faire et prend le curseur. */
+  function nudge(kind) {
+    need = '';
+    requestAnimationFrame(() => (need = kind)); // rejoue le petit sursaut à chaque clic
+    field?.focus();
+  }
   let counting = $state(null); // la tâche dont on saisit le compte du jour
   let openSubs = $state(new Set()); // les sous-tâches dont le texte est déplié
   // Tout se remplit à la main : `writing` nomme les textes en cours d'écriture (ceux d'une
@@ -107,7 +121,7 @@
   const HOMES = { video: 'Contenu', micro: 'Contenu', maxime: 'Contenu', admin: 'Mission', appel: 'Mission', rappel: 'Personnel' };
   function addIt() {
     const title = cap(text.trim());
-    if (!title) return;
+    if (!title) return nudge('tache');
     addTask(title, {
       domain: HOMES[type] ?? 'Personnel',
       pickedOn: ymd(now),
@@ -125,7 +139,7 @@
   let rGenre = $state('perso');
   function addReminder() {
     const label = cap(rText.trim());
-    if (!label) return;
+    if (!label) return nudge('rappel');
     const [h, m] = rTime.split(':').map(Number);
     const e = saveReminder(null, label, now, h * 60 + m, rRepeat, { genre: rGenre, days: rDays, dom: rDom });
     // Un rappel qui revient part à son premier passage : s'il n'est pas pour aujourd'hui, il
@@ -330,18 +344,21 @@
     <!-- Les deux boutons d'ajout, en bas : une tâche ou un rappel, chacun avec son icône. -->
     <div class="two">
       <button class="big" class:on={adding === 'tache'} style="--c: var(--accent)"
-        onclick={() => (adding = adding === 'tache' ? '' : 'tache')}>
+        onclick={() => openAdd('tache')}>
         {adding === 'tache' ? '✕' : '✅'} Tâche
       </button>
       <button class="big" class:on={adding === 'rappel'} style="--c: {typeColor('rappel')}"
-        onclick={() => (adding = adding === 'rappel' ? '' : 'rappel')}>
+        onclick={() => openAdd('rappel')}>
         {adding === 'rappel' ? '✕' : '🔔'} Rappel
       </button>
     </div>
     {#if adding === 'tache'}
       <div class="add">
-        <input use:focusNow placeholder="Ce qu'il y a à faire" bind:value={text} onkeydown={(e) => e.key === 'Enter' && addIt()} />
-        <button class="plus" onclick={addIt} aria-label="Ajouter la tâche">+</button>
+        <input class="field" class:need={need === 'tache'} bind:this={field} use:focusNow
+          placeholder={need === 'tache' ? "Écris d'abord ta tâche ici" : 'Écris ta tâche ici'}
+          bind:value={text} oninput={() => (need = '')} onkeydown={(e) => e.key === 'Enter' && addIt()} />
+        <!-- Pâle tant que rien n'est écrit : il attend le texte. -->
+        <button class="plus" class:idle={!text.trim()} onclick={addIt} aria-label="Ajouter la tâche" title="Ajouter la tâche">+</button>
       </div>
       <div class="types" use:reveal>
         {#each TYPE_ORDER as k}
@@ -354,9 +371,11 @@
     {/if}
     {#if adding === 'rappel'}
       <div class="add">
-        <input use:focusNow placeholder="Ce dont il faut se souvenir" bind:value={rText} onkeydown={(e) => e.key === 'Enter' && addReminder()} />
+        <input class="field" class:need={need === 'rappel'} bind:this={field} use:focusNow
+          placeholder={need === 'rappel' ? "Écris d'abord ton rappel ici" : 'Écris ton rappel ici'}
+          bind:value={rText} oninput={() => (need = '')} onkeydown={(e) => e.key === 'Enter' && addReminder()} />
         <input class="time" type="time" bind:value={rTime} aria-label="Heure du rappel" />
-        <button class="plus" onclick={addReminder} aria-label="Ajouter le rappel">+</button>
+        <button class="plus" class:idle={!rText.trim()} onclick={addReminder} aria-label="Ajouter le rappel" title="Ajouter le rappel">+</button>
       </div>
       <!-- Quand il revient : une fois, certains jours de la semaine, ou un jour du mois. -->
       <div class="when2"><Rythme bind:repeat={rRepeat} bind:days={rDays} bind:dom={rDom} from={now} /></div>
@@ -441,6 +460,15 @@
   .add input { flex: 1; min-width: 0; background: none; border: none; font: inherit; color: inherit; padding: 6px 0; }
   .add input:focus { outline: none; }
   .add .time { flex: none; width: 92px; color: var(--sub); }
+  /* Le champ où l'on écrit : encadré, pour qu'on voie où écrire. */
+  .add .field { background: var(--card); border: 1.5px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+  .add .field::placeholder { color: var(--sub); font-weight: 600; }
+  .add .field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+  /* « + » pressé à vide : cadre rouge, consigne, et un petit sursaut. */
+  .add .field.need { border-color: #ef4444; box-shadow: 0 0 0 3px color-mix(in srgb, #ef4444 18%, transparent); animation: sursaut .35s; }
+  .add .field.need::placeholder { color: #ef4444; }
+  @keyframes sursaut { 20% { transform: translateX(-5px); } 50% { transform: translateX(5px); } 80% { transform: translateX(-3px); } }
+  .plus.idle { opacity: .45; }
   .when2 { padding: 2px 12px 10px; }
   .plus { width: 30px; height: 30px; border-radius: 50%; border: none; background: var(--accent); color: #1c1917;
           font-size: 20px; line-height: 1; cursor: pointer; flex: none; }

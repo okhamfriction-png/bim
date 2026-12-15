@@ -118,27 +118,24 @@ class WeekPoints extends StatelessWidget {
       listenable: store,
       builder: (context, _) {
         final p = Pal.of(context);
-        const g = Color(0xFFEA580C); // l'orange du ballon, celui du panier marqué à chaque point
+        const g = Color(0xFF16A34A);
+        // Le nombre, puis le ballon : « 3 ballons ». Pas de mot, le ballon dit ce qu'on compte.
         return Tooltip(
           message: 'Points de la semaine · +${store.valueToday} aujourd\'hui',
           child: Material(
-            color: Color.alphaBlend(const Color(0xFFF97316).withValues(alpha: .14), p.card),
+            color: Color.alphaBlend(g.withValues(alpha: .13), p.card),
             borderRadius: BorderRadius.circular(99),
             child: InkWell(
               borderRadius: BorderRadius.circular(99),
               onTap: onTap,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(9, 5, 12, 5),
+                padding: const EdgeInsets.fromLTRB(13, 5, 10, 5),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.sports_basketball_rounded, size: 20, color: Color(0xFFF97316)),
-                  const SizedBox(width: 5),
                   Text('${store.valueWeek}',
                       style: const TextStyle(
                           fontSize: 18, height: 1.1, fontWeight: FontWeight.w900, color: g)),
                   const SizedBox(width: 5),
-                  Text(store.valueWeek < 2 ? 'point' : 'points',
-                      style: TextStyle(
-                          fontSize: 13.5, height: 1.1, fontWeight: FontWeight.w800, color: p.ink)),
+                  const Icon(Icons.sports_basketball_rounded, size: 20, color: Color(0xFFF97316)),
                 ]),
               ),
             ),
@@ -365,6 +362,9 @@ class _Journee extends StatefulWidget {
 class _JourneeState extends State<_Journee> {
   final task = TextEditingController();
   final remind = TextEditingController();
+  final taskFocus = FocusNode();
+  final remindFocus = FocusNode();
+  String need = ''; // 'tache' | 'rappel' : « + » pressé alors que rien n'est écrit
   String type = 'video';
   String repeat = '';
   List<int> rDays = []; // chaque semaine : les jours choisis, 1 = lundi … 7 = dimanche
@@ -376,8 +376,18 @@ class _JourneeState extends State<_Journee> {
 
   /// Déplie ou replie une saisie. Elle s'ouvre tout en bas de la carte, là où flottent les
   /// icônes : on fait monter la liste pour qu'elle soit entière au-dessus d'elles.
+  /// « + » pressé sans rien d'écrit : le champ passe en rouge, dit quoi faire et prend le curseur.
+  void nudge(String kind) {
+    HapticFeedback.heavyImpact();
+    setState(() => need = kind);
+    (kind == 'tache' ? taskFocus : remindFocus).requestFocus();
+  }
+
   void open(String key) {
-    setState(() => adding = adding == key ? '' : key);
+    setState(() {
+      adding = adding == key ? '' : key;
+      need = '';
+    });
     if (adding.isNotEmpty) reveal();
   }
 
@@ -412,12 +422,17 @@ class _JourneeState extends State<_Journee> {
     store.removeListener(_refresh);
     task.dispose();
     remind.dispose();
+    taskFocus.dispose();
+    remindFocus.dispose();
     super.dispose();
   }
 
   void addTask() {
     final title = cap(task.text.trim());
-    if (title.isEmpty) return;
+    if (title.isEmpty) {
+      nudge('tache');
+      return;
+    }
     HapticFeedback.mediumImpact();
     const homes = {
       'video': 'Contenu',
@@ -440,7 +455,10 @@ class _JourneeState extends State<_Journee> {
 
   void addRemind() {
     final label = cap(remind.text.trim());
-    if (label.isEmpty) return;
+    if (label.isEmpty) {
+      nudge('rappel');
+      return;
+    }
     HapticFeedback.mediumImpact();
     final e = store.saveReminder(null, label, DateTime.now(), time.hour * 60 + time.minute,
         repeat: repeat, genre: genre, days: rDays, dom: rDom);
@@ -491,6 +509,24 @@ class _JourneeState extends State<_Journee> {
     final back =
         store.tasks.where((t) => !t.deleted && t.repeats && !today.contains(t)).toList();
     final done = store.doneToday.where((t) => !today.contains(t)).toList();
+
+    // Le champ d'une saisie : encadré, pour qu'on voie où écrire. « + » pressé à vide : cadre
+    // rouge et consigne à la place de l'indice.
+    InputDecoration field(String kind, String hint, String ask) {
+      final miss = need == kind;
+      final red = miss
+          ? OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: prioColors[0], width: 1.5))
+          : null;
+      return InputDecoration(
+        isDense: true,
+        enabledBorder: red,
+        focusedBorder: red,
+        hintText: miss ? ask : hint,
+        hintStyle: TextStyle(color: miss ? prioColors[0] : p.sub, fontWeight: FontWeight.w600),
+      );
+    }
 
     // Le bouton d'un ajout : son icône, son nom, sa couleur. Il déplie la saisie dessous.
     Widget addButton(String key, String label, IconData icon, Color color) {
@@ -555,24 +591,24 @@ class _JourneeState extends State<_Journee> {
                 Expanded(
                   child: TextField(
                     controller: task,
+                    focusNode: taskFocus,
                     autofocus: true,
+                    onChanged: (_) => setState(() => need = ''),
                     // Le champ monte avec ce qui est dessous (les types), au-dessus des icônes.
                     scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, dockSpace + 96),
                     textCapitalization: TextCapitalization.sentences,
                     textInputAction: TextInputAction.done,
                     onSubmitted: (_) => addTask(),
                     style: TextStyle(fontSize: 15, color: p.ink),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      border: InputBorder.none,
-                      hintText: 'Ce qu\'il y a à faire',
-                      hintStyle: TextStyle(color: p.sub, fontWeight: FontWeight.w600),
-                    ),
+                    decoration: field('tache', 'Écris ta tâche ici', 'Écris d\'abord ta tâche ici'),
                   ),
                 ),
                 IconButton(
                   onPressed: addTask,
-                  icon: Icon(Icons.add_circle_rounded, color: p.accent, size: 28),
+                  tooltip: 'Ajouter la tâche',
+                  // Pâle tant que rien n'est écrit : il attend le texte.
+                  icon: Icon(Icons.add_circle_rounded,
+                      color: p.accent.withValues(alpha: task.text.trim().isEmpty ? .45 : 1), size: 28),
                   visualDensity: VisualDensity.compact,
                 ),
               ]),
@@ -606,7 +642,9 @@ class _JourneeState extends State<_Journee> {
                 Expanded(
                   child: TextField(
                     controller: remind,
+                    focusNode: remindFocus,
                     autofocus: true,
+                    onChanged: (_) => setState(() => need = ''),
                     // Le champ monte avec ce qui est dessous (rythme, jours, genre), au-dessus
                     // des icônes.
                     scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, dockSpace + 210),
@@ -614,12 +652,8 @@ class _JourneeState extends State<_Journee> {
                     textInputAction: TextInputAction.done,
                     onSubmitted: (_) => addRemind(),
                     style: TextStyle(fontSize: 15, color: p.ink),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      border: InputBorder.none,
-                      hintText: 'Ce dont il faut se souvenir',
-                      hintStyle: TextStyle(color: p.sub, fontWeight: FontWeight.w600),
-                    ),
+                    decoration:
+                        field('rappel', 'Écris ton rappel ici', 'Écris d\'abord ton rappel ici'),
                   ),
                 ),
                 TextButton(
@@ -632,7 +666,9 @@ class _JourneeState extends State<_Journee> {
                 ),
                 IconButton(
                   onPressed: addRemind,
-                  icon: Icon(Icons.add_circle_rounded, color: c, size: 28),
+                  tooltip: 'Ajouter le rappel',
+                  icon: Icon(Icons.add_circle_rounded,
+                      color: c.withValues(alpha: remind.text.trim().isEmpty ? .45 : 1), size: 28),
                   visualDensity: VisualDensity.compact,
                 ),
               ]),
