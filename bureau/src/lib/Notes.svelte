@@ -316,7 +316,7 @@
     border: 1.5px solid var(--line); border-radius: 99px; padding: 5px 11px; font-size: 13px; font-weight: 600; white-space: nowrap;
   }
   .cats button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, transparent); font-weight: 800; }
-  .scroll { overflow: auto; flex: 1; min-height: 0; padding: 0 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .scroll { overflow: auto; flex: 1; min-height: 0; padding: 0 12px 96px; display: flex; flex-direction: column; gap: 10px; }
   .empty { padding: 30px; text-align: center; }
   article { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; flex: none; }
   .title { display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; padding: 9px 12px; background: var(--soft); }

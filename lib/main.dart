@@ -160,7 +160,10 @@ class _ShellState extends State<Shell> {
     return ListenableBuilder(
       listenable: Listenable.merge([store, notes, consignes]),
       builder: (context, _) => Scaffold(
+        // L'écran va jusqu'en bas : les icônes flottent par-dessus, sans bande derrière elles.
+        extendBody: true,
         body: SafeArea(
+          bottom: false,
           child: Stack(children: [
           Center(
             child: ConstrainedBox(
@@ -254,7 +257,7 @@ class _ShellState extends State<Shell> {
           const Positioned.fill(child: PanierOverlay()),
           ]),
         ),
-        // Les quatre vues : une pastille qui flotte en bas, la même qu'au bureau.
+        // Les quatre vues : quatre icônes qui survolent l'écran, les mêmes qu'au bureau.
         bottomNavigationBar: SafeArea(
           top: false,
           child: Padding(
@@ -277,7 +280,7 @@ class _Dock extends StatelessWidget {
   const _Dock({required this.index, required this.onTap});
 
   static const _items = [
-    (Icons.bolt_rounded, 'Tout'),
+    (Icons.checklist_rounded, 'Ordre du jour'),
     (Icons.calendar_month_rounded, 'Agenda'),
     (Icons.sticky_note_2_rounded, 'Notes'),
     (Icons.insights_rounded, 'KPI'),
@@ -286,52 +289,39 @@ class _Dock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
-    return Container(
-      padding: const EdgeInsets.all(6),
-      decoration: BoxDecoration(
-        color: p.card,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: p.line),
-        boxShadow: const [
-          BoxShadow(color: Color(0x29000000), blurRadius: 24, offset: Offset(0, 8)),
-        ],
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        for (final (i, (icon, label)) in _items.indexed)
-          Padding(
-            padding: EdgeInsets.only(left: i == 0 ? 0 : 4),
+    // Pas de barre ni de bloc : chaque icône est seule sur son rond, posée sur l'écran.
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      for (final (i, (icon, label)) in _items.indexed)
+        Padding(
+          padding: EdgeInsets.only(left: i == 0 ? 0 : 16),
+          child: Tooltip(
+            message: label,
             child: Semantics(
               button: true,
               selected: i == index,
+              label: label,
               child: Material(
-                color: i == index ? p.accent : Colors.transparent,
-                borderRadius: BorderRadius.circular(18),
+                color: i == index ? p.accent : p.card.withValues(alpha: .94),
+                shape: CircleBorder(
+                    side: BorderSide(color: i == index ? Colors.transparent : p.line)),
+                elevation: 7,
+                shadowColor: const Color(0x66000000),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(18),
+                  customBorder: const CircleBorder(),
                   onTap: () {
                     HapticFeedback.selectionClick();
                     onTap(i);
                   },
                   child: SizedBox(
-                    width: 72,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(0, 8, 0, 6),
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(icon, size: 24, color: i == index ? p.onAccent : p.sub),
-                        const SizedBox(height: 2),
-                        Text(label,
-                            style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                color: i == index ? p.onAccent : p.sub)),
-                      ]),
-                    ),
+                    width: 52,
+                    height: 52,
+                    child: Icon(icon, size: 25, color: i == index ? p.onAccent : p.ink),
                   ),
                 ),
               ),
             ),
           ),
-      ]),
-    );
+        ),
+    ]);
   }
 }

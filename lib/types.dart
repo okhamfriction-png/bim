@@ -1,4 +1,4 @@
-// Les six types de tâche de l'écran Tout : une icône, une couleur, et ce qu'on voit quand on
+// Les six types de tâche de l'ordre du jour : une icône, une couleur, et ce qu'on voit quand on
 // déplie la tâche. Les types de points (`kinds`, dans models.dart) servent au score du sprint
 // et vivent à part : ici on ne décrit que ce qui se lit d'un coup d'œil.
 import 'package:flutter/material.dart';

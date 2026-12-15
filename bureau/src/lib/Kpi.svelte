@@ -69,10 +69,10 @@
   {/if}
 
   <div class="tiles">
-    <div class="tile"><small>Faites</small><b class="ok">{k.totalDone}</b><small>{span}</small></div>
+    <div class="tile"><small>Faites</small><b class="ok">{k.totalDone}</b><small>{span[0].toUpperCase() + span.slice(1)}</small></div>
     <div class="tile"><small>Créées</small><b>{k.totalCreated}</b><small>{rate == null ? '' : `${rate} % de faites`}</small></div>
-    <div class="tile"><small>Points</small><b>{k.totalPoints}</b><small>{span}</small></div>
-    <div class="tile"><small>Délai médian</small><b>{days(median(k.lead))}</b><small>création → fait</small></div>
+    <div class="tile"><small>Points</small><b>{k.totalPoints}</b><small>{span[0].toUpperCase() + span.slice(1)}</small></div>
+    <div class="tile"><small>Délai médian</small><b>{days(median(k.lead))}</b><small>Création → fait</small></div>
     <div class="tile"><small>Ouvertes</small><b>{k.open}</b><small>{k.parked} au parking</small></div>
     <div class="tile"><small>Abandonnées</small><b class:bad={k.totalDropped > 0}>{k.totalDropped}</b></div>
   </div>
@@ -147,7 +147,7 @@
 </div>
 
 <style>
-  .scroll { overflow: auto; flex: 1; min-height: 0; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .scroll { overflow: auto; flex: 1; min-height: 0; padding: 12px 12px 96px; display: flex; flex-direction: column; gap: 10px; }
   /* Sur un grand écran, les courbes gardent une taille lisible. */
   .scroll > :global(*) { width: 100%; max-width: 760px; align-self: center; }
   .seg { display: flex; gap: 2px; padding: 3px; background: var(--line); border-radius: 11px; flex: none; }

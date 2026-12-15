@@ -79,6 +79,9 @@ const monthNames = [
 ];
 
 String cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+
+/// Ce qu'une liste laisse libre en bas, pour que sa fin passe au-dessus des icônes qui flottent.
+const dockSpace = 104.0;
 String longDate(DateTime d) =>
     '${cap(dayNames[d.weekday - 1])} ${d.day} ${monthNames[d.month - 1]}';
 String hm(int minutes) {
@@ -699,7 +702,7 @@ class _TaskSheetState extends State<TaskSheet> {
             controller: unit,
             style: TextStyle(fontSize: 15, color: p.ink),
             decoration: InputDecoration(
-                hintText: 'approches, maximes, vidéos… (facultatif)',
+                hintText: 'Approches, maximes, vidéos… (facultatif)',
                 hintStyle: TextStyle(color: p.sub)),
           ),
         ),
@@ -710,7 +713,7 @@ class _TaskSheetState extends State<TaskSheet> {
             keyboardType: TextInputType.number,
             style: TextStyle(fontSize: 15, color: p.ink),
             decoration:
-                InputDecoration(hintText: 'par jour', hintStyle: TextStyle(color: p.sub)),
+                InputDecoration(hintText: 'Par jour', hintStyle: TextStyle(color: p.sub)),
           ),
         ),
       ]),

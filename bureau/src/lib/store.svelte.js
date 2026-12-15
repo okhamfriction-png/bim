@@ -381,9 +381,12 @@ export function deadlineLabel(t) {
   return `avant le ${d.getDate()} ${MOIS[d.getMonth()]}`;
 }
 
-/** Les tâches du jour : appels, tâches mises au jour ou écrites aujourd'hui, et celles qui reviennent. */
+/** Le To do. Deux sortes de tâches s'y côtoient : les éphémères, qui reviennent ce jour-là et
+ *  repartent le soir (le micro-trottoir du jour), et les persistantes, qui restent tant
+ *  qu'elles ne sont pas faites (la compta). Rien n'attend ailleurs : il n'y a pas de « plus
+ *  tard ». Les appels passent devant, puis ce qui revient, puis ce qui a une date, par
+ *  échéance, puis le reste ; le parking ferme la marche. */
 export function todayTasks(day = new Date(app.now)) {
-  const today = ymd(day);
   const back = [];
   const rep = [];
   for (const t of app.doc.tasks) {
@@ -392,25 +395,15 @@ export function todayTasks(day = new Date(app.now)) {
       if (dueOn(t, day)) rep.push(t);
       continue;
     }
-    if (!isOpen(t) || parked(t)) continue;
-    const born = ymd(new Date(t.createdAt ?? app.now));
-    if (t.call || t.pickedOn === today || born === today) back.push(t);
+    if (isOpen(t)) back.push(t);
   }
-  back.sort(order);
+  const rank = (t) => (t.call ? 0 : parked(t) ? 3 : runs(t) ? 1 : 2);
+  back.sort((a, b) =>
+    rank(a) - rank(b)
+    || (runs(a) && runs(b) && deadlineOf(a) !== deadlineOf(b) ? (deadlineOf(a) < deadlineOf(b) ? -1 : 1) : 0)
+    || order(a, b));
   rep.sort(order);
   return [...back.filter((t) => t.call), ...rep, ...back.filter((t) => !t.call)];
-}
-
-/** Tout ce qui attend : les tâches simples qui ne sont pas du jour. */
-export function waiting() {
-  const today = ymd(new Date(app.now));
-  return app.doc.tasks
-    .filter((t) => {
-      if (t.deleted || !isOpen(t) || repeats(t)) return false;
-      const born = ymd(new Date(t.createdAt ?? app.now));
-      return !(t.call || t.pickedOn === today || born === today);
-    })
-    .sort(order);
 }
 
 export const isDone = (t, day = new Date(app.now)) =>
@@ -468,13 +461,13 @@ export const doneThisWeek = () => {
 /** Le barème : [nom, ce qui compte pour une unité, points par unité par défaut], par type de
  * tâche. « autre » : toute tâche à laquelle il n'a pas donné de type. */
 export const POINT_TYPES = {
-  video: ['Vidéo', 'par vidéo', 1],
-  micro: ['Micro-trottoir', 'par personne interrogée', 1],
-  maxime: ['Maxime de rue', 'par maxime', 2],
-  admin: ['Administratif', 'par tâche ou sous-tâche', 2],
-  appel: ['Appel', 'par appel', 1],
-  rappel: ['Rappel', 'par rappel', 1],
-  autre: ['Autres tâches', 'par tâche ou sous-tâche', 1],
+  video: ['Vidéo', 'Par vidéo', 1],
+  micro: ['Micro-trottoir', 'Par personne interrogée', 1],
+  maxime: ['Maxime de rue', 'Par maxime', 2],
+  admin: ['Administratif', 'Par tâche ou sous-tâche', 2],
+  appel: ['Appel', 'Par appel', 1],
+  rappel: ['Rappel', 'Par rappel', 1],
+  autre: ['Autres tâches', 'Par tâche ou sous-tâche', 1],
 };
 /** La ligne du barème qui paie une tâche : son type choisi, un appel, sinon « autre ». */
 export const pointsType = (t) => {

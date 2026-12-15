@@ -135,7 +135,7 @@ class _NotesScreenState extends State<NotesScreen> {
         builder: (context, _) {
           final p = Pal.of(context);
           if (!notes.unlocked) {
-            return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+            return ListView(padding: const EdgeInsets.only(bottom: dockSpace), children: [
               const CoursesPanel(),
               // Pas relié : le coffre existe peut-être ailleurs, on n'en crée pas un second.
               if (!store.linked && !notes.exists) const _LinkFirst() else _Gate(create: !notes.exists),
@@ -155,7 +155,7 @@ class _NotesScreenState extends State<NotesScreen> {
           final cats = notes.cats;
           final pinned = [for (final n in all) if (n.pinned) n];
 
-          return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+          return ListView(padding: const EdgeInsets.only(bottom: dockSpace), children: [
             const CoursesPanel(),
             // La barre du haut : le dossier ouvert avec sa flèche de retour, ou le coffre.
             Padding(

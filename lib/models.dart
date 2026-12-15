@@ -37,13 +37,13 @@ const kinds = <String, (String, String, int)>{
 /// une vidéo), sinon une sous-tâche cochée, sinon la tâche elle-même. `autre` : toute tâche
 /// à laquelle il n'a pas donné de type. Pas de cible : on compte, c'est tout.
 const pointTypes = <String, (String, String, int)>{
-  'video': ('Vidéo', 'par vidéo', 1),
-  'micro': ('Micro-trottoir', 'par personne interrogée', 1),
-  'maxime': ('Maxime de rue', 'par maxime', 2),
-  'admin': ('Administratif', 'par tâche ou sous-tâche', 2),
-  'appel': ('Appel', 'par appel', 1),
-  'rappel': ('Rappel', 'par rappel', 1),
-  'autre': ('Autres tâches', 'par tâche ou sous-tâche', 1),
+  'video': ('Vidéo', 'Par vidéo', 1),
+  'micro': ('Micro-trottoir', 'Par personne interrogée', 1),
+  'maxime': ('Maxime de rue', 'Par maxime', 2),
+  'admin': ('Administratif', 'Par tâche ou sous-tâche', 2),
+  'appel': ('Appel', 'Par appel', 1),
+  'rappel': ('Rappel', 'Par rappel', 1),
+  'autre': ('Autres tâches', 'Par tâche ou sous-tâche', 1),
 };
 
 /// Types payés une seule fois, quand la tâche entière est validée : ses sous-tâches

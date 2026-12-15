@@ -1,18 +1,21 @@
 <script>
-  // Cocher une tâche qui compte : on ne dit pas « fait », on dit combien. Le nombre et ce
-  // qu'on en retient sont gardés jour par jour, et c'est eux que lisent les KPI.
-  import { countUnit, countGoal, countOn, noteOn, setCount } from './store.svelte.js';
+  // Cocher une tâche qui compte : on ne dit pas « fait », on dit combien. Le nombre est gardé
+  // jour par jour, et c'est lui que lisent les KPI.
+  import { countUnit, countGoal, countOn, setCount } from './store.svelte.js';
   import { typeColor, typeOf } from './types.js';
 
   let { task, day, close } = $props();
-  let n = $state(countOn(task, day));
-  let note = $state(noteOn(task, day));
+  // Ouvert pour cocher : on part de 1, pas de zéro.
+  let n = $state(countOn(task, day) || 1);
   const c = typeColor(typeOf(task));
   const goal = countGoal(task);
-  const quick = [...new Set([0, 1, 5, 10, ...(goal ? [goal] : []), 20, 50])].sort((a, b) => a - b);
+  // Les raccourcis : jusqu'à 50 pour le micro-trottoir, où l'on aborde beaucoup de monde ;
+  // jusqu'à 10 pour le reste.
+  const quick = [...new Set([...(typeOf(task) === 'micro' ? [1, 5, 10, 20, 50] : [1, 2, 5, 10]), ...(goal ? [goal] : [])])]
+    .sort((a, b) => a - b);
 
-  function save(value = n) {
-    setCount(task, value, day, note);
+  function save() {
+    setCount(task, n, day);
     close();
   }
 </script>
@@ -31,13 +34,10 @@
       <button class:on={n === v} style="--c: {c}" onclick={() => (n = v)}>{v}</button>
     {/each}
   </div>
-  <h4>Ce qui s'est passé</h4>
-  <textarea rows="3" bind:value={note} placeholder="Ce qui a marché, ce qui a raté (facultatif)"></textarea>
   <div class="actions">
-    <button class="btn" onclick={() => save(0)}>Rien fait</button>
-    <span class="grow"></span>
     <button class="btn" onclick={close}>Annuler</button>
-    <button class="btn primary" onclick={() => save()}>Enregistrer</button>
+    <span class="grow"></span>
+    <button class="btn primary" onclick={save}>Enregistrer</button>
   </div>
 </div>
 
@@ -49,7 +49,6 @@
     border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 6px;
   }
   h3 { margin: 0; font-size: 17px; }
-  h4 { margin: 14px 0 4px; font-size: 11px; letter-spacing: .6px; text-transform: uppercase; color: var(--sub); }
   p { margin: 0; }
   .big { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 14px 0 6px; }
   .big b { min-width: 96px; text-align: center; font-size: 44px; line-height: 1; color: var(--c); }

@@ -283,10 +283,10 @@ class SemainePanel extends StatelessWidget {
             Text(
                 // Un repère, pas une cible : devant, on le dit ; sinon on rappelle le chiffre.
                 before == null
-                    ? 'première semaine $sort'
+                    ? 'Première semaine $sort'
                     : (diff > 0
                         ? '+$diff vs la dernière $sort'
-                        : 'dernière $sort : $before pts'),
+                        : 'Dernière $sort : $before pts'),
                 style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
@@ -441,7 +441,7 @@ class _KpiPageState extends State<KpiPage> {
           final body = Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 640),
-                child: ListView(padding: const EdgeInsets.only(bottom: 28), children: [
+                child: ListView(padding: const EdgeInsets.only(bottom: dockSpace), children: [
                   // La semaine regardée, qui se boucle toute seule le dimanche à minuit.
                   SemainePanel(back: back),
                   Padding(
@@ -533,11 +533,11 @@ class _KpiPageState extends State<KpiPage> {
                       crossAxisSpacing: 8,
                       childAspectRatio: 1.18,
                       children: [
-                        tile('Faites', '${k.totalDone}', span, _ok),
+                        tile('Faites', '${k.totalDone}', cap(span), _ok),
                         tile('Créées', '${k.totalCreated}',
                             rate == null ? null : '$rate % de faites'),
-                        tile('Points', '${k.totalPoints}', span),
-                        tile('Délai médian', Kpi.days(Kpi.median(k.lead)), 'création → fait'),
+                        tile('Points', '${k.totalPoints}', cap(span)),
+                        tile('Délai médian', Kpi.days(Kpi.median(k.lead)), 'Création → fait'),
                         tile('Ouvertes', '${k.open}', '${k.parked} au parking'),
                         tile('Abandonnées', '${k.totalDropped}', null,
                             k.totalDropped > 0 ? prioColors[0] : null),

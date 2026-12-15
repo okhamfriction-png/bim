@@ -8,7 +8,7 @@
   import Note from './Note.svelte';
   import { TYPE_ORDER, typeOf, typeName, typeIcon } from './types.js';
 
-  // `bare` : la fiche seule, sans sa ligne, posée sous une tâche dépliée de l'écran Tout.
+  // `bare` : la fiche seule, sans sa ligne, posée sous une tâche dépliée de l'ordre du jour.
   let { t, drag = true, bare = false, onclose = null } = $props();
   let open = $state(false);
   let editing = $state(false); // descriptif : édition tant que le champ a le focus
@@ -250,7 +250,7 @@
             {#if ownPoints(t) != null}
               <button class="btn" type="button" onclick={() => setOwnPoints(t, null)}>Revenir aux {typePoints(pointsType(t))} du type</button>
             {:else}
-              <small class="hint">ceux de son type</small>
+              <small class="hint">Ceux de son type</small>
             {/if}
           </span>
         </label>

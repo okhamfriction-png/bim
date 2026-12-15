@@ -1,4 +1,4 @@
-// L'écran Tout : ce qu'il y a à faire aujourd'hui, de haut en bas et en deux secondes.
+// L'ordre du jour : ce qu'il y a à faire aujourd'hui, de haut en bas et en deux secondes.
 // 1. la date et l'agenda du jour, 2. la journée (rappels et tâches dans une seule liste,
 // les deux boutons d'ajout en bas), 3. la santé, repliée sur la journée.
 // Pas de blocs de priorité, pas de fiche : une tâche tient sur une ligne, et un appui la
@@ -95,7 +95,7 @@ class ToutScreen extends StatelessWidget {
   const ToutScreen({super.key});
   @override
   Widget build(BuildContext context) => ListView(
-        padding: const EdgeInsets.only(top: 2, bottom: 28),
+        padding: const EdgeInsets.only(top: 2, bottom: dockSpace),
         children: const [
           _NotLinked(),
           _CutQuestion(),
@@ -118,7 +118,7 @@ class WeekPoints extends StatelessWidget {
         final p = Pal.of(context);
         const g = Color(0xFF16A34A);
         return Tooltip(
-          message: 'Points gagnés depuis lundi · +${store.valueToday} aujourd\'hui',
+          message: 'Points de la semaine · +${store.valueToday} aujourd\'hui',
           child: Material(
             color: Color.alphaBlend(g.withValues(alpha: .13), p.card),
             borderRadius: BorderRadius.circular(99),
@@ -134,23 +134,9 @@ class WeekPoints extends StatelessWidget {
                       style: const TextStyle(
                           fontSize: 18, height: 1.1, fontWeight: FontWeight.w900, color: g)),
                   const SizedBox(width: 5),
-                  Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('pts',
-                            style: TextStyle(
-                                fontSize: 12.5,
-                                height: 1.05,
-                                fontWeight: FontWeight.w800,
-                                color: p.ink)),
-                        Text('cette semaine',
-                            style: TextStyle(
-                                fontSize: 10,
-                                height: 1.1,
-                                fontWeight: FontWeight.w700,
-                                color: p.sub)),
-                      ]),
+                  Text(store.valueWeek < 2 ? 'point' : 'points',
+                      style: TextStyle(
+                          fontSize: 13.5, height: 1.1, fontWeight: FontWeight.w800, color: p.ink)),
                 ]),
               ),
             ),
@@ -228,7 +214,10 @@ class _CutQuestion extends StatelessWidget {
 class _Agenda extends StatelessWidget {
   const _Agenda();
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: store, builder: (context, _) => _card(context));
+
+  Widget _card(BuildContext context) {
     final p = Pal.of(context);
     final now = DateTime.now();
     final m = now.hour * 60 + now.minute;
@@ -241,13 +230,16 @@ class _Agenda extends StatelessWidget {
       for (final e in events)
         ((e['start'] as num).toInt(), (e['start'] as num).toInt(), '${e['label']}', false),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
+    // Les rappels arrivent ici, le jour dit : ceux d'avant restés ouverts, puis ceux du jour.
+    final reminders = store.remindersToday;
+    final bell = typeColor('rappel');
 
     return Panel(
       margin: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-      header: PanelHead(cap(longDate(now)),
-          icon: Icons.schedule_rounded, color: p.accent, count: '${lines.length} créneau${lines.length > 1 ? 'x' : ''}'),
+      header: PanelHead('Agenda du jour',
+          icon: Icons.schedule_rounded, color: p.accent, count: cap(longDate(now))),
       children: [
-        if (lines.isEmpty)
+        if (lines.isEmpty && reminders.isEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
             child: Text('Rien de prévu aujourd\'hui.',
@@ -295,14 +287,70 @@ class _Agenda extends StatelessWidget {
               ]),
             );
           }),
+        // Un rappel : sa cloche, son heure, et la case à cocher au bout. Appui long : supprimer.
+        for (final e in reminders)
+          Builder(builder: (context) {
+            final done = e['done'] == true;
+            final late = '${e['date']}' != ymd(now);
+            return InkWell(
+              onLongPress: () {
+                HapticFeedback.mediumImpact();
+                store.removeReminder(e);
+              },
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(25, 5, 4, 5),
+                child: Row(children: [
+                  Icon(Icons.notifications_active_rounded, size: 21, color: done ? p.sub : bell),
+                  const SizedBox(width: 11),
+                  SizedBox(
+                    width: 62,
+                    child: Text(late ? 'En retard' : hm((e['start'] as num).toInt()),
+                        style: TextStyle(
+                            fontSize: late ? 12.5 : 14,
+                            fontWeight: FontWeight.w800,
+                            color: late ? prioColors[0] : p.sub)),
+                  ),
+                  Expanded(
+                    child: Text('${e['label']}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            decoration: done ? TextDecoration.lineThrough : null,
+                            color: done ? p.sub : p.ink)),
+                  ),
+                  if ('${e['repeat'] ?? ''}'.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: Icon(Icons.autorenew_rounded, size: 16, color: p.sub),
+                    ),
+                  IconButton(
+                    tooltip: done ? 'Rouvrir' : 'Fait',
+                    onPressed: () {
+                      HapticFeedback.mediumImpact();
+                      store.toggleReminder(e);
+                    },
+                    icon: Icon(
+                        done
+                            ? Icons.check_circle_rounded
+                            : Icons.radio_button_unchecked_rounded,
+                        color: done ? const Color(0xFF22C55E) : bell,
+                        size: 25),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ]),
+              ),
+            );
+          }),
       ],
     );
   }
 }
 
-/// 2. LA JOURNÉE : les rappels de l'heure et les tâches du jour dans une seule liste.
-/// Rien d'autre ne s'y mêle : le reste attend derrière « Plus tard ». En bas, deux
-/// boutons pour poser une tâche ou un rappel, chacun avec son icône.
+/// 2. LE TO DO : les tâches, et rien que les tâches. Celles qui reviennent aujourd'hui et
+/// celles qui restent à faire, dans une seule liste : pas de « plus tard ». Les rappels sont
+/// dans l'agenda du jour. En bas, deux boutons pour poser une tâche ou un rappel.
 class _Journee extends StatefulWidget {
   const _Journee();
   @override
@@ -316,20 +364,29 @@ class _JourneeState extends State<_Journee> {
   String repeat = '';
   TimeOfDay time = const TimeOfDay(hour: 9, minute: 0);
   String adding = ''; // '' | 'tache' | 'rappel' : la saisie ouverte en bas
-  bool later = false; // déplie tout ce qui attend
   bool rhythm = false; // déplie les tâches qui reviennent un autre jour
-  bool soonOpen = false; // déplie les rappels des jours suivants
-  bool allLate = false; // déplie les rappels en retard au-delà des quatre premiers
+
+  // La carte suit les données : une synchro, une tâche posée ailleurs, et elle se redessine.
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    store.addListener(_refresh);
+  }
 
   @override
   void dispose() {
+    store.removeListener(_refresh);
     task.dispose();
     remind.dispose();
     super.dispose();
   }
 
   void addTask() {
-    final title = task.text.trim();
+    final title = cap(task.text.trim());
     if (title.isEmpty) return;
     HapticFeedback.mediumImpact();
     const homes = {
@@ -352,7 +409,7 @@ class _JourneeState extends State<_Journee> {
   }
 
   void addRemind() {
-    final label = remind.text.trim();
+    final label = cap(remind.text.trim());
     if (label.isEmpty) return;
     HapticFeedback.mediumImpact();
     store.saveReminder(
@@ -386,73 +443,10 @@ class _JourneeState extends State<_Journee> {
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     final c = typeColor('rappel');
-    final now = DateTime.now();
     final today = store.todayTasks();
-    final rest = store.waiting;
     final back =
         store.tasks.where((t) => !t.deleted && t.repeats && !today.contains(t)).toList();
     final done = store.doneToday.where((t) => !today.contains(t)).toList();
-    final list = store.remindersNow;
-    final soon = store.schedule.events
-        .where((e) =>
-            e['rappel'] == true &&
-            e['sante'] == null &&
-            e['deleted'] != true &&
-            e['done'] != true &&
-            '${e['date']}'.compareTo(ymd(now)) > 0)
-        .toList()
-      ..sort((a, b) => '${a['date']}'.compareTo('${b['date']}'));
-
-    // Un rappel sur une ligne : même forme qu'une tâche, mais avec son heure.
-    Widget line(Map<String, dynamic> e, {bool soon = false}) {
-      final rep = '${e['repeat'] ?? ''}';
-      final d = dateOf('${e['date']}');
-      final late = !soon && ymd(d) != ymd(now);
-      return InkWell(
-        onLongPress: () {
-          HapticFeedback.mediumImpact();
-          store.removeReminder(e);
-          setState(() {});
-        },
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 5, 12, 5),
-          child: Row(children: [
-            IconButton(
-              onPressed: () {
-                HapticFeedback.mediumImpact();
-                store.toggleReminder(e);
-                setState(() {});
-              },
-              icon: Icon(Icons.radio_button_unchecked_rounded, color: c, size: 25),
-              visualDensity: VisualDensity.compact,
-            ),
-            const TypeDot('rappel', size: 30),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Text('${e['label']}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style:
-                      TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: p.ink)),
-            ),
-            if (rep.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(left: 6),
-                child: Icon(Icons.autorenew_rounded, size: 16, color: p.sub),
-              ),
-            const SizedBox(width: 7),
-            Text(
-                soon
-                    ? '${d.day} ${monthNames[d.month - 1].substring(0, 4)}.'
-                    : (late ? 'en retard' : hm((e['start'] as num).toInt())),
-                style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: late ? prioColors[0] : p.sub)),
-          ]),
-        ),
-      );
-    }
 
     // Le bouton d'un ajout : son icône, son nom, sa couleur. Il déplie la saisie dessous.
     Widget addButton(String key, String label, IconData icon, Color color) {
@@ -480,31 +474,25 @@ class _JourneeState extends State<_Journee> {
       );
     }
 
-    final count = list.length + today.length;
+    final count = today.where((t) => !store.isDone(t)).length;
     return Panel(
       margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
       header: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => openLegend(context),
-        child: PanelHead('À faire aujourd\'hui',
+        child: PanelHead('To do',
             icon: Icons.task_alt_rounded,
             color: p.accent,
             count: '$count',
             trailing: Icon(Icons.palette_rounded, size: 19, color: p.sub)),
       ),
       children: [
-        if (count == 0)
+        if (today.isEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-            child: Text(
-                'Rien pour aujourd\'hui. Prends-en une dans « Plus tard », ou dis à une tâche quand elle revient.',
+            child: Text('Rien à faire. Pose une tâche juste en dessous.',
                 style: TextStyle(fontSize: 14.5, height: 1.4, color: p.sub)),
           ),
-        // Les rappels d'abord : ils ont une heure, ils passent.
-        for (final e in (allLate ? list : list.take(4))) line(e),
-        if (list.length > 4)
-          fold(allLate ? 'Moins' : 'Rappels en retard', list.length - 4, allLate,
-              () => setState(() => allLate = !allLate)),
         for (final t in today) TaskLine(t, onDone: () => setState(() {})),
         for (final t in done) TaskLine(t, onDone: () => setState(() {}), ghost: true),
         // Les deux boutons d'ajout, en bas : une tâche ou un rappel.
@@ -523,6 +511,7 @@ class _JourneeState extends State<_Journee> {
                   child: TextField(
                     controller: task,
                     autofocus: true,
+                    textCapitalization: TextCapitalization.sentences,
                     textInputAction: TextInputAction.done,
                     onSubmitted: (_) => addTask(),
                     style: TextStyle(fontSize: 15, color: p.ink),
@@ -571,6 +560,7 @@ class _JourneeState extends State<_Journee> {
                   child: TextField(
                     controller: remind,
                     autofocus: true,
+                    textCapitalization: TextCapitalization.sentences,
                     textInputAction: TextInputAction.done,
                     onSubmitted: (_) => addRemind(),
                     style: TextStyle(fontSize: 15, color: p.ink),
@@ -612,18 +602,9 @@ class _JourneeState extends State<_Journee> {
             ],
           ]),
         ),
-        // Tout le reste est toujours là : rien n'a été perdu avec le backlog.
-        if (soon.isNotEmpty)
-          fold('Rappels à venir', soon.length, soonOpen,
-              () => setState(() => soonOpen = !soonOpen)),
-        if (soonOpen)
-          for (final e in soon) line(e, soon: true),
-        if (rest.isNotEmpty)
-          fold('Plus tard', rest.length, later, () => setState(() => later = !later)),
-        if (later || count == 0)
-          for (final t in rest) TaskLine(t, onDone: () => setState(() {}), today: true),
+        // Celles qui reviennent un autre jour : pour les retrouver et les régler.
         if (back.isNotEmpty)
-          fold('Qui reviennent', back.length, rhythm,
+          fold('Reviennent un autre jour', back.length, rhythm,
               () => setState(() => rhythm = !rhythm)),
         if (rhythm)
           for (final t in back) TaskLine(t, onDone: () => setState(() {})),
@@ -632,8 +613,8 @@ class _JourneeState extends State<_Journee> {
   }
 }
 
-/// Cocher une tâche qui compte : on ne dit pas « fait », on dit combien. Le nombre et ce
-/// qu'on en retient sont gardés jour par jour, et c'est eux que lisent les KPI.
+/// Cocher une tâche qui compte : on ne dit pas « fait », on dit combien. Le nombre est
+/// gardé jour par jour, et c'est lui que lisent les KPI.
 class CountSheet extends StatefulWidget {
   final Task task;
   final DateTime day;
@@ -643,17 +624,11 @@ class CountSheet extends StatefulWidget {
 }
 
 class _CountSheetState extends State<CountSheet> {
-  late int n = widget.task.countOn(widget.day);
-  late final note = TextEditingController(text: widget.task.noteOn(widget.day));
-
-  @override
-  void dispose() {
-    note.dispose();
-    super.dispose();
-  }
+  // Ouvert pour cocher : on part de 1, pas de zéro.
+  late int n = widget.task.countOn(widget.day) > 0 ? widget.task.countOn(widget.day) : 1;
 
   void done() {
-    store.setCount(widget.task, n, day: widget.day, note: note.text);
+    store.setCount(widget.task, n, day: widget.day);
     Navigator.of(context).pop(true);
   }
 
@@ -689,33 +664,21 @@ class _CountSheetState extends State<CountSheet> {
         step(1, Icons.add_circle_outline_rounded),
       ]),
       const SizedBox(height: 14),
-      // Les raccourcis qui évitent de taper trente fois sur le plus.
+      // Les raccourcis qui évitent de taper trente fois sur le plus : jusqu'à 50 pour le
+      // micro-trottoir, où l'on aborde beaucoup de monde ; jusqu'à 10 pour le reste.
       Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final v in {0, 1, 5, 10, if (goal > 0) goal, 20, 50}.toList()..sort())
+        for (final v in {
+          ...(typeOf(t) == 'micro' ? const [1, 5, 10, 20, 50] : const [1, 2, 5, 10]),
+          if (goal > 0) goal,
+        }.toList()
+          ..sort())
           Pick('$v', n == v, () => setState(() => n = v), color: c),
       ]),
-      const SizedBox(height: 16),
-      Text('CE QUI S\'EST PASSÉ',
-          style: TextStyle(
-              fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: .6, color: p.sub)),
-      TextField(
-        controller: note,
-        maxLines: 3,
-        minLines: 1,
-        style: TextStyle(fontSize: 15, color: p.ink),
-        decoration: InputDecoration(
-          hintText: 'Ce qui a marché, ce qui a raté (facultatif)',
-          hintStyle: TextStyle(color: p.sub),
-        ),
-      ),
-      const SizedBox(height: 18),
+      const SizedBox(height: 20),
       Row(children: [
         TextButton(
-            onPressed: () {
-              store.setCount(widget.task, 0, day: widget.day, note: note.text);
-              Navigator.of(context).pop(true);
-            },
-            child: Text('Rien fait', style: TextStyle(color: p.sub))),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text('Annuler', style: TextStyle(color: p.sub))),
         const Spacer(),
         FilledButton(onPressed: done, child: const Text('Enregistrer')),
       ]),
@@ -845,10 +808,7 @@ class TaskLine extends StatefulWidget {
   final Task task;
   final VoidCallback onDone;
   final bool ghost;
-  /// Vrai dans « Plus tard » : un bouton met la tâche dans la journée.
-  final bool today;
-  const TaskLine(this.task,
-      {required this.onDone, this.ghost = false, this.today = false, super.key});
+  const TaskLine(this.task, {required this.onDone, this.ghost = false, super.key});
   @override
   State<TaskLine> createState() => _TaskLineState();
 }
@@ -944,17 +904,6 @@ class _TaskLineState extends State<TaskLine> {
                 padding: const EdgeInsets.only(left: 6),
                 child: Icon(Icons.priority_high_rounded, size: 18, color: prioColors[0]),
               ),
-            if (widget.today)
-              IconButton(
-                tooltip: 'À faire aujourd\'hui',
-                onPressed: () {
-                  HapticFeedback.mediumImpact();
-                  store.toggleToday(t);
-                  widget.onDone();
-                },
-                icon: Icon(Icons.today_rounded, size: 20, color: p.sub),
-                visualDensity: VisualDensity.compact,
-              ),
           ]),
         ),
       ),
@@ -965,7 +914,7 @@ class _TaskLineState extends State<TaskLine> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Wrap(spacing: 6, runSpacing: 6, children: [
               InfoChip(typeIcon(k), typeName(k), c, tint: true),
-              if (t.repeats) InfoChip(Icons.autorenew_rounded, t.repeatLabel, p.sub),
+              if (t.repeats) InfoChip(Icons.autorenew_rounded, cap(t.repeatLabel), p.sub),
               if (t.source.isNotEmpty)
                 InfoChip(Icons.chat_bubble_outline_rounded, t.source, p.sub),
             ]),
@@ -1123,12 +1072,6 @@ class _TaskLineState extends State<TaskLine> {
                   ]),
                 ),
               ),
-              if (t.noteOn(DateTime.now()).isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(t.noteOn(DateTime.now()),
-                      style: TextStyle(fontSize: 14, height: 1.35, color: p.ink)),
-                ),
             ],
             // Tout se remplit à la main : les textes d'un côté, le reste de la tâche de l'autre.
             const SizedBox(height: 12),

@@ -722,7 +722,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
       ]);
     }
 
-    return ListView(padding: const EdgeInsets.only(bottom: 40), children: [
+    return ListView(padding: const EdgeInsets.only(bottom: dockSpace), children: [
       top,
       tabs,
       const SizedBox(height: 6),

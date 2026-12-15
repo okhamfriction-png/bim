@@ -455,9 +455,13 @@ class Store extends ChangeNotifier {
   bool kidsOn(DateTime d) =>
       schedule.nameOf(schedule.weekOf(d)).toLowerCase().contains('avec');
 
+  /// Le To do. Deux sortes de tâches s'y côtoient : les éphémères, qui reviennent ce jour-là
+  /// et repartent le soir (le micro-trottoir du jour), et les persistantes, qui restent tant
+  /// qu'elles ne sont pas faites (la compta). Rien n'attend ailleurs : il n'y a pas de
+  /// « plus tard ». Les appels passent devant, puis ce qui revient, puis ce qui a une date,
+  /// par échéance, puis le reste ; le parking ferme la marche.
   List<Task> todayTasks([DateTime? day]) {
     final d = day ?? DateTime.now();
-    final today = ymd(d);
     final back = <Task>[];
     final rep = <Task>[];
     for (final t in tasks) {
@@ -467,26 +471,17 @@ class Store extends ChangeNotifier {
         continue;
       }
       if (!t.open && !t.doneOn(d)) continue;
-      if (t.parked) continue;
-      // Une tâche simple est du jour si c'est un appel, si elle a été mise au jour, ou si
-      // elle vient d'être écrite aujourd'hui.
-      final born = ymd(DateTime.fromMillisecondsSinceEpoch(t.createdAt));
-      if (t.call || t.pickedOn == today || born == today) back.add(t);
+      back.add(t);
     }
-    back.sort(_order);
+    int rank(Task t) => t.call ? 0 : (t.parked ? 3 : (t.runs ? 1 : 2));
+    back.sort((a, b) {
+      final r = rank(a).compareTo(rank(b));
+      if (r != 0) return r;
+      if (a.runs && b.runs && a.deadline != b.deadline) return a.deadline.compareTo(b.deadline);
+      return _order(a, b);
+    });
     rep.sort(_order);
     return [...back.where((t) => t.call), ...rep, ...back.where((t) => !t.call)];
-  }
-
-  /// Tout ce qui attend : les tâches simples qui ne sont pas du jour.
-  List<Task> get waiting {
-    final today = ymd(DateTime.now());
-    return tasks.where((t) {
-      if (t.deleted || !t.open || t.repeats) return false;
-      final born = ymd(DateTime.fromMillisecondsSinceEpoch(t.createdAt));
-      return !(t.call || t.pickedOn == today || born == today);
-    }).toList()
-      ..sort(_order);
   }
 
   /// Met une tâche dans la journée, ou l'en retire.
@@ -1172,6 +1167,22 @@ class Store extends ChangeNotifier {
             e['done'] != true &&
             '${e['date']}'.isNotEmpty &&
             '${e['date']}'.compareTo(d) <= 0)
+        .toList()
+      ..sort((a, b) => '${a['date']}${'${a['start']}'.padLeft(4, '0')}'
+          .compareTo('${b['date']}${'${b['start']}'.padLeft(4, '0')}'));
+  }
+
+  /// Dans l'agenda du jour : les rappels restés ouverts des jours d'avant, puis ceux
+  /// d'aujourd'hui, cochés ou non. Un rappel n'arrive que le jour dit.
+  List<Map<String, dynamic>> get remindersToday {
+    final d = ymd(DateTime.now());
+    return schedule.events
+        .where((e) =>
+            e['rappel'] == true &&
+            e['sante'] == null &&
+            e['deleted'] != true &&
+            '${e['date']}'.isNotEmpty &&
+            ('${e['date']}' == d || (e['done'] != true && '${e['date']}'.compareTo(d) < 0)))
         .toList()
       ..sort((a, b) => '${a['date']}${'${a['start']}'.padLeft(4, '0')}'
           .compareTo('${b['date']}${'${b['start']}'.padLeft(4, '0')}'));

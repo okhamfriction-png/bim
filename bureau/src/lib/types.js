@@ -1,4 +1,4 @@
-// Les six types de tâche de l'écran Tout : mêmes icônes, mêmes couleurs que sur le téléphone.
+// Les six types de tâche de l'ordre du jour : mêmes icônes, mêmes couleurs que sur le téléphone.
 // Les types de points (KINDS) vivent à part : ils servent au score de la semaine.
 import { kindOf, catOf } from './store.svelte.js';
 

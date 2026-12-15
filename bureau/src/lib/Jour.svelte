@@ -1,11 +1,11 @@
 <script>
-  // L'écran Tout, côté bureau : la date et l'agenda du jour, puis la journée (rappels et
-  // tâches dans une seule liste, les deux boutons d'ajout en bas), puis la santé repliée sur
-  // la journée. Même ordre et mêmes couleurs que sur le téléphone (lib/tout.dart).
+  // L'ordre du jour, côté bureau : l'agenda du jour (ses créneaux et ses rappels), puis le
+  // To do (les tâches, rien que les tâches, les deux boutons d'ajout en bas), puis la santé
+  // repliée sur la journée. Même ordre et mêmes couleurs que sur le téléphone (lib/tout.dart).
   import {
-    app, ymd, dateOf, hm, dayItems, remindersNow, saveReminder, toggleReminder, removeReminder,
-    todayTasks, waiting, doneThisWeek, isDone, toggleDone, toggleToday, repeats, repeatLabel,
-    toggleSub, addTask, counts, countUnit, countGoal, countOn, noteOn, runs, deadlineLabel,
+    app, ymd, hm, dayItems, remindersNow, saveReminder, toggleReminder, removeReminder,
+    todayTasks, doneThisWeek, isDone, toggleDone, repeats, repeatLabel,
+    toggleSub, addTask, counts, countUnit, countGoal, countOn, runs, deadlineLabel,
     daysLeft, dueOn, doneDay, record, addDays, mondayOf, textsFrom, hasScript,
   } from './store.svelte.js';
   import Compte from './Compte.svelte';
@@ -18,7 +18,8 @@
   const now = $derived(new Date(app.now));
   const minutes = $derived(now.getHours() * 60 + now.getMinutes());
   const fmtDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
-  const fmtShort = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
+  /** Une phrase commence par une majuscule. */
+  const cap = (x) => (x ? x[0].toUpperCase() + x.slice(1) : x);
 
   // Ce qu'on reconnaît dans le nom d'un bloc, pour son icône et sa couleur.
   const LOOKS = [
@@ -37,14 +38,9 @@
   }
 
   const lines = $derived(dayItems(now));
-  const late = $derived(remindersNow());
-  const soon = $derived(
-    (app.doc.schedule?.events ?? [])
-      .filter((e) => e.rappel === true && !e.sante && !e.deleted && !e.done && e.date > ymd(now))
-      .sort((a, b) => (a.date < b.date ? -1 : 1)),
-  );
-  let allLate = $state(false);
-  let soonOpen = $state(false); // déplie les rappels des jours suivants
+  // Les rappels arrivent dans l'agenda, le jour dit : ceux d'avant restés ouverts, puis ceux
+  // du jour, cochés ou non.
+  const reminders = $derived(remindersNow());
   let rhythm = $state(false); // déplie les tâches qui reviennent un autre jour
   let adding = $state(''); // '' | 'tache' | 'rappel' : la saisie ouverte en bas
   let counting = $state(null); // la tâche dont on saisit le compte du jour
@@ -93,15 +89,13 @@
     if (counts(t) && !isDone(t)) counting = t;
     else toggleDone(t);
   }
-  const shownLate = $derived(allLate ? late : late.slice(0, 4));
 
-  // Aujourd'hui : les appels, les tâches qui reviennent aujourd'hui, celles mises au jour.
+  // Le To do : les appels, ce qui revient aujourd'hui, puis tout ce qui reste à faire.
   const today = $derived(todayTasks(now));
-  const rest = $derived(waiting());
+  const left = $derived(today.filter((t) => !isDone(t)).length);
   const done = $derived(doneThisWeek().filter((t) => !today.includes(t)));
   const back = $derived(
     (app.doc.tasks ?? []).filter((t) => !t.deleted && repeats(t) && !today.includes(t)));
-  let later = $state(false);
   let open = $state(null); // id de la tâche dépliée
   let legend = $state(false);
 
@@ -109,7 +103,7 @@
   let type = $state('video');
   const HOMES = { video: 'Contenu', micro: 'Contenu', maxime: 'Contenu', admin: 'Mission', appel: 'Mission', rappel: 'Personnel' };
   function addIt() {
-    const title = text.trim();
+    const title = cap(text.trim());
     if (!title) return;
     addTask(title, {
       domain: HOMES[type] ?? 'Personnel',
@@ -124,7 +118,7 @@
   let rTime = $state('09:00');
   let rRepeat = $state('');
   function addReminder() {
-    const label = rText.trim();
+    const label = cap(rText.trim());
     if (!label) return;
     const [h, m] = rTime.split(':').map(Number);
     saveReminder(null, label, now, h * 60 + m, rRepeat);
@@ -167,10 +161,10 @@
 {/snippet}
 
 <div class="scroll">
-  <!-- 1. L'agenda du jour -->
+  <!-- 1. L'agenda du jour : les créneaux, puis les rappels du jour -->
   <section class="card">
-    <div class="top"><b>🕒 {fmtDate.format(now)}</b><span class="count">{lines.length} créneau{lines.length > 1 ? 'x' : ''}</span></div>
-    {#if !lines.length}<p class="vide">Rien de prévu aujourd'hui.</p>{/if}
+    <div class="top"><b>🕒 Agenda du jour</b><span class="count">{lines.length} créneau{lines.length > 1 ? 'x' : ''}{reminders.length ? ` · ${reminders.length} rappel${reminders.length > 1 ? 's' : ''}` : ''}</span></div>
+    {#if !lines.length && !reminders.length}<p class="vide">Rien de prévu aujourd'hui.</p>{/if}
     {#each lines as l}
       {@const [icon, color] = look(l.label)}
       {@const on = l.start <= minutes && minutes < l.end}
@@ -180,12 +174,24 @@
         <span class="lbl">{l.label}</span>
       </div>
     {/each}
+    <!-- Un rappel : sa cloche, son heure, la case à cocher au bout. -->
+    {#each reminders as e (e.id)}
+      <div class="row ag rem" class:fini={e.done} style="--c: {typeColor('rappel')}">
+        <span class="ico">{typeIcon('rappel')}</span>
+        <span class="h" class:red={e.date !== ymd(now)}>{e.date === ymd(now) ? hm(e.start) : 'En retard'}</span>
+        <span class="lbl">{e.label}</span>
+        {#if e.repeat}<span class="rep" title="Revient {e.repeat === 'semaine' ? 'toutes les semaines' : e.repeat === 'mois' ? 'tous les mois' : 'tous les ans'}">↻</span>{/if}
+        <button class="x" onclick={() => removeReminder(e)} aria-label="Supprimer le rappel" title="Supprimer">×</button>
+        <button class="check" style="--c: {typeColor('rappel')}" onclick={() => toggleReminder(e)}
+          aria-label={e.done ? 'Rouvrir' : 'Fait'} title={e.done ? 'Rouvrir' : 'Fait'}>{e.done ? '●' : '○'}</button>
+      </div>
+    {/each}
   </section>
 
-  <!-- 2. La journée : les rappels de l'heure et les tâches du jour dans une seule liste -->
+  <!-- 2. Le To do : les tâches, et rien que les tâches -->
   <section class="card">
     <button class="top" onclick={() => (legend = !legend)}>
-      <b>✅ À faire aujourd'hui</b><span class="count">{late.length + today.length} 🎨</span>
+      <b>✅ To do</b><span class="count">{left} 🎨</span>
     </button>
     {#if legend}
       <div class="legend">
@@ -194,22 +200,8 @@
         {/each}
       </div>
     {/if}
-    {#if late.length + today.length === 0}
-      <p class="vide">Rien pour aujourd'hui. Prends-en une dans « Plus tard », ou dis à une tâche quand elle revient.</p>
-    {/if}
-    <!-- Les rappels d'abord : ils ont une heure, ils passent. -->
-    {#each shownLate as e (e.id)}
-      <div class="row">
-        <button class="check" style="--c: {typeColor('rappel')}" onclick={() => toggleReminder(e)} aria-label="Cocher">○</button>
-        <span class="dot" style="--c: {typeColor('rappel')}">{typeIcon('rappel')}</span>
-        <span class="lbl">{e.label}</span>
-        {#if e.repeat}<span class="rep" title="Revient {e.repeat === 'semaine' ? 'toutes les semaines' : e.repeat === 'mois' ? 'tous les mois' : 'tous les ans'}">↻</span>{/if}
-        <span class="when" class:red={e.date !== ymd(now)}>{e.date === ymd(now) ? hm(e.start) : 'en retard'}</span>
-        <button class="x" onclick={() => removeReminder(e)} aria-label="Supprimer">×</button>
-      </div>
-    {/each}
-    {#if late.length > 4}
-      <button class="fold" onclick={() => (allLate = !allLate)}>{allLate ? '▾ Moins' : `▸ Rappels en retard · ${late.length - 4}`}</button>
+    {#if today.length === 0}
+      <p class="vide">Rien à faire. Pose une tâche juste en dessous.</p>
     {/if}
     {#each [...today, ...done] as t (t.id)}
       {@const k = typeOf(t)}
@@ -221,9 +213,9 @@
           <span class="dot" style="--c: {typeColor(k)}">{typeIcon(k)}</span>
           <span class="lbl">{t.title}</span>
           {#if runs(t)}
-            {@const left = daysLeft(t)}
-            <span class="dead" class:red={left <= 1} class:warn={left > 1 && left <= 7}>
-              {deadlineLabel(t).replace('avant le ', '')} · {left < 0 ? `dépassée de ${-left} j` : left === 0 ? "aujourd'hui" : left === 1 ? 'demain' : `J-${left}`}
+            {@const days = daysLeft(t)}
+            <span class="dead" class:red={days <= 1} class:warn={days > 1 && days <= 7}>
+              {deadlineLabel(t).replace('avant le ', '')} · {days < 0 ? `dépassée de ${-days} j` : days === 0 ? "aujourd'hui" : days === 1 ? 'demain' : `J-${days}`}
             </span>
           {/if}
           {#if counts(t)}<span class="when">{countOn(t, now)}{countGoal(t) ? `/${countGoal(t)}` : ''}</span>{/if}
@@ -239,7 +231,7 @@
           <!-- Qui elle est, en pastilles : son type, son rythme, d'où elle vient. -->
           <div class="chips">
             <span class="chip tint" style="--c: {typeColor(k)}">{typeIcon(k)} {typeName(k)}</span>
-            {#if repeats(t)}<span class="chip">↻ {repeatLabel(t)}</span>{/if}
+            {#if repeats(t)}<span class="chip">↻ {cap(repeatLabel(t))}</span>{/if}
             {#if t.source}<span class="chip">💬 {t.source}</span>{/if}
           </div>
           <!-- Ce que la tâche porte elle-même : le script du jour, son hook, sa description. -->
@@ -303,7 +295,6 @@
             <button class="count" onclick={() => (counting = t)}>
               <b># {countOn(t, now)} {countUnit(t)}{countGoal(t) ? ` sur ${countGoal(t)}` : ''} aujourd'hui</b> <u style="color: {typeColor(k)}">Modifier</u>
             </button>
-            {#if noteOn(t, now)}<p class="journal">{noteOn(t, now)}</p>{/if}
           {/if}
           {#each t.links ?? [] as u}<a class="link" href={u} target="_blank" rel="noreferrer">{u}</a>{/each}
           <!-- Tout se remplit à la main : les textes d'un côté, le reste de la tâche de l'autre. -->
@@ -360,45 +351,9 @@
       </div>
     {/if}
 
-    <!-- Tout le reste est toujours là : rien n'a été perdu avec le backlog. -->
-    {#if soon.length}
-      <button class="fold" onclick={() => (soonOpen = !soonOpen)}>{soonOpen ? '▾' : '▸'} Rappels à venir · {soon.length}</button>
-      {#if soonOpen}
-        {#each soon as e (e.id)}
-          <div class="row">
-            <button class="check" style="--c: {typeColor('rappel')}" onclick={() => toggleReminder(e)} aria-label="Cocher">○</button>
-            <span class="dot" style="--c: {typeColor('rappel')}">{typeIcon('rappel')}</span>
-            <span class="lbl">{e.label}</span>
-            {#if e.repeat}<span class="rep">↻</span>{/if}
-            <span class="when">{fmtShort.format(dateOf(e.date))}</span>
-          </div>
-        {/each}
-      {/if}
-    {/if}
-    {#if rest.length}
-      <button class="fold" onclick={() => (later = !later)}>{later ? '▾' : '▸'} Plus tard · {rest.length}</button>
-      {#if later || late.length + today.length === 0}
-        {#each rest as t (t.id)}
-          {@const k = typeOf(t)}
-          <div class="row task">
-            <button class="check" style="--c: {typeColor(k)}" onclick={() => tick(t)} aria-label="Terminer">○</button>
-            <button class="line" onclick={() => (open = open === t.id ? null : t.id)}>
-              <span class="dot" style="--c: {typeColor(k)}">{typeIcon(k)}</span>
-              <span class="lbl">{t.title}</span>
-            </button>
-            <button class="when day" title="À faire aujourd'hui" onclick={() => toggleToday(t)} aria-label="À faire aujourd'hui">📅</button>
-          </div>
-          {#if open === t.id}
-            <div class="body">
-              <span class="type" style="color: {typeColor(k)}">{typeName(k)}</span>
-              {#if t.note}<Note text={t.note} />{/if}
-            </div>
-          {/if}
-        {/each}
-      {/if}
-    {/if}
+    <!-- Celles qui reviennent un autre jour : pour les retrouver et les régler. -->
     {#if back.length}
-      <button class="fold" onclick={() => (rhythm = !rhythm)}>{rhythm ? '▾' : '▸'} Qui reviennent · {back.length}</button>
+      <button class="fold" onclick={() => (rhythm = !rhythm)}>{rhythm ? '▾' : '▸'} Reviennent un autre jour · {back.length}</button>
       {#if rhythm}
         {#each back as t (t.id)}
           {@const k = typeOf(t)}
@@ -424,7 +379,7 @@
 {/if}
 
 <style>
-  .scroll { overflow: auto; padding: 4px 10px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .scroll { overflow: auto; padding: 4px 10px 96px; display: flex; flex-direction: column; gap: 12px; }
   .card { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--card); flex: none; }
   .top { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px;
          padding: 10px 14px; background: var(--soft); text-align: left; border: none; font: inherit; }
@@ -440,6 +395,10 @@
   .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .when { font-size: 12.5px; font-weight: 800; color: var(--sub); white-space: nowrap; }
   .when.red { color: var(--p0); }
+  .row.ag.rem { padding: 4px 6px 4px 12px; }
+  .row.ag.rem .h.red { color: var(--p0); font-size: 12.5px; }
+  .row.ag.rem.fini .lbl { text-decoration: line-through; color: var(--sub); }
+  .row.ag.rem.fini .ico { opacity: .5; }
   .rep { color: var(--sub); }
   .check { width: 28px; height: 28px; border-radius: 50%; border: none; background: none; color: var(--c);
            font-size: 20px; line-height: 1; cursor: pointer; flex: none; }
@@ -553,7 +512,6 @@
   .held { margin: 0 0 4px; font-size: 13px; font-weight: 700; color: var(--ink); }
   .count { background: none; border: none; font: inherit; font-weight: 800; font-size: 13.5px;
            color: var(--ink); padding: 4px 0; cursor: pointer; text-align: left; }
-  .journal { margin: 0 0 6px; font-size: 14px; line-height: 1.35; }
   .fold { width: 100%; text-align: left; background: none; border: none; border-top: 1px solid var(--line);
           font: inherit; font-weight: 800; color: var(--sub); padding: 10px 14px; cursor: pointer; }
 </style>

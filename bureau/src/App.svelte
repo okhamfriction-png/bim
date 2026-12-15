@@ -79,7 +79,7 @@
   const before = $derived(
     weekHistory(addDays(mon, -7), 8).filter((w) => w.kids === kids && w.counted).at(-1)?.pts ?? null);
   // Une vue à la fois, choisie par les quatre icônes du bas.
-  const TABS = [['jour', 'Tout'], ['agenda', 'Agenda'], ['notes', 'Notes'], ['kpi', 'KPI']];
+  const TABS = [['jour', 'Ordre du jour'], ['agenda', 'Agenda'], ['notes', 'Notes'], ['kpi', 'KPI']];
   const view = $derived(TABS.some(([k]) => k === app.ui.focus) ? app.ui.focus : 'jour');
   const show = (k) => view === k;
   function focus(k) {
@@ -103,9 +103,9 @@
       title="Synchroniser puis recharger toute la page" aria-label="Rafraîchir Bim">bim <i>↻</i></button>
     <span class="date">{fmtDate.format(now)}</span>
     <button class="pts" onclick={() => focus('kpi')}
-      title="Points gagnés depuis lundi · +{todayPts} aujourd'hui · {tokens.left > 0 ? `${tokens.left} jeton${tokens.left > 1 ? 's' : ''} bonus à dépenser` : `jeton bonus : ${tokens.progress} / ${BONUS_EVERY} pts de rue`}">
+      title="Points de la semaine · +{todayPts} aujourd'hui · {tokens.left > 0 ? `${tokens.left} jeton${tokens.left > 1 ? 's' : ''} bonus à dépenser` : `jeton bonus : ${tokens.progress} / ${BONUS_EVERY} pts de rue`}">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" /></svg>
-      <b>{weekPts}</b> pts <small>cette semaine</small>
+      <b>{weekPts}</b> {weekPts < 2 ? 'point' : 'points'}
     </button>
     <span class="grow"></span>
     <button class="sync {app.sync}" onclick={sync} title={app.sync === 'error' ? app.error : 'Synchroniser'}>
@@ -162,7 +162,7 @@
             <span class="ball">🏀</span>
             <div class="num">{#key value}<b>{value}</b>{/key}<span>pts {kpiBack === 0 ? 'cette semaine' : 'cette semaine-là'}</span></div>
             <div class="track">
-              <small>{kpiBack === 0 ? `+${valueToday()} aujourd'hui · ` : ''}{before == null ? `première semaine ${sort}` : value > before ? `+${value - before} vs la dernière ${sort}` : `dernière ${sort} : ${before} pts`}</small>
+              <small>{kpiBack === 0 ? `+${valueToday()} aujourd'hui · ` : ''}{before == null ? `${kpiBack === 0 ? 'première' : 'Première'} semaine ${sort}` : value > before ? `+${value - before} vs la dernière ${sort}` : `${kpiBack === 0 ? 'dernière' : 'Dernière'} ${sort} : ${before} pts`}</small>
             </div>
             <span class="chip" class:kids>{kids ? '👨‍👧 Avec enfants' : '🧘 Sans enfants'}</span>
             <span class="chip">🌱 Santé {sante}/{7 * HEALTH.length}</span>
@@ -184,19 +184,21 @@
   </main>
 </div>
 
-<!-- Les quatre vues, en icônes qui flottent tout en bas, comme sur le téléphone. -->
+<!-- Les quatre vues : quatre icônes seules, qui survolent l'écran, comme sur le téléphone.
+     Ni barre ni libellé : le nom de chacune est dans son infobulle. -->
 <nav class="dock" aria-label="Vue affichée">
-  <button class:on={view === 'jour'} onclick={() => focus('jour')} title="Tout : l'agenda du jour, ce qu'il y a à faire, la santé">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" /></svg><small>Tout</small>
+  <button class:on={view === 'jour'} onclick={() => focus('jour')} aria-label="Ordre du jour"
+    title="Ordre du jour : l'agenda du jour, le To do, la santé">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5l1.8 1.8L8 5M3 12.5l1.8 1.8L8 11M3 18.5l1.8 1.8L8 17M12 6.5h9M12 12.5h9M12 18.5h9" /></svg>
   </button>
-  <button class:on={view === 'agenda'} onclick={() => focus('agenda')} title="Agenda">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2.5" /><path d="M16 2v4M8 2v4M3 10h18" /></svg><small>Agenda</small>
+  <button class:on={view === 'agenda'} onclick={() => focus('agenda')} aria-label="Agenda" title="Agenda">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2.5" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>
   </button>
-  <button class:on={view === 'notes'} onclick={() => focus('notes')} title="Notes">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2.5" /><path d="M8 8h8M8 12h8M8 16h5" /></svg><small>Notes</small>
+  <button class:on={view === 'notes'} onclick={() => focus('notes')} aria-label="Notes" title="Notes">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2.5" /><path d="M8 8h8M8 12h8M8 16h5" /></svg>
   </button>
-  <button class:on={view === 'kpi'} onclick={() => focus('kpi')} title="KPI : la semaine et les chiffres">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 7l-8.5 8.5-5-5L2 17" /><path d="M16 7h6v6" /></svg><small>KPI</small>
+  <button class:on={view === 'kpi'} onclick={() => focus('kpi')} aria-label="KPI" title="KPI : la semaine et les chiffres">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 7l-8.5 8.5-5-5L2 17" /><path d="M16 7h6v6" /></svg>
   </button>
 </nav>
 
@@ -219,30 +221,31 @@
   .logo:hover i { transform: rotate(60deg); transition: transform .2s; }
   .logo.spin i { animation: turn .7s linear infinite; }
   @keyframes turn { to { transform: rotate(360deg); } }
-  .date { font-weight: 800; font-size: 16px; text-transform: capitalize; }
+  .date { display: inline-block; font-weight: 800; font-size: 16px; }
+  .date::first-letter { text-transform: uppercase; }
   /* Les points de la semaine : une étoile, un chiffre. */
   .pts { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px 5px 9px; border-radius: 99px;
          background: color-mix(in srgb, var(--ok) 13%, var(--card)); font-size: 14px; font-weight: 800;
          color: var(--ink); white-space: nowrap; }
   .pts svg { width: 17px; height: 17px; fill: var(--ok); }
   .pts b { font-size: 18px; font-weight: 900; color: var(--ok); line-height: 1; }
-  .pts small { font-size: 12.5px; font-weight: 700; color: var(--sub); }
   /* Les boutons à icône seule : version mobile, réglages. */
   .ico { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 11px;
          border: 1px solid var(--line); background: var(--card); color: var(--ink); flex: none; }
   .ico:hover { border-color: var(--sub); }
   .ico svg, .dock svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2;
                         stroke-linecap: round; stroke-linejoin: round; }
-  /* Les quatre vues : une pastille qui flotte en bas de l'écran. */
-  .dock { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5;
-          display: flex; gap: 4px; padding: 6px; border-radius: 22px; border: 1px solid var(--line);
-          background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(14px);
-          -webkit-backdrop-filter: blur(14px); box-shadow: 0 8px 28px rgba(0, 0, 0, .16); }
-  .dock button { width: 68px; padding: 7px 0 5px; border-radius: 16px; display: flex; flex-direction: column;
-                 align-items: center; gap: 2px; color: var(--sub); }
-  .dock button:hover { color: var(--ink); }
+  /* Les quatre vues : pas de barre, chaque icône seule sur son rond, posée sur l'écran.
+     Le conteneur laisse passer les clics : seuls les ronds en prennent. */
+  .dock { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 5;
+          display: flex; gap: 16px; pointer-events: none; }
+  .dock button { pointer-events: auto; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center;
+                 color: var(--ink); background: color-mix(in srgb, var(--card) 92%, transparent);
+                 backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+                 box-shadow: 0 6px 20px rgba(0, 0, 0, .28); transition: transform .12s; }
+  .dock button:hover { transform: translateY(-2px); }
   .dock button.on { background: var(--accent); color: var(--on-accent); }
-  .dock small { font-size: 10.5px; font-weight: 800; }
+  .dock svg { width: 24px; height: 24px; }
   .grow { flex: 1; }
   .toast {
     position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); z-index: 40; max-width: 80vw;
@@ -262,8 +265,9 @@
   .utext { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 3px; }
   .utext b { font-size: 16.5px; font-weight: 800; }
   .utext span { font-size: 14px; line-height: 1.4; color: var(--ink); }
-  /* Le bas de page garde la place des icônes flottantes. */
-  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 0 20px 92px; }
+  /* La vue descend jusqu'en bas de la fenêtre : les icônes flottent par-dessus, sans bande
+     réservée. C'est chaque liste qui garde, tout à sa fin, la place de passer au-dessus d'elles. */
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 0 20px 14px; }
   .block {
     background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
     display: flex; flex-direction: column; min-height: 0; box-shadow: var(--shadow);
@@ -309,7 +313,7 @@
   }
   @media (max-width: 900px) {
     main { overflow: auto; }
-    .block { min-height: 70vh; }
+    .block { min-height: 360px; }
   }
   /* Écran étroit : l'en-tête tient en deux lignes nettes — le logo et les icônes, puis la date
      face aux points. Le point de synchro reste seul, sans son libellé. */
@@ -321,9 +325,9 @@
     .ico { order: 4; }
     .date { order: 5; flex: 1 1 calc(100% - 130px); font-size: 15px; }
     .pts { order: 6; }
-    .sync span, .pts small { display: none; }
+    .sync span { display: none; }
     .unlinked { margin: 0 12px 12px; }
-    main { padding: 0 12px 92px; }
+    main { padding: 0 12px 10px; }
     .score { flex-wrap: wrap; }
   }
 </style>

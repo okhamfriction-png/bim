@@ -209,6 +209,8 @@ def cmd_add(a):
         with open(a.note_file, encoding="utf-8") as f:
             note = (note + "\n\n" if note else "") + f.read().strip()
 
+    # Un titre commence par une majuscule.
+    a.title = a.title.strip()[:1].upper() + a.title.strip()[1:]
     tid = new_id()
     links = list(a.link or [])
     for path in a.file or []:
@@ -332,8 +334,13 @@ def cmd_script(a):
     writes = bool(times or new or whole or a.titre)
 
     def fn(doc):
-        hits = [t for t in doc.get("tasks", []) if not t.get("deleted") and t.get("status") != "dropped"
-                and (t["id"].startswith(key) or t["title"].lower().startswith(key))]
+        live = [t for t in doc.get("tasks", []) if not t.get("deleted") and t.get("status") != "dropped"]
+        hits = [t for t in live if t["id"].startswith(key) or t["title"].lower().startswith(key)]
+        if not hits:
+            # L'ancien nom marche encore : « 3 vidéos d'actu tech » s'appelle « Vidéos d'actu ».
+            bare = re.sub(r"^\d+\s+", "", key)
+            hits = [t for t in live if bare and (t["title"].lower().startswith(bare)
+                                                 or bare.startswith(t["title"].lower()))]
         if len(hits) != 1 or not writes:
             return hits, None, None
         t = hits[0]
@@ -502,6 +509,7 @@ def cmd_rappel(a):
         except ValueError:
             sys.exit("Jour au format 2026-11-29, heure au format 11:00 ou 11h30.")
         label = a.texte.strip()
+        label = label[:1].upper() + label[1:]
 
         def fn(doc):
             sc = doc.setdefault("schedule", {})

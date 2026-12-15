@@ -152,7 +152,7 @@
           color: #0ea5e9; background: color-mix(in srgb, #0ea5e9 10%, var(--card)); }
   .kids .ico { font-size: 16px; }
   .kids.with { color: #ec4899; background: color-mix(in srgb, #ec4899 10%, var(--card)); }
-  .scroll { overflow: auto; flex: 1; min-height: 0; }
+  .scroll { overflow: auto; flex: 1; min-height: 0; padding-bottom: 88px; }
   .head { display: grid; position: sticky; top: 0; background: var(--card); z-index: 2; border-bottom: 1px solid var(--line); }
   .dh { text-align: center; padding: 7px 0; font-size: 12.5px; color: var(--sub); font-weight: 700; }
   .dh b { color: var(--ink); font-size: 14px; }
