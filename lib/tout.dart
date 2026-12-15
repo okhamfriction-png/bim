@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'liaison.dart';
 import 'models.dart';
 import 'sante.dart';
 import 'screens.dart';
@@ -96,12 +97,138 @@ class ToutScreen extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
         padding: const EdgeInsets.only(top: 2, bottom: 28),
         children: const [
+          _NotLinked(),
+          _Points(),
           _CutQuestion(),
           _Agenda(),
           _Journee(),
           SanteSept(),
         ],
       );
+}
+
+/// Tout en haut : où en est la semaine. Les points gagnés depuis lundi face à la cible, et
+/// la barre posée sur les sept jours — si elle dépasse le jour en cours, la semaine est en avance.
+class _Points extends StatelessWidget {
+  const _Points();
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final p = Pal.of(context);
+        const g = Color(0xFF16A34A);
+        final dow = DateTime.now().weekday - 1;
+        final pts = store.valueWeek, today = store.valueToday;
+        final target = store.targetOf(ymd(store.weekStart));
+        return Panel(margin: const EdgeInsets.fromLTRB(14, 4, 14, 8), children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 11),
+            child: Column(children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                const Icon(Icons.stars_rounded, size: 24, color: g),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text.rich(
+                      TextSpan(children: [
+                        TextSpan(
+                            text: '$pts',
+                            style: const TextStyle(
+                                fontSize: 34, height: 1, fontWeight: FontWeight.w900, color: g)),
+                        TextSpan(text: target > 0 ? '  / $target pts' : '  pts'),
+                      ]),
+                      style: TextStyle(
+                          fontSize: 16.5, fontWeight: FontWeight.w800, color: p.ink)),
+                ),
+                Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Text('cette semaine',
+                      style: TextStyle(
+                          fontSize: 12.5, fontWeight: FontWeight.w700, color: p.sub)),
+                  const SizedBox(height: 2),
+                  Text('+$today aujourd\'hui',
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: today > 0 ? g : p.sub)),
+                ]),
+              ]),
+              const SizedBox(height: 11),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(99),
+                child: LinearProgressIndicator(
+                  value: target > 0 ? (pts / target).clamp(0.0, 1.0) : 0,
+                  minHeight: 9,
+                  backgroundColor: p.line,
+                  color: g,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Row(children: [
+                for (var i = 0; i < 7; i++)
+                  Expanded(
+                    child: Text(dayLetters[i],
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: i == dow ? FontWeight.w900 : FontWeight.w700,
+                            color: i == dow ? p.ink : p.sub)),
+                  ),
+              ]),
+            ]),
+          ),
+        ]);
+      });
+}
+
+/// Pas relié : rien de ce qui est rangé ailleurs ne peut s'afficher. On le dit en haut, en
+/// clair, plutôt que de montrer une appli qui a l'air vide.
+class _NotLinked extends StatelessWidget {
+  const _NotLinked();
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        if (store.linked) return const SizedBox.shrink();
+        final p = Pal.of(context);
+        const c = Color(0xFFF59E0B);
+        return Container(
+          margin: const EdgeInsets.fromLTRB(14, 6, 14, 8),
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+          decoration: BoxDecoration(
+            color: Color.alphaBlend(c.withValues(alpha: .12), p.card),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: c, width: 1.5),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.link_off_rounded, color: c, size: 22),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('Cet appareil n\'est pas relié',
+                    style:
+                        TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: p.ink)),
+              ),
+            ]),
+            const SizedBox(height: 6),
+            Text(
+                'Tes tâches, ton agenda et tes notes sont rangés ailleurs : ils n\'apparaîtront '
+                'ici qu\'une fois cet appareil relié. Sur ton téléphone déjà relié : Réglages → '
+                'Relier un autre appareil.',
+                style: TextStyle(fontSize: 14.5, height: 1.38, color: p.ink)),
+            const SizedBox(height: 10),
+            Wrap(spacing: 4, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              FilledButton.icon(
+                onPressed: () => sheet(context, const ReceiveLinkSheet()),
+                icon: const Icon(Icons.link_rounded, size: 18),
+                label: const Text('Relier avec un code',
+                    style: TextStyle(fontWeight: FontWeight.w800)),
+              ),
+              TextButton(
+                  onPressed: () => sheet(context, const SyncSheet()),
+                  child: const Text('À la main')),
+            ]),
+          ]),
+        );
+      });
 }
 
 /// Une date ponctuelle attend son heure de fin : on la demande en haut, une seule fois.

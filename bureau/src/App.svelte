@@ -1,7 +1,7 @@
 <script>
   import {
     app, sync, ymd, dateOf, addDays, weekStart, valueWeek, valueToday,
-    healthTotal, HEALTH, bonus, BONUS_EVERY, saveUi, valueBetween,
+    healthTotal, HEALTH, bonus, BONUS_EVERY, saveUi, valueBetween, targetOf,
   } from './lib/store.svelte.js';
   import Kpi from './lib/Kpi.svelte';
   import Sante from './lib/Sante.svelte';
@@ -19,7 +19,8 @@
   const given = findLiaison(location.hash);
   if (given) window.history.replaceState(null, '', location.pathname + location.search);
   let liaison = $state(given ? { mode: 'receive', code: given } : null); // { mode: send | receive, code? }
-  let settings = $state(!app.token && !given);
+  // Pas relié : c'est le bandeau en haut de page qui le dit et qui propose de relier.
+  let settings = $state(false);
   let notice = $state('');
   // Lien collé dans un onglet Bim déjà ouvert : seul le fragment change, la page ne se recharge pas.
   window.addEventListener('hashchange', () => {
@@ -67,6 +68,11 @@
     kpiBack === 0 ? valueWeek() : valueBetween(mon.getTime(), addDays(mon, 7).getTime()));
   const sante = $derived(healthTotal(ymd(mon)));
   const tokens = $derived(bonus());
+  // Tout en haut : où en est la semaine. Les points gagnés depuis lundi face à la cible.
+  const target = $derived(targetOf(ymd(weekStart())));
+  const weekPts = $derived(valueWeek());
+  const todayPts = $derived(valueToday());
+  const dow = $derived((now.getDay() + 6) % 7);
   const fmtDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const fmtShort = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
   const semaine = $derived(`${fmtShort.format(mon)} – ${fmtShort.format(addDays(mon, 6))}`);
@@ -96,12 +102,6 @@
     <button class="logo" class:spin={refreshing} onclick={refresh} disabled={refreshing}
       title="Synchroniser puis recharger toute la page" aria-label="Rafraîchir Bim">bim <i>↻</i></button>
     <span class="date">{fmtDate.format(now)}</span>
-    <div class="value" title="Points gagnés cette semaine (du lundi au dimanche)">
-      <span><b>{valueWeek()}</b> pts cette semaine <small>+{valueToday()} aujourd'hui</small></span>
-      <span class="bonus" class:has={tokens.left > 0} title="Un jeton tous les {BONUS_EVERY} points d'abordage de rue ; il se dépense dans l'appli du téléphone">
-        🎟️ {tokens.left > 0 ? `${tokens.left} jeton${tokens.left > 1 ? 's' : ''} bonus à dépenser` : `Jeton bonus : ${tokens.progress} / ${BONUS_EVERY} pts de rue`}
-      </span>
-    </div>
     <nav class="tabs" aria-label="Blocs affichés">
       <button class:on={!app.ui.focus} onclick={() => focus('')} title="Les blocs cochés dans les réglages">Mes blocs</button>
       {#each TABS as [k, name]}
@@ -117,10 +117,43 @@
     <button class="btn" onclick={() => (settings = true)}>Réglages</button>
   </header>
 
+  <!-- Pas relié : rien de ce qui est rangé ailleurs ne peut s'afficher. On le dit en haut, en
+       clair, plutôt que de montrer une appli qui a l'air vide. -->
+  {#if !(app.repo && app.token)}
+    <div class="unlinked" role="alert">
+      <span class="uicon">🔌</span>
+      <div class="utext">
+        <b>Ce navigateur n'est pas relié à tes données</b>
+        <span>Tes tâches, ton agenda et tes notes sont rangés ailleurs : ils n'apparaîtront ici qu'une
+          fois ce navigateur relié. Sur ton téléphone : Réglages → Relier un autre appareil.</span>
+      </div>
+      <button class="btn primary" onclick={() => openLiaison('receive')}>Relier avec un code de liaison</button>
+      <button class="btn" onclick={() => (settings = true)}>À la main</button>
+    </div>
+  {/if}
+
+  <!-- Tout en haut : où en est la semaine. La barre est posée sur les sept jours — si elle
+       dépasse le jour en cours, la semaine est en avance. -->
+  <div class="points" title="Points gagnés depuis lundi, face à la cible de la semaine">
+    <div class="pnum">
+      <span class="star">★</span><b>{weekPts}</b><span class="of">{target > 0 ? `/ ${target} pts` : 'pts'}</span>
+      <small>cette semaine</small>
+    </div>
+    <div class="pbar">
+      <div class="ptrack"><i style="width: {target > 0 ? Math.min(100, (weekPts / target) * 100) : 0}%"></i></div>
+      <div class="pdays">{#each ['L', 'M', 'M', 'J', 'V', 'S', 'D'] as l, i}<span class:now={i === dow}>{l}</span>{/each}</div>
+    </div>
+    <div class="pside">
+      <b class:up={todayPts > 0}>+{todayPts} aujourd'hui</b>
+      <span class="bonus" class:has={tokens.left > 0} title="Un jeton tous les {BONUS_EVERY} points d'abordage de rue ; il se dépense dans l'appli du téléphone">
+        🎟️ {tokens.left > 0 ? `${tokens.left} jeton${tokens.left > 1 ? 's' : ''} bonus à dépenser` : `Jeton bonus : ${tokens.progress} / ${BONUS_EVERY} pts de rue`}
+      </span>
+    </div>
+  </div>
+
   <main style="grid-template-columns: repeat({cols}, minmax(0, 1fr))">
     {#if show('jour')}
       <section class="block">
-        <div class="head"><div><h2>Aujourd'hui</h2><span class="muted">L'agenda du jour, ce qu'il y a à faire, la santé</span></div></div>
         <Jour />
       </section>
     {/if}
@@ -188,9 +221,22 @@
   .logo.spin i { animation: turn .7s linear infinite; }
   @keyframes turn { to { transform: rotate(360deg); } }
   .date { font-weight: 800; font-size: 16px; text-transform: capitalize; }
-  .value { min-width: 220px; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
-  .value b { font-size: 16px; }
-  .value small { color: var(--sub); margin-left: 8px; }
+  .points { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin: 0 20px 14px;
+            padding: 11px 16px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
+  .pnum { display: flex; align-items: baseline; gap: 7px; white-space: nowrap; }
+  .pnum .star { color: var(--ok); font-size: 20px; }
+  .pnum b { font-size: 32px; line-height: 1; font-weight: 900; color: var(--ok); }
+  .pnum .of { font-size: 16px; font-weight: 800; }
+  .pnum small { font-size: 12.5px; font-weight: 700; color: var(--sub); }
+  .pbar { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 4px; }
+  .ptrack { height: 9px; border-radius: 99px; background: var(--line); overflow: hidden; }
+  .ptrack i { display: block; height: 100%; background: var(--ok); border-radius: 99px; transition: width .3s; }
+  .pdays { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center;
+           font-size: 11px; font-weight: 700; color: var(--sub); }
+  .pdays .now { color: var(--ink); font-weight: 900; }
+  .pside { display: flex; flex-direction: column; gap: 2px; align-items: flex-end; font-size: 13.5px; }
+  .pside b { font-weight: 800; color: var(--sub); }
+  .pside b.up { color: var(--ok); }
   .bonus { color: var(--sub); font-size: 12.5px; }
   .bonus.has { color: #d97706; font-weight: 800; }
   .bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
@@ -211,6 +257,13 @@
   .sync.sync i { background: var(--accent); }
   .sync.error i { background: var(--p0); }
   .sync.error { color: var(--p0); }
+  .unlinked { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 20px 14px;
+              padding: 14px 16px; border-radius: 16px; border: 1.5px solid #f59e0b;
+              background: color-mix(in srgb, #f59e0b 12%, var(--card)); }
+  .uicon { font-size: 26px; }
+  .utext { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 3px; }
+  .utext b { font-size: 16.5px; font-weight: 800; }
+  .utext span { font-size: 14px; line-height: 1.4; color: var(--ink); }
   main { flex: 1; min-height: 0; display: grid; gap: 16px; padding: 0 20px 20px; }
   .block {
     background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
@@ -257,6 +310,5 @@
   @media (max-width: 900px) {
     main { grid-template-columns: 1fr !important; overflow: auto; }
     .block { min-height: 70vh; }
-    .value { display: none; }
   }
 </style>
