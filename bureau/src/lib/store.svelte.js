@@ -244,6 +244,22 @@ export const SCRIPT_SCHEMES = {
   maxime: [['question', 'Question', '❓'], ['maxime', 'Maxime', '❝'], ['conclusion', 'Conclusion', '🏁']],
 };
 export const schemeOf = (type) => SCRIPT_SCHEMES[type] ?? SCRIPT_SCHEMES.video;
+/** Vrai pour les types qui portent un script, un hook et une description. */
+export const hasScript = (type) => type in SCRIPT_SCHEMES;
+/** Ce qu'on attend dans chaque champ écrit à la main. */
+export const FIELD_HINTS = {
+  accroche: 'La première phrase, celle qui retient',
+  corps: 'Ce que tu racontes',
+  chute: 'La dernière phrase',
+  question: 'La question posée',
+  relances: 'Une relance par ligne',
+  maxime: 'La maxime du jour',
+  conclusion: 'Ce que tu dis pour finir, face caméra',
+  hook: "Le texte à l'écran",
+  description: 'La légende à coller sous la vidéo',
+  qui: 'La personne à appeler',
+  pourquoi: 'Ce que tu veux obtenir',
+};
 /** Où va ce qui précède le premier titre d'un script écrit d'un bloc. */
 const SCRIPT_DEFAULT = { video: 'corps', micro: 'question', maxime: 'maxime' };
 const SCRIPT_ALIAS = { hook: 'accroche', relance: 'relances', camera: 'conclusion', 'caméra': 'conclusion' };
@@ -856,6 +872,26 @@ export function addSub(t, title) {
   settle(t);
   touch(t);
 }
+/** Écrit à la main les textes d'une tâche, ou d'une de ses sous-tâches : les temps du script,
+ *  le hook, la description, les champs de son type. Un champ vidé s'efface. `script` : le
+ *  script posé d'un bloc par une conversation cède la place à ses temps. */
+export function setTexts(t, s, values, script = true) {
+  const src = { ...((s ? s.parts : t.meta) ?? {}) };
+  if (script) {
+    delete src.script;
+    if ('conclusion' in values) delete src.camera;
+  }
+  for (const [k, v] of Object.entries(values)) {
+    const x = String(v ?? '').trim();
+    if (x) src[k] = x;
+    else delete src[k];
+  }
+  if (!s) t.meta = src;
+  else if (Object.keys(src).length) s.parts = src;
+  else delete s.parts;
+  touch(t);
+}
+
 export function renameSub(t, s, title) {
   const x = String(title ?? '').trim();
   if (!x || x === s.title) return;

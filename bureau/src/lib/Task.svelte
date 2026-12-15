@@ -6,8 +6,10 @@
     complete, reopen, toggleSub, addSub, removeSub, renameSub, duplicate, remove, touch, whole, setPrise, priseSummary, noted, kindOf, BLOCK_FIELDS, blockSummary, hasData, setSubField,
   } from './store.svelte.js';
   import Note from './Note.svelte';
+  import { TYPE_ORDER, typeOf, typeName, typeIcon } from './types.js';
 
-  let { t, drag = true } = $props();
+  // `bare` : la fiche seule, sans sa ligne, posée sous une tâche dépliée de l'écran Tout.
+  let { t, drag = true, bare = false, onclose = null } = $props();
   let open = $state(false);
   let editing = $state(false); // descriptif : édition tant que le champ a le focus
   let reading = $state(false); // descriptif en plein écran, pour relire à voix haute
@@ -125,13 +127,15 @@
   class="task"
   class:done
   class:open
-  draggable={drag && !open}
+  class:bare
+  draggable={drag && !open && !bare}
   ondragstart={(e) => {
     e.dataTransfer.setData('text/bim-task', t.id);
     e.dataTransfer.effectAllowed = 'move';
   }}
   role="listitem"
 >
+  {#if !bare}
   <div class="row">
     <button class="main" onclick={() => (open = !open)} title="Ouvrir la tâche">
       <span class="icon">{iconOf(t)}</span>
@@ -151,8 +155,9 @@
       onclick={() => (done ? reopen(t) : complete(t))}
     >{done ? '✓' : ''}</button>
   </div>
+  {/if}
 
-  {#if open}
+  {#if open || bare}
     <div class="body">
       {#if t.subs?.length}
         <div class="subs">
@@ -223,6 +228,11 @@
             </div>
           {/if}
         </div>
+        <label>Type
+          <select value={typeOf(t)} onchange={(e) => setMeta(t, 'type', e.currentTarget.value)}>
+            {#each TYPE_ORDER as k}<option value={k}>{typeIcon(k)} {typeName(k)}</option>{/each}
+          </select>
+        </label>
         <label>Priorité
           <select bind:value={t.priority} onchange={() => touch(t)}>
             {#each PRIO as p, i}<option value={i}>{p}</option>{/each}
@@ -315,7 +325,7 @@
       <div class="actions">
         <button class="btn" onclick={() => duplicate(t)} title="Créer une copie de cette tâche">Dupliquer</button>
         <button class="btn" onclick={() => remove(t)}>Supprimer</button>
-        <button class="btn" onclick={() => (open = false)}>Fermer</button>
+        <button class="btn" class:primary={bare} onclick={() => (bare ? onclose?.() : (open = false))}>{bare ? 'Terminé' : 'Fermer'}</button>
       </div>
     </div>
   {/if}
@@ -346,6 +356,8 @@
     background: color-mix(in srgb, var(--accent) 18%, transparent);
   }
   .task { border-top: 1px solid var(--line); background: var(--card); }
+  .task.bare { border-top: 0; background: none; }
+  .task.bare .body { padding: 8px 0 2px; }
   .task.done:not(.open) { opacity: .55; }
   .row { display: flex; align-items: center; gap: 10px; padding: 7px 12px 7px 10px; }
   .main { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; text-align: left; }

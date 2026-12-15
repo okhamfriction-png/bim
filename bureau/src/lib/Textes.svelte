@@ -1,0 +1,57 @@
+<script>
+  // Écrire à la main ce qui se dit et ce qui se colle : les temps du script, le hook, la
+  // description, et les champs du type (qui appeler, pourquoi). Pour une tâche — le
+  // micro-trottoir du jour, la maxime — ou pour une de ses sous-tâches, une vidéo parmi trois.
+  import { schemeOf, hasScript, textsFrom, setTexts, FIELD_HINTS } from './store.svelte.js';
+  import { typeOf, typeColor, TYPE_FIELDS } from './types.js';
+
+  let { t, s = null, onclose } = $props();
+  const type = typeOf(t);
+  const scripted = hasScript(type);
+  const x = textsFrom(s ? s.parts : t.meta, type);
+  // [clé, libellé, repère, lignes]
+  const rows = [
+    ...(scripted ? schemeOf(type).map(([k, label, icon]) => [k, label, icon, 2]) : []),
+    ...(scripted ? [['hook', 'Hook', '🔤', 1], ['description', 'Description', '📝', 3]] : []),
+    ...(!s ? (TYPE_FIELDS[type] ?? []).map(([k, label]) => [k, label, '✏️', k === 'qui' ? 1 : 2]) : []),
+  ];
+  const first = (k) =>
+    k === 'hook' ? x.hook
+    : k === 'description' ? x.description
+    : scripted && schemeOf(type).some(([y]) => y === k) ? (x.script.find((p) => p[0] === k)?.[2] ?? '')
+    : String(t.meta?.[k] ?? '').trim();
+  let values = $state(Object.fromEntries(rows.map(([k]) => [k, first(k)])));
+
+  function save(e) {
+    e.preventDefault();
+    setTexts(t, s, values, scripted);
+    onclose?.(true);
+  }
+</script>
+
+<form class="textes" style="--c: {typeColor(type)}" onsubmit={save}>
+  <b class="who">✏️ {s ? s.title : t.title}</b>
+  {#each rows as [k, label, icon, lines]}
+    <label>
+      <span>{icon} {label}</span>
+      <textarea rows={lines} bind:value={values[k]} placeholder={FIELD_HINTS[k] ?? ''}></textarea>
+    </label>
+  {/each}
+  <div class="end">
+    <button type="button" class="btn" onclick={() => onclose?.(false)}>Annuler</button>
+    <button class="btn primary">Enregistrer</button>
+  </div>
+</form>
+
+<style>
+  .textes {
+    display: flex; flex-direction: column; gap: 10px; margin: 8px 0 10px; padding: 12px 14px 14px;
+    border: 1px solid color-mix(in srgb, var(--c) 45%, var(--line)); border-radius: 14px;
+    background: color-mix(in srgb, var(--c) 5%, var(--card));
+  }
+  .who { font-size: 14px; }
+  label { display: flex; flex-direction: column; gap: 4px; }
+  label span { font-size: 11px; font-weight: 900; letter-spacing: .6px; text-transform: uppercase; color: var(--sub); }
+  textarea { width: 100%; resize: vertical; field-sizing: content; min-height: 2.4em; line-height: 1.45; }
+  .end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px; }
+</style>

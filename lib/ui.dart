@@ -10,6 +10,7 @@ import 'defi.dart';
 import 'models.dart';
 import 'notes.dart';
 import 'store.dart';
+import 'types.dart';
 
 /// Palette claire et sombre.
 class Pal {
@@ -434,6 +435,12 @@ class _TaskSheetState extends State<TaskSheet> {
   late bool more = widget.task != null;
   late String kind = widget.task?.kind ?? '';
 
+  /// Le type choisi ici ; vide tant qu'on n'y touche pas (il se devine alors de la tâche).
+  late String type = taskTypes.containsKey('${widget.task?.meta['type'] ?? ''}')
+      ? '${widget.task!.meta['type']}'
+      : '';
+  String get _shownType => type.isNotEmpty ? type : (widget.task != null ? typeOf(widget.task!) : '');
+
   /// Points par unité réglés sur cette tâche ; null : ceux de son type.
   late int? points = widget.task?.ownPoints;
   // Quand la tâche revient : '' (une seule fois), 'jours', 'mois', 'an' ou 'dates'.
@@ -461,7 +468,7 @@ class _TaskSheetState extends State<TaskSheet> {
 
   /// Ce que le barème donne à cette tâche, d'après son type.
   int get _typePoints {
-    final k = widget.task?.pointsType ?? (call && domain == 'Mission' ? 'appel' : 'autre');
+    final k = type.isNotEmpty ? type : (call && domain == 'Mission' ? 'appel' : 'autre');
     return store.schedule.typePts[k] ?? 1;
   }
 
@@ -493,7 +500,7 @@ class _TaskSheetState extends State<TaskSheet> {
           priority: priority,
           domain: domain,
           call: isCall,
-          meta: {..._repeatMeta, ..._extraMeta}));
+          meta: {if (type.isNotEmpty) 'type': type, ..._repeatMeta, ..._extraMeta}));
     } else {
       t
         ..title = s
@@ -514,6 +521,7 @@ class _TaskSheetState extends State<TaskSheet> {
       t.meta.remove('cible');
       t.meta.remove('avant');
       t.meta.remove('points');
+      if (type.isNotEmpty) t.meta['type'] = type;
       t.meta.addAll(_repeatMeta);
       t.meta.addAll(_extraMeta);
       if (repeat.isNotEmpty) t.status = 'todo';
@@ -538,6 +546,12 @@ class _TaskSheetState extends State<TaskSheet> {
       ),
       if (t != null && t.source.isNotEmpty)
         Text('Ajoutée par ${t.source}', style: TextStyle(color: p.sub, fontSize: 13)),
+      _label(context, 'TYPE'),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final k in typeOrder)
+          Pick(typeShort(k), _shownType == k, () => setState(() => type = k),
+              color: typeColor(k), icon: typeIcon(k)),
+      ]),
       _label(context, 'CATÉGORIE'),
       Wrap(spacing: 8, runSpacing: 8, children: [
         for (final d in domains.entries)
@@ -749,6 +763,11 @@ class _TaskSheetState extends State<TaskSheet> {
               child: const Text('Descriptif, liens, résultat…')),
         ),
       if (more) ...[
+        // Ses sous-tâches : en ajouter, en renommer, en retirer. C'est écrit tout de suite.
+        if (t != null) ...[
+          const SizedBox(height: 18),
+          ListenableBuilder(listenable: store, builder: (_, _) => SubList(t)),
+        ],
         _label(context, 'POINTS'),
         Stepper2(
             points == null ? 'Ceux de son type' : 'Réglés pour cette tâche',

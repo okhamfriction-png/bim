@@ -95,6 +95,24 @@ const scriptSchemes = <String, List<(String, String, IconData, Color)>>{
   ],
 };
 
+/// Vrai pour les types qui portent un script, un hook et une description.
+bool hasScript(String type) => scriptSchemes.containsKey(type);
+
+/// Ce qu'on attend dans chaque champ écrit à la main.
+const fieldHints = <String, String>{
+  'accroche': 'La première phrase, celle qui retient',
+  'corps': 'Ce que tu racontes',
+  'chute': 'La dernière phrase',
+  'question': 'La question posée',
+  'relances': 'Une relance par ligne',
+  'maxime': 'La maxime du jour',
+  'conclusion': 'Ce que tu dis pour finir, face caméra',
+  'hook': 'Le texte à l\'écran',
+  'description': 'La légende à coller sous la vidéo',
+  'qui': 'La personne à appeler',
+  'pourquoi': 'Ce que tu veux obtenir',
+};
+
 List<(String, String, IconData, Color)> schemeOf(String type) =>
     scriptSchemes[type] ?? scriptSchemes['video']!;
 

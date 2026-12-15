@@ -6,10 +6,12 @@
     app, ymd, dateOf, hm, dayItems, remindersNow, saveReminder, toggleReminder, removeReminder,
     todayTasks, waiting, doneThisWeek, isDone, toggleDone, toggleToday, repeats, repeatLabel,
     toggleSub, addTask, counts, countUnit, countGoal, countOn, noteOn, runs, deadlineLabel,
-    daysLeft, dueOn, doneDay, record, addDays, mondayOf, textsFrom,
+    daysLeft, dueOn, doneDay, record, addDays, mondayOf, textsFrom, hasScript,
   } from './store.svelte.js';
   import Compte from './Compte.svelte';
-  import { TYPE_ORDER, TYPES, typeOf, typeName, typeIcon, typeColor, filledFields } from './types.js';
+  import { TYPE_ORDER, TYPES, TYPE_FIELDS, typeOf, typeName, typeIcon, typeColor, filledFields } from './types.js';
+  import Textes from './Textes.svelte';
+  import Task from './Task.svelte';
   import Note from './Note.svelte';
   import Sante7 from './Sante7.svelte';
 
@@ -47,6 +49,18 @@
   let adding = $state(''); // '' | 'tache' | 'rappel' : la saisie ouverte en bas
   let counting = $state(null); // la tâche dont on saisit le compte du jour
   let openSubs = $state(new Set()); // les sous-tâches dont le texte est déplié
+  // Tout se remplit à la main : `writing` nomme les textes en cours d'écriture (ceux d'une
+  // tâche, « id| », ou d'une sous-tâche, « id|titre »), `editing` la tâche dont on ouvre la fiche.
+  let writing = $state('');
+  let editing = $state(null);
+  /** La tâche porte-t-elle ses propres textes à écrire ? Une vidéo à sous-tâches, non :
+   *  chaque vidéo a les siens. */
+  const ownWrite = (t, k) =>
+    (hasScript(k) && (!(t.subs ?? []).length || k !== 'video' || textsFrom(t.meta, k).any)) || k in TYPE_FIELDS;
+  function wrote(key, saved) {
+    writing = '';
+    if (saved && key && !openSubs.has(key)) openSubs = new Set([...openSubs, key]);
+  }
   let copied = $state('');
   // « Copié » ne s'affiche que si le texte est vraiment parti dans le presse-papiers : le
   // navigateur peut refuser, et l'ancienne méthode prend alors le relais.
@@ -217,7 +231,10 @@
           {#if (t.subs ?? []).length && !counts(t)}<span class="when">{(t.subs ?? []).filter((s) => s.done).length}/{(t.subs ?? []).length}</span>{/if}
         </button>
       </div>
-      {#if open === t.id}
+      {#if open === t.id && editing === t.id}
+        <!-- Sa fiche : titre, type, sous-tâches, rythme, compte, points. -->
+        <div class="body"><Task {t} bare drag={false} onclose={() => (editing = null)} /></div>
+      {:else if open === t.id}
         <div class="body">
           <!-- Qui elle est, en pastilles : son type, son rythme, d'où elle vient. -->
           <div class="chips">
@@ -226,7 +243,9 @@
             {#if t.source}<span class="chip">💬 {t.source}</span>{/if}
           </div>
           <!-- Ce que la tâche porte elle-même : le script du jour, son hook, sa description. -->
-          {#if textsFrom(t.meta, k).any}
+          {#if writing === t.id + '|'}
+            <Textes {t} onclose={() => wrote('', false)} />
+          {:else if textsFrom(t.meta, k).any}
             <div class="own">{@render cards(t.id + '|', textsFrom(t.meta, k), typeColor(k))}</div>
           {/if}
           <!-- Les sous-tâches : c'est le travail. Une vidéo montre son idée sous son nom,
@@ -245,10 +264,16 @@
                 </span>
                 {#if x.any}<span class="chev">{shown ? '▴' : '▾'}</span>{/if}
               </button>
+              {#if hasScript(k) && (k === 'video' || x.any)}
+                <button class="pen" onclick={() => (writing = writing === key ? '' : key)}
+                  title="Écrire son script, son hook, sa description" aria-label="Écrire les textes de {s.title}">✏️</button>
+              {/if}
             </div>
-            {#if x.any && shown}{@render cards(key, x, typeColor(k))}{/if}
+            {#if writing === key}
+              <Textes {t} {s} onclose={(saved) => wrote(key, saved)} />
+            {:else if x.any && shown}{@render cards(key, x, typeColor(k))}{/if}
           {/each}
-          {#each filledFields(t) as [key, label]}
+          {#each (writing === t.id + '|' ? [] : filledFields(t)) as [key, label]}
             <h4>{label}</h4>
             <Note text={String(t.meta[key])} />
           {/each}
@@ -281,6 +306,15 @@
             {#if noteOn(t, now)}<p class="journal">{noteOn(t, now)}</p>{/if}
           {/if}
           {#each t.links ?? [] as u}<a class="link" href={u} target="_blank" rel="noreferrer">{u}</a>{/each}
+          <!-- Tout se remplit à la main : les textes d'un côté, le reste de la tâche de l'autre. -->
+          <div class="acts">
+            {#if ownWrite(t, k) && writing !== t.id + '|'}
+              <button class="act" style="--c: {typeColor(k)}" onclick={() => (writing = t.id + '|')}>
+                ✏️ {textsFrom(t.meta, k).any || filledFields(t).length ? 'Modifier les textes' : hasScript(k) ? 'Écrire le script' : 'Remplir la fiche'}
+              </button>
+            {/if}
+            <button class="act" onclick={() => { writing = ''; editing = t.id; }}>⚙️ Modifier la tâche</button>
+          </div>
         </div>
       {/if}
     {/each}
@@ -472,6 +506,12 @@
   .names small { font-size: 13px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .subname.done b { text-decoration: line-through; color: var(--sub); }
   .chev { font-size: 16px; }
+  .pen { flex: none; font-size: 14px; padding: 4px 6px; border-radius: 8px; opacity: .55; }
+  .pen:hover { opacity: 1; background: color-mix(in srgb, var(--sub) 12%, transparent); }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .act { --c: var(--sub); font-size: 13px; font-weight: 800; padding: 6px 13px; border-radius: 99px;
+    background: color-mix(in srgb, var(--c) 14%, transparent); }
+  .act:hover { background: color-mix(in srgb, var(--c) 24%, transparent); }
   .cards { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 12px 30px; max-width: 720px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px;
           padding: 10px 10px 13px 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, .04); }

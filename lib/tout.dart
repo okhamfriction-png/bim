@@ -866,6 +866,20 @@ class _TaskLineState extends State<TaskLine> {
     final done = store.isDone(t);
     final fields = filledFields(t);
     final own = Texts.ofTask(t);
+    // Ce qui s'écrit à la main : les textes de la tâche (le micro-trottoir, la maxime, la
+    // vidéo seule, l'appel), ou ceux de chacune de ses vidéos.
+    final scripted = hasScript(k);
+    final ownWrite =
+        (scripted && (t.subs.isEmpty || k != 'video' || own.any)) || typeFields.containsKey(k);
+    Future<void> write([Sub? s]) async {
+      await sheet<bool>(context, TextsSheet(t, sub: s));
+      if (!mounted) return;
+      setState(() {
+        if (s != null && Texts.ofSub(s, k).any) openSubs.add(s.title);
+      });
+      widget.onDone();
+    }
+
     return Column(children: [
       InkWell(
         onTap: () => setState(() => open = !open),
@@ -1029,6 +1043,15 @@ class _TaskLineState extends State<TaskLine> {
                           ),
                         ),
                       ),
+                      if (scripted && (k == 'video' || x.any))
+                        IconButton(
+                          onPressed: () => write(s),
+                          icon: Icon(Icons.edit_rounded, size: 17, color: p.sub),
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(minWidth: 34, minHeight: 30),
+                          tooltip: 'Écrire son script, son hook, sa description',
+                        ),
                       if (x.any)
                         IconButton(
                           onPressed: fold,
@@ -1107,9 +1130,173 @@ class _TaskLineState extends State<TaskLine> {
                       style: TextStyle(fontSize: 14, height: 1.35, color: p.ink)),
                 ),
             ],
+            // Tout se remplit à la main : les textes d'un côté, le reste de la tâche de l'autre.
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              if (ownWrite)
+                _Act(
+                    Icons.edit_note_rounded,
+                    own.any || fields.isNotEmpty
+                        ? 'Modifier les textes'
+                        : (scripted ? 'Écrire le script' : 'Remplir la fiche'),
+                    c,
+                    () => write()),
+              _Act(Icons.tune_rounded, 'Modifier la tâche', p.sub, () async {
+                await sheet(context, TaskSheet(task: t));
+                if (mounted) setState(() {});
+                widget.onDone();
+              }),
+            ]),
           ]),
         ),
     ]);
+  }
+}
+
+/// Un petit bouton en pastille, sous une tâche dépliée.
+class _Act extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+  const _Act(this.icon, this.label, this.color, this.onTap);
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    return Material(
+      color: color.withValues(alpha: .13),
+      borderRadius: BorderRadius.circular(99),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(99),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 17, color: color),
+            const SizedBox(width: 6),
+            Text(label,
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: p.ink)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Écrire à la main ce qui se dit et ce qui se colle : les temps du script, le hook, la
+/// description, et les champs du type (qui appeler, pourquoi). Pour une tâche — le
+/// micro-trottoir du jour, la maxime — ou pour une de ses sous-tâches, une vidéo parmi trois.
+class TextsSheet extends StatefulWidget {
+  final Task task;
+  final Sub? sub;
+  const TextsSheet(this.task, {this.sub, super.key});
+  @override
+  State<TextsSheet> createState() => _TextsSheetState();
+}
+
+class _TextsSheetState extends State<TextsSheet> {
+  late final String type = typeOf(widget.task);
+  late final bool scripted = hasScript(type);
+  late final Texts x =
+      widget.sub == null ? Texts.ofTask(widget.task) : Texts.ofSub(widget.sub!, type);
+
+  /// Les champs du type (l'appel : qui, pourquoi), que seule la tâche porte.
+  late final List<(String, String, bool)> plain =
+      widget.sub == null ? (typeFields[type] ?? const []) : const [];
+  late final Map<String, TextEditingController> fields = {
+    if (scripted) ...{
+      for (final s in schemeOf(type))
+        s.$1: TextEditingController(
+            text: [for (final part in x.script) if (part.$1 == s.$1) part.$3].join('\n')),
+      'hook': TextEditingController(text: x.hook),
+      'description': TextEditingController(text: x.description),
+    },
+    for (final f in plain) f.$1: TextEditingController(text: fieldOf(widget.task, f.$1)),
+  };
+
+  @override
+  void dispose() {
+    for (final c in fields.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void save() {
+    store.setTexts(widget.task, widget.sub, {for (final e in fields.entries) e.key: e.value.text},
+        script: scripted);
+    Navigator.of(context).pop(true);
+  }
+
+  Widget field(String key, String label, IconData icon, Color color, {int lines = 1}) {
+    final p = Pal.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 6),
+          Text(label.toUpperCase(),
+              style: TextStyle(
+                  fontSize: 11.5, fontWeight: FontWeight.w900, letterSpacing: .6, color: p.sub)),
+        ]),
+        TextField(
+          controller: fields[key],
+          minLines: lines,
+          maxLines: null,
+          textCapitalization: TextCapitalization.sentences,
+          keyboardType: TextInputType.multiline,
+          style: TextStyle(fontSize: 15.5, height: 1.4, color: p.ink),
+          decoration: InputDecoration(
+              hintText: fieldHints[key], isDense: true, hintStyle: TextStyle(color: p.sub)),
+        ),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final c = typeColor(type);
+    return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            TypeDot(type, size: 30),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(widget.sub?.title ?? widget.task.title,
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: p.ink)),
+            ),
+          ]),
+          if (widget.sub != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(widget.task.title, style: TextStyle(fontSize: 13.5, color: p.sub)),
+            ),
+          if (scripted) ...[
+            for (final s in schemeOf(type)) field(s.$1, s.$2, s.$3, s.$4, lines: 2),
+            field('hook', 'Hook', Icons.title_rounded, c),
+            field('description', 'Description', Icons.edit_note_rounded, c, lines: 3),
+          ],
+          for (final f in plain)
+            field(f.$1, f.$2, Icons.short_text_rounded, c, lines: f.$3 ? 2 : 1),
+          const SizedBox(height: 20),
+          Row(children: [
+            TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: Text('Annuler', style: TextStyle(color: p.sub))),
+            const Spacer(),
+            FilledButton(
+                onPressed: save,
+                style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 15)),
+                child: const Text('Enregistrer',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5))),
+          ]),
+          const SizedBox(height: 6),
+        ]);
   }
 }
 

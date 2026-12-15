@@ -1063,6 +1063,28 @@ class Store extends ChangeNotifier {
     touch(t);
   }
 
+  /// Écrit à la main les textes d'une tâche, ou d'une de ses sous-tâches : les temps du
+  /// script, le hook, la description, les champs de son type. Un champ vidé s'efface.
+  /// `script` : le script posé d'un bloc par une conversation cède la place à ses temps.
+  void setTexts(Task t, Sub? s, Map<String, String> values, {bool script = true}) {
+    void drop(String k) => s != null ? s.parts.remove(k) : t.meta.remove(k);
+    if (script) {
+      drop('script');
+      if (values.containsKey('conclusion')) drop('camera');
+    }
+    for (final e in values.entries) {
+      final v = e.value.trim();
+      if (v.isEmpty) {
+        drop(e.key);
+      } else if (s != null) {
+        s.parts[e.key] = v;
+      } else {
+        t.meta[e.key] = v;
+      }
+    }
+    touch(t);
+  }
+
   void renameSub(Task t, Sub s, String title) {
     final x = title.trim();
     if (x.isEmpty || x == s.title) return;
