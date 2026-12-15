@@ -437,6 +437,12 @@ class _TaskSheetState extends State<TaskSheet> {
   late String repeat = widget.task?.repeat ?? '';
   late List<int> days = widget.task?.repeatDays.toList() ?? [DateTime.now().weekday];
   late List<String> dates = widget.task?.repeatDates.toList() ?? [];
+  late List<int> kidDays = widget.task?.repeatKidDays.toList() ?? [];
+  late bool splitKids = widget.task?.splitsOnKids ?? false;
+  late final unit = TextEditingController(text: widget.task?.countUnit ?? '');
+  late final goal =
+      TextEditingController(text: (widget.task?.countGoal ?? 0) > 0 ? '${widget.task!.countGoal}' : '');
+  late String deadline = widget.task?.deadline ?? '';
 
   /// Ce qu'on écrit dans la tâche pour son retour ; vide si elle ne revient pas.
   Map<String, dynamic> get _repeatMeta {
@@ -445,7 +451,19 @@ class _TaskSheetState extends State<TaskSheet> {
       'repete': repeat,
       'depuis': widget.task?.meta['depuis'] ?? ymd(DateTime.now()),
       if (repeat == 'jours') 'jours': (days.toList()..sort()),
+      if (repeat == 'jours' && splitKids) 'joursAvec': (kidDays.toList()..sort()),
       if (repeat == 'dates') 'dates': (dates.toList()..sort()),
+    };
+  }
+
+  /// Ce qu'on écrit pour le compte à tenir et pour l'échéance.
+  Map<String, dynamic> get _extraMeta {
+    final u = unit.text.trim();
+    final g = int.tryParse(goal.text.trim()) ?? 0;
+    return {
+      if (u.isNotEmpty) 'compte': u,
+      if (u.isNotEmpty && g > 0) 'cible': g,
+      if (deadline.length == 10 && repeat.isEmpty) 'avant': deadline,
     };
   }
 
@@ -465,7 +483,7 @@ class _TaskSheetState extends State<TaskSheet> {
           priority: priority,
           domain: domain,
           call: isCall,
-          meta: _repeatMeta));
+          meta: {..._repeatMeta, ..._extraMeta}));
     } else {
       t
         ..title = s
@@ -480,8 +498,13 @@ class _TaskSheetState extends State<TaskSheet> {
       // Son retour : réglé ici, appliqué d'un coup.
       t.meta.remove('repete');
       t.meta.remove('jours');
+      t.meta.remove('joursAvec');
       t.meta.remove('dates');
+      t.meta.remove('compte');
+      t.meta.remove('cible');
+      t.meta.remove('avant');
       t.meta.addAll(_repeatMeta);
+      t.meta.addAll(_extraMeta);
       if (repeat.isNotEmpty) t.status = 'todo';
       store.touch(t);
     }
@@ -559,6 +582,51 @@ class _TaskSheetState extends State<TaskSheet> {
               ),
           ]),
         ),
+      if (repeat == 'jours') ...[
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Pick('Pas les mêmes jours avec les enfants', splitKids, () {
+            setState(() {
+              splitKids = !splitKids;
+              if (splitKids && kidDays.isEmpty) {
+                kidDays = days.where((d) => d <= 5).toList();
+              }
+            });
+          }, icon: Icons.family_restroom_rounded, color: const Color(0xFFEC4899)),
+        ),
+        if (splitKids)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(children: [
+              for (var i = 1; i <= 7; i++)
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() =>
+                        kidDays.contains(i) ? kidDays.remove(i) : kidDays.add(i)),
+                    child: Container(
+                      height: 42,
+                      margin: const EdgeInsets.only(right: 6),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: kidDays.contains(i)
+                            ? const Color(0xFFEC4899).withValues(alpha: .22)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(
+                            color: kidDays.contains(i) ? const Color(0xFFEC4899) : p.line,
+                            width: 1.6),
+                      ),
+                      child: Text(dayLetters[i - 1],
+                          style: TextStyle(
+                              fontWeight: FontWeight.w900,
+                              color: kidDays.contains(i) ? p.ink : p.sub)),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+      ],
       if (repeat == 'dates') ...[
         Padding(
           padding: const EdgeInsets.only(top: 10),
@@ -598,6 +666,63 @@ class _TaskSheetState extends State<TaskSheet> {
                   : 'Elle revient chaque année, le ${(widget.task?.repeatFrom ?? DateTime.now()).day}/${(widget.task?.repeatFrom ?? DateTime.now()).month}.',
               style: TextStyle(fontSize: 13, color: p.sub)),
         ),
+      _label(context, 'CE QU\'ELLE COMPTE'),
+      Row(children: [
+        Expanded(
+          flex: 3,
+          child: TextField(
+            controller: unit,
+            style: TextStyle(fontSize: 15, color: p.ink),
+            decoration: InputDecoration(
+                hintText: 'approches, maximes, vidéos… (facultatif)',
+                hintStyle: TextStyle(color: p.sub)),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: TextField(
+            controller: goal,
+            keyboardType: TextInputType.number,
+            style: TextStyle(fontSize: 15, color: p.ink),
+            decoration:
+                InputDecoration(hintText: 'par jour', hintStyle: TextStyle(color: p.sub)),
+          ),
+        ),
+      ]),
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(
+            'Rempli, la case ne se coche plus toute seule : elle demande combien tu en as fait.',
+            style: TextStyle(fontSize: 12.5, height: 1.35, color: p.sub)),
+      ),
+      if (repeat.isEmpty) ...[
+        _label(context, 'À FAIRE AVANT'),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          Pick(
+              deadline.length == 10
+                  ? '${dateOf(deadline).day}/${dateOf(deadline).month}/${dateOf(deadline).year}'
+                  : 'Choisir une date',
+              deadline.length == 10, () async {
+            final now = DateTime.now();
+            final picked = await showDatePicker(
+              context: context,
+              initialDate: deadline.length == 10 ? dateOf(deadline) : now,
+              firstDate: DateTime(now.year - 1),
+              lastDate: DateTime(now.year + 3),
+            );
+            if (picked != null && mounted) setState(() => deadline = ymd(picked));
+          }, icon: Icons.event_rounded, color: const Color(0xFFF59E0B)),
+          if (deadline.length == 10)
+            Pick('Sans date limite', false, () => setState(() => deadline = ''),
+                icon: Icons.close_rounded),
+        ]),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+              'L\'échéance se lit sur la ligne de la tâche, et devient rouge le dernier jour.',
+              style: TextStyle(fontSize: 12.5, height: 1.35, color: p.sub)),
+        ),
+      ],
       if (domain == 'Mission')
         Padding(
           padding: const EdgeInsets.only(top: 14),

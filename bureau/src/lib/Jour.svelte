@@ -1,11 +1,14 @@
 <script>
-  // L'écran Tout, côté bureau : l'agenda du jour, les rappels, les tâches, la santé des sept
-  // derniers jours. Même ordre et mêmes couleurs que sur le téléphone (lib/tout.dart).
+  // L'écran Tout, côté bureau : la date et l'agenda du jour, puis la journée (rappels et
+  // tâches dans une seule liste, les deux boutons d'ajout en bas), puis la santé repliée sur
+  // la journée. Même ordre et mêmes couleurs que sur le téléphone (lib/tout.dart).
   import {
     app, ymd, dateOf, hm, dayItems, remindersNow, saveReminder, toggleReminder, removeReminder,
     todayTasks, waiting, doneThisWeek, isDone, toggleDone, toggleToday, repeats, repeatLabel,
-    toggleSub, addTask,
+    toggleSub, addTask, counts, countUnit, countGoal, countOn, noteOn, runs, deadlineLabel,
+    daysLeft, dueOn, doneDay, record, addDays, mondayOf,
   } from './store.svelte.js';
+  import Compte from './Compte.svelte';
   import { TYPE_ORDER, TYPES, typeOf, typeName, typeIcon, typeColor, filledFields } from './types.js';
   import Note from './Note.svelte';
   import Sante7 from './Sante7.svelte';
@@ -36,16 +39,28 @@
   const soon = $derived(
     (app.doc.schedule?.events ?? [])
       .filter((e) => e.rappel === true && !e.sante && !e.deleted && !e.done && e.date > ymd(now))
-      .sort((a, b) => (a.date < b.date ? -1 : 1))
-      .slice(0, 3),
+      .sort((a, b) => (a.date < b.date ? -1 : 1)),
   );
   let allLate = $state(false);
+  let soonOpen = $state(false); // déplie les rappels des jours suivants
+  let rhythm = $state(false); // déplie les tâches qui reviennent un autre jour
+  let adding = $state(''); // '' | 'tache' | 'rappel' : la saisie ouverte en bas
+  let counting = $state(null); // la tâche dont on saisit le compte du jour
+  const DAYS7 = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+
+  // Cocher : d'un geste si la tâche dit juste oui ou non, par la fenêtre si elle compte.
+  function tick(t) {
+    if (counts(t) && !isDone(t)) counting = t;
+    else toggleDone(t);
+  }
   const shownLate = $derived(allLate ? late : late.slice(0, 4));
 
   // Aujourd'hui : les appels, les tâches qui reviennent aujourd'hui, celles mises au jour.
   const today = $derived(todayTasks(now));
   const rest = $derived(waiting());
   const done = $derived(doneThisWeek().filter((t) => !today.includes(t)));
+  const back = $derived(
+    (app.doc.tasks ?? []).filter((t) => !t.deleted && repeats(t) && !today.includes(t)));
   let later = $state(false);
   let open = $state(null); // id de la tâche dépliée
   let legend = $state(false);
@@ -93,46 +108,10 @@
     {/each}
   </section>
 
-  <!-- 2. Les rappels -->
-  <section class="card">
-    <div class="top"><b>🔔 Rappels</b>{#if late.length}<span class="count">{late.length}</span>{/if}</div>
-    {#each shownLate as e (e.id)}
-      <div class="row">
-        <button class="check" style="--c: {typeColor('rappel')}" onclick={() => toggleReminder(e)} aria-label="Cocher">○</button>
-        <span class="lbl">{e.label}</span>
-        {#if e.repeat}<span class="rep" title="Revient {e.repeat === 'semaine' ? 'toutes les semaines' : e.repeat === 'mois' ? 'tous les mois' : 'tous les ans'}">↻</span>{/if}
-        <span class="when" class:red={e.date !== ymd(now)}>{e.date === ymd(now) ? hm(e.start) : 'en retard'}</span>
-        <button class="x" onclick={() => removeReminder(e)} aria-label="Supprimer">×</button>
-      </div>
-    {/each}
-    {#if late.length > 4}
-      <button class="fold" onclick={() => (allLate = !allLate)}>{allLate ? '▾ Moins' : `▸ Et ${late.length - 4} de plus`}</button>
-    {/if}
-    {#each soon as e (e.id)}
-      <div class="row">
-        <button class="check" style="--c: {typeColor('rappel')}" onclick={() => toggleReminder(e)} aria-label="Cocher">○</button>
-        <span class="lbl">{e.label}</span>
-        {#if e.repeat}<span class="rep">↻</span>{/if}
-        <span class="when">{fmtShort.format(dateOf(e.date))}</span>
-      </div>
-    {/each}
-    <div class="add">
-      <input placeholder="Ajouter un rappel" bind:value={rText} onkeydown={(e) => e.key === 'Enter' && addReminder()} />
-      <input class="time" type="time" bind:value={rTime} aria-label="Heure du rappel" />
-      <select bind:value={rRepeat} aria-label="Quand il revient">
-        <option value="">Une fois</option>
-        <option value="semaine">Chaque semaine</option>
-        <option value="mois">Chaque mois</option>
-        <option value="an">Chaque année</option>
-      </select>
-      <button class="plus" onclick={addReminder} aria-label="Ajouter le rappel">+</button>
-    </div>
-  </section>
-
-  <!-- 3. Les tâches du jour -->
+  <!-- 2. La journée : les rappels de l'heure et les tâches du jour dans une seule liste -->
   <section class="card">
     <button class="top" onclick={() => (legend = !legend)}>
-      <b>✅ Tâches du jour</b><span class="count">{today.length} 🎨</span>
+      <b>✅ À faire aujourd'hui</b><span class="count">{late.length + today.length} 🎨</span>
     </button>
     {#if legend}
       <div class="legend">
@@ -141,18 +120,39 @@
         {/each}
       </div>
     {/if}
-    {#if today.length === 0}
+    {#if late.length + today.length === 0}
       <p class="vide">Rien pour aujourd'hui. Prends-en une dans « Plus tard », ou dis à une tâche quand elle revient.</p>
+    {/if}
+    <!-- Les rappels d'abord : ils ont une heure, ils passent. -->
+    {#each shownLate as e (e.id)}
+      <div class="row">
+        <button class="check" style="--c: {typeColor('rappel')}" onclick={() => toggleReminder(e)} aria-label="Cocher">○</button>
+        <span class="dot" style="--c: {typeColor('rappel')}">{typeIcon('rappel')}</span>
+        <span class="lbl">{e.label}</span>
+        {#if e.repeat}<span class="rep" title="Revient {e.repeat === 'semaine' ? 'toutes les semaines' : e.repeat === 'mois' ? 'tous les mois' : 'tous les ans'}">↻</span>{/if}
+        <span class="when" class:red={e.date !== ymd(now)}>{e.date === ymd(now) ? hm(e.start) : 'en retard'}</span>
+        <button class="x" onclick={() => removeReminder(e)} aria-label="Supprimer">×</button>
+      </div>
+    {/each}
+    {#if late.length > 4}
+      <button class="fold" onclick={() => (allLate = !allLate)}>{allLate ? '▾ Moins' : `▸ Rappels en retard · ${late.length - 4}`}</button>
     {/if}
     {#each [...today, ...done] as t (t.id)}
       {@const k = typeOf(t)}
       {@const fini = isDone(t)}
       <div class="row task" class:fini>
-        <button class="check" style="--c: {typeColor(k)}" onclick={() => toggleDone(t)}
+        <button class="check" style="--c: {typeColor(k)}" onclick={() => tick(t)}
           aria-label={fini ? 'Rouvrir' : 'Terminer'}>{fini ? '●' : '○'}</button>
         <button class="line" onclick={() => (open = open === t.id ? null : t.id)}>
           <span class="dot" style="--c: {typeColor(k)}">{typeIcon(k)}</span>
           <span class="lbl">{t.title}</span>
+          {#if runs(t)}
+            {@const left = daysLeft(t)}
+            <span class="dead" class:red={left <= 1} class:warn={left > 1 && left <= 7}>
+              {deadlineLabel(t).replace('avant le ', '')} · {left < 0 ? `dépassée de ${-left} j` : left === 0 ? "aujourd'hui" : left === 1 ? 'demain' : `J-${left}`}
+            </span>
+          {/if}
+          {#if counts(t)}<span class="when">{countOn(t, now)}{countGoal(t) ? `/${countGoal(t)}` : ''}</span>{/if}
           {#if repeats(t)}<span class="when" title="Elle revient {repeatLabel(t)}">↻</span>{/if}
           {#if (t.subs ?? []).length}<span class="when">{(t.subs ?? []).filter((s) => s.done).length}/{(t.subs ?? []).length}</span>{/if}
         </button>
@@ -160,6 +160,32 @@
       {#if open === t.id}
         <div class="body">
           <span class="type" style="color: {typeColor(k)}">{typeName(k)}{#if repeats(t)} · revient {repeatLabel(t)}{/if}</span>
+          {#if repeats(t)}
+            {@const mon = mondayOf(now)}
+            {@const r = record(t, mon, addDays(now, 1))}
+            <div class="week">
+              {#each DAYS7 as letter, i}
+                {@const d = addDays(mon, i)}
+                {@const ahead = ymd(d) > ymd(now)}
+                {@const wanted = dueOn(t, d)}
+                {@const ok = doneDay(t, d)}
+                {@const missed = wanted && !ok && !ahead}
+                <span class="d" class:ok class:missed class:wanted>
+                  <i>{ok ? '✓' : missed ? '✕' : wanted ? '·' : ''}</i><small>{letter}</small>
+                </span>
+              {/each}
+            </div>
+            <p class="held">
+              {r.due === 0 ? "Rien d'attendu cette semaine." :
+                `Tenue ${r.held} jour${r.held > 1 ? 's' : ''} sur ${r.due} cette semaine${counts(t) && r.counted ? ` · ${r.counted} ${countUnit(t)}` : ''}`}
+            </p>
+          {/if}
+          {#if counts(t)}
+            <button class="count" onclick={() => (counting = t)}>
+              # {countOn(t, now)} {countUnit(t)}{countGoal(t) ? ` sur ${countGoal(t)}` : ''} · corriger
+            </button>
+            {#if noteOn(t, now)}<p class="journal">{noteOn(t, now)}</p>{/if}
+          {/if}
           {#each filledFields(t) as [key, label]}
             <h4>{label}</h4>
             <Note text={String(t.meta[key])} />
@@ -172,25 +198,70 @@
         </div>
       {/if}
     {/each}
-    <div class="add">
-      <input placeholder="Ajouter une tâche" bind:value={text} onkeydown={(e) => e.key === 'Enter' && addIt()} />
-      <button class="plus" onclick={addIt} aria-label="Ajouter la tâche">+</button>
+
+    <!-- Les deux boutons d'ajout, en bas : une tâche ou un rappel, chacun avec son icône. -->
+    <div class="two">
+      <button class="big" class:on={adding === 'tache'} style="--c: var(--accent)"
+        onclick={() => (adding = adding === 'tache' ? '' : 'tache')}>
+        {adding === 'tache' ? '✕' : '✅'} Tâche
+      </button>
+      <button class="big" class:on={adding === 'rappel'} style="--c: {typeColor('rappel')}"
+        onclick={() => (adding = adding === 'rappel' ? '' : 'rappel')}>
+        {adding === 'rappel' ? '✕' : '🔔'} Rappel
+      </button>
     </div>
-    <div class="types">
-      {#each TYPE_ORDER as k}
-        <button class="pick" class:on={type === k} style="--c: {typeColor(k)}" onclick={() => (type = k)}>
-          <span class="dot" style="--c: {typeColor(k)}">{TYPES[k].icon}</span>
-          <small>{TYPES[k].short}</small>
-        </button>
-      {/each}
-    </div>
+    {#if adding === 'tache'}
+      <div class="add">
+        <!-- svelte-ignore a11y_autofocus -->
+        <input autofocus placeholder="Ce qu'il y a à faire" bind:value={text} onkeydown={(e) => e.key === 'Enter' && addIt()} />
+        <button class="plus" onclick={addIt} aria-label="Ajouter la tâche">+</button>
+      </div>
+      <div class="types">
+        {#each TYPE_ORDER as k}
+          <button class="pick" class:on={type === k} style="--c: {typeColor(k)}" onclick={() => (type = k)}>
+            <span class="dot" style="--c: {typeColor(k)}">{TYPES[k].icon}</span>
+            <small>{TYPES[k].short}</small>
+          </button>
+        {/each}
+      </div>
+    {/if}
+    {#if adding === 'rappel'}
+      <div class="add">
+        <!-- svelte-ignore a11y_autofocus -->
+        <input autofocus placeholder="Ce dont il faut se souvenir" bind:value={rText} onkeydown={(e) => e.key === 'Enter' && addReminder()} />
+        <input class="time" type="time" bind:value={rTime} aria-label="Heure du rappel" />
+        <select bind:value={rRepeat} aria-label="Quand il revient">
+          <option value="">Une fois</option>
+          <option value="semaine">Chaque semaine</option>
+          <option value="mois">Chaque mois</option>
+          <option value="an">Chaque année</option>
+        </select>
+        <button class="plus" onclick={addReminder} aria-label="Ajouter le rappel">+</button>
+      </div>
+    {/if}
+
+    <!-- Tout le reste est toujours là : rien n'a été perdu avec le backlog. -->
+    {#if soon.length}
+      <button class="fold" onclick={() => (soonOpen = !soonOpen)}>{soonOpen ? '▾' : '▸'} Rappels à venir · {soon.length}</button>
+      {#if soonOpen}
+        {#each soon as e (e.id)}
+          <div class="row">
+            <button class="check" style="--c: {typeColor('rappel')}" onclick={() => toggleReminder(e)} aria-label="Cocher">○</button>
+            <span class="dot" style="--c: {typeColor('rappel')}">{typeIcon('rappel')}</span>
+            <span class="lbl">{e.label}</span>
+            {#if e.repeat}<span class="rep">↻</span>{/if}
+            <span class="when">{fmtShort.format(dateOf(e.date))}</span>
+          </div>
+        {/each}
+      {/if}
+    {/if}
     {#if rest.length}
       <button class="fold" onclick={() => (later = !later)}>{later ? '▾' : '▸'} Plus tard · {rest.length}</button>
-      {#if later || today.length === 0}
+      {#if later || late.length + today.length === 0}
         {#each rest as t (t.id)}
           {@const k = typeOf(t)}
           <div class="row task">
-            <button class="check" style="--c: {typeColor(k)}" onclick={() => toggleDone(t)} aria-label="Terminer">○</button>
+            <button class="check" style="--c: {typeColor(k)}" onclick={() => tick(t)} aria-label="Terminer">○</button>
             <button class="line" onclick={() => (open = open === t.id ? null : t.id)}>
               <span class="dot" style="--c: {typeColor(k)}">{typeIcon(k)}</span>
               <span class="lbl">{t.title}</span>
@@ -206,11 +277,31 @@
         {/each}
       {/if}
     {/if}
+    {#if back.length}
+      <button class="fold" onclick={() => (rhythm = !rhythm)}>{rhythm ? '▾' : '▸'} Qui reviennent · {back.length}</button>
+      {#if rhythm}
+        {#each back as t (t.id)}
+          {@const k = typeOf(t)}
+          <div class="row task">
+            <button class="check" style="--c: {typeColor(k)}" onclick={() => tick(t)} aria-label="Terminer">○</button>
+            <button class="line" onclick={() => (open = open === t.id ? null : t.id)}>
+              <span class="dot" style="--c: {typeColor(k)}">{typeIcon(k)}</span>
+              <span class="lbl">{t.title}</span>
+              <span class="when" title="Elle revient {repeatLabel(t)}">↻</span>
+            </button>
+          </div>
+        {/each}
+      {/if}
+    {/if}
   </section>
 
-  <!-- 4. La santé des sept derniers jours -->
+  <!-- 3. La santé, repliée sur la journée -->
   <Sante7 />
 </div>
+
+{#if counting}
+  <Compte task={counting} day={now} close={() => (counting = null)} />
+{/if}
 
 <style>
   .scroll { overflow: auto; padding: 4px 10px 20px; display: flex; flex-direction: column; gap: 12px; }
@@ -272,6 +363,29 @@
     cursor: pointer;
     padding: 0 6px;
   }
+  .two { display: flex; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--line); }
+  .big { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 0;
+         border: 1.5px solid var(--line); border-radius: 12px; background: none; color: inherit;
+         font: inherit; font-weight: 800; cursor: pointer; }
+  .big:hover { border-color: var(--c); }
+  .big.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
+  .dead { font-size: 11.5px; font-weight: 900; white-space: nowrap; border-radius: 99px;
+          padding: 2px 8px; border: 1.2px solid var(--sub); color: var(--sub); }
+  .dead.warn { border-color: #f59e0b; color: #f59e0b; background: color-mix(in srgb, #f59e0b 14%, transparent); }
+  .dead.red { border-color: var(--p0); color: var(--p0); background: color-mix(in srgb, var(--p0) 14%, transparent); }
+  .week { display: flex; gap: 6px; margin: 8px 0 4px; }
+  .week .d { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .week .d i { width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--line);
+               display: flex; align-items: center; justify-content: center; font-style: normal;
+               font-weight: 900; font-size: 13px; color: var(--sub); }
+  .week .d.wanted i { border-width: 1.6px; }
+  .week .d.ok i { border-color: var(--ok); color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, transparent); }
+  .week .d.missed i { border-color: var(--p0); color: var(--p0); background: color-mix(in srgb, var(--p0) 16%, transparent); }
+  .week .d small { font-size: 10.5px; font-weight: 800; color: var(--sub); }
+  .held { margin: 0 0 4px; font-size: 12.5px; font-weight: 800; color: var(--sub); }
+  .count { background: none; border: none; font: inherit; font-weight: 800; font-size: 13.5px;
+           color: var(--sub); padding: 4px 0; cursor: pointer; text-align: left; }
+  .journal { margin: 0 0 6px; font-size: 14px; line-height: 1.35; }
   .fold { width: 100%; text-align: left; background: none; border: none; border-top: 1px solid var(--line);
           font: inherit; font-weight: 800; color: var(--sub); padding: 10px 14px; cursor: pointer; }
 </style>

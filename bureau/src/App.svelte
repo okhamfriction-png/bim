@@ -60,8 +60,11 @@
   sync();
 
   const now = $derived(new Date(app.now));
-  const mon = $derived(weekStart());
-  const value = $derived(valueWeek());
+  // Le haut du tableau de bord suit la période choisie juste en dessous.
+  const kpiBack = $derived({ now: 0, last: 1, 4: 0, 12: 0 }[app.ui.kpiPeriod ?? 'now'] ?? 0);
+  const mon = $derived(addDays(weekStart(), -7 * kpiBack));
+  const value = $derived(
+    kpiBack === 0 ? valueWeek() : valueBetween(mon.getTime(), addDays(mon, 7).getTime()));
   const sante = $derived(healthTotal(ymd(mon)));
   const tokens = $derived(bonus());
   const fmtDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -94,7 +97,7 @@
       title="Synchroniser puis recharger toute la page" aria-label="Rafraîchir Bim">bim <i>↻</i></button>
     <span class="date">{fmtDate.format(now)}</span>
     <div class="value" title="Points gagnés cette semaine (du lundi au dimanche)">
-      <span><b>{value}</b> pts cette semaine <small>+{valueToday()} aujourd'hui</small></span>
+      <span><b>{valueWeek()}</b> pts cette semaine <small>+{valueToday()} aujourd'hui</small></span>
       <span class="bonus" class:has={tokens.left > 0} title="Un jeton tous les {BONUS_EVERY} points d'abordage de rue ; il se dépense dans l'appli du téléphone">
         🎟️ {tokens.left > 0 ? `${tokens.left} jeton${tokens.left > 1 ? 's' : ''} bonus à dépenser` : `Jeton bonus : ${tokens.progress} / ${BONUS_EVERY} pts de rue`}
       </span>
@@ -117,7 +120,7 @@
   <main style="grid-template-columns: repeat({cols}, minmax(0, 1fr))">
     {#if show('jour')}
       <section class="block">
-        <div class="head"><div><h2>Aujourd'hui</h2><span class="muted">Agenda, rappels, tâches, santé</span></div></div>
+        <div class="head"><div><h2>Aujourd'hui</h2><span class="muted">L'agenda du jour, ce qu'il y a à faire, la santé</span></div></div>
         <Jour />
       </section>
     {/if}
@@ -131,7 +134,7 @@
 
     {#if show('kpi')}
       <section class="block">
-        <div class="head"><div><h2>Tableau de bord</h2><span class="muted">La semaine en cours et les chiffres</span></div></div>
+        <div class="head"><div><h2>Tableau de bord</h2><span class="muted">La semaine choisie et les chiffres</span></div></div>
         <div class="scroll">
           <div class="head accent">
             <div>
@@ -141,9 +144,9 @@
           </div>
           <div class="score" title="Points gagnés du lundi au dimanche">
             <span class="ball">🏀</span>
-            <div class="num">{#key value}<b>{value}</b>{/key}<span>pts cette semaine</span></div>
+            <div class="num">{#key value}<b>{value}</b>{/key}<span>pts {kpiBack === 0 ? 'cette semaine' : 'cette semaine-là'}</span></div>
             <div class="track">
-              <small>+{valueToday()} aujourd'hui · {before === 0 ? 'première semaine comptée' : value === before ? 'comme la semaine passée' : `${value > before ? '+' : ''}${value - before} vs semaine passée`}</small>
+              <small>{kpiBack === 0 ? `+${valueToday()} aujourd'hui · ` : ''}{before === 0 ? 'première semaine comptée' : value === before ? "comme la semaine d'avant" : `${value > before ? '+' : ''}${value - before} vs la semaine d'avant`}</small>
             </div>
             <span class="chip">🌱 Santé {sante}/{7 * HEALTH.length}</span>
           </div>

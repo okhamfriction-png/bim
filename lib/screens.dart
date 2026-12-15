@@ -136,6 +136,35 @@ class _Legend extends StatelessWidget {
   }
 }
 
+/// Avec ou sans enfants, dit par une icône et une couleur : la même information que les
+/// lignes teintées de la vue mois, mais lisible en vue semaine et en vue jour.
+class WeekBadge extends StatelessWidget {
+  final DateTime day;
+  const WeekBadge(this.day, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final w = store.schedule.weekOf(day);
+    final kids = _isKids(w);
+    final c = _weekColor(w);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(9, 6, 12, 6),
+      decoration: BoxDecoration(
+        color: c.withValues(alpha: .14),
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: c, width: 1.5),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(kids ? Icons.family_restroom_rounded : Icons.self_improvement_rounded,
+            size: 18, color: c),
+        const SizedBox(width: 7),
+        Text(store.schedule.nameOf(w),
+            style: TextStyle(
+                fontSize: 13.5, fontWeight: FontWeight.w900, color: Pal.of(context).ink)),
+      ]),
+    );
+  }
+}
+
 /// Un mois en grille : chaque ligne de semaine est teintée avec ou sans enfants.
 class _MonthGrid extends StatelessWidget {
   final int year, month;
@@ -673,11 +702,10 @@ class _AgendaScreenState extends State<AgendaScreen> {
             margin: const EdgeInsets.fromLTRB(16, 8, 16, 10),
             header: nav,
             children: [
+              // Avec ou sans enfants : l'icône se voit d'un coup d'œil, comme en vue mois.
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
-                child: Text(store.schedule.nameOf(store.schedule.weekOf(cursor)),
-                    style: TextStyle(
-                        fontSize: 13.5, fontWeight: FontWeight.w800, color: p.sub)),
+                padding: const EdgeInsets.fromLTRB(14, 9, 14, 1),
+                child: Row(children: [WeekBadge(cursor)]),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 8, 8, 6),

@@ -9,6 +9,8 @@ import 'models.dart';
 import 'sante.dart';
 import 'screens.dart';
 import 'store.dart';
+import 'tout.dart';
+import 'types.dart';
 import 'ui.dart';
 
 const _day = 86400000;
@@ -23,9 +25,11 @@ const kindColors = <String, Color>{
   'echauffement': Color(0xFFF97316),
 };
 
-/// Tous les indicateurs sur les `weeks` dernières semaines (semaine en cours comprise).
+/// Tous les indicateurs sur `weeks` semaines, en reculant de `back` semaines depuis la
+/// semaine en cours : `back` à 0 finit sur cette semaine, à 1 sur la semaine passée.
 class Kpi {
   final int weeks;
+  final int back;
   final List<DateTime> mondays = [];
   final List<int> created = [], done = [], dropped = [];
   final List<Map<String, int>> points = []; // par semaine : type → points de valeur
@@ -37,9 +41,14 @@ class Kpi {
   /// Points gagnés chaque jour de la semaine en cours, de lundi à aujourd'hui.
   final List<int> thisWeek = [];
 
-  Kpi(this.weeks) {
+  /// Ce qui revient, sur la période : attendue, tenue, et ce qui a été compté. C'est là
+  /// qu'on lit si les rendez-vous quotidiens ont été tenus — ils ne se rattrapent pas.
+  final List<Ritual> rituals = [];
+
+  Kpi(this.weeks, {this.back = 0}) {
     final now = DateTime.now();
-    final m0 = Schedule.mondayOf(now);
+    final m = Schedule.mondayOf(now);
+    final m0 = DateTime(m.year, m.month, m.day - 7 * back);
     for (var i = weeks - 1; i >= 0; i--) {
       mondays.add(DateTime(m0.year, m0.month, m0.day - 7 * i));
     }
@@ -96,8 +105,23 @@ class Kpi {
         ages[age <= 7 ? 0 : (age <= 30 ? 1 : (age <= 90 ? 2 : 3))]++;
       }
     }
-    // La semaine en cours, jour par jour : elle se remplit toute seule, rien à clôturer.
-    final mon = Schedule.mondayOf(now);
+    // Ce qui revient : un bilan par tâche sur toute la période regardée.
+    final from = mondays.first;
+    final to = DateTime(mondays.last.year, mondays.last.month, mondays.last.day + 7);
+    for (final t in store.tasks) {
+      if (t.deleted || !t.repeats) continue;
+      final (due, held, counted, missed) = store.record(t, from, to);
+      if (due == 0 && held == 0) continue;
+      rituals.add(Ritual(t, due, held, counted, missed));
+    }
+    rituals.sort((a, b) {
+      final x = (a.due == 0 ? 2.0 : a.held / a.due).compareTo(b.due == 0 ? 2.0 : b.held / b.due);
+      return x != 0 ? x : b.due.compareTo(a.due);
+    });
+
+    // La dernière semaine de la période, jour par jour : elle se remplit toute seule,
+    // rien à clôturer.
+    final mon = mondays.last;
     for (var i = 0; i < 7; i++) {
       final day = DateTime(mon.year, mon.month, mon.day + i);
       if (day.millisecondsSinceEpoch > nowMs) break;
@@ -124,10 +148,20 @@ class Kpi {
   }
 }
 
-/// La semaine en cours, en haut du tableau de bord : elle commence le lundi et se boucle
-/// toute seule le dimanche à minuit. Rien à clôturer, rien à valider.
+/// Le bilan d'une tâche qui revient, sur la période regardée.
+class Ritual {
+  final Task task;
+  final int due, held, counted, missed;
+  const Ritual(this.task, this.due, this.held, this.counted, this.missed);
+  double get rate => due == 0 ? 0 : held / due;
+}
+
+/// Une semaine, en haut du tableau de bord : elle commence le lundi et se boucle toute
+/// seule le dimanche à minuit. Rien à clôturer, rien à valider. `back` recule d'autant de
+/// semaines, pour regarder la semaine passée avec les mêmes chiffres.
 class SemainePanel extends StatelessWidget {
-  const SemainePanel({super.key});
+  final int back;
+  const SemainePanel({this.back = 0, super.key});
 
   static String _range(DateTime monday) {
     final sun = monday.add(const Duration(days: 6));
@@ -140,12 +174,14 @@ class SemainePanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
-    final mon = store.weekStart;
+    final w = store.weekStart;
+    final mon = DateTime(w.year, w.month, w.day - 7 * back);
     final (held, planned) = store.schedule.count(mon);
     final before = store.valueBetween(
         mon.subtract(const Duration(days: 7)).millisecondsSinceEpoch,
         mon.millisecondsSinceEpoch);
-    final now = store.valueWeek;
+    final now = store.valueBetween(mon.millisecondsSinceEpoch,
+        DateTime(mon.year, mon.month, mon.day + 7).millisecondsSinceEpoch);
     final diff = now - before;
     final sante = store.healthIn(ymd(mon)).values.fold(0, (a, b) => a + b);
     return Panel(margin: const EdgeInsets.fromLTRB(16, 2, 16, 6), children: [
@@ -176,19 +212,21 @@ class SemainePanel extends StatelessWidget {
                           height: 1,
                           fontWeight: FontWeight.w900,
                           color: Color(0xFF16A34A))),
-                  const TextSpan(text: '  pts cette semaine'),
+                  TextSpan(text: back == 0 ? '  pts cette semaine' : '  pts cette semaine-là'),
                 ]),
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.sub)),
           ),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text('+${store.valueToday} aujourd\'hui',
-                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: p.sub)),
+            if (back == 0)
+              Text('+${store.valueToday} aujourd\'hui',
+                  style:
+                      TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: p.sub)),
             Text(
                 before == 0
                     ? 'première semaine comptée'
                     : (diff == 0
-                        ? 'comme la semaine passée'
-                        : '${diff > 0 ? '+' : ''}$diff vs semaine passée'),
+                        ? 'comme la semaine d\'avant'
+                        : '${diff > 0 ? '+' : ''}$diff vs la semaine d\'avant'),
                 style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
@@ -228,14 +266,27 @@ class KpiPage extends StatefulWidget {
 }
 
 class _KpiPageState extends State<KpiPage> {
-  int weeks = 8;
+  /// La période regardée : la semaine en cours d'abord, puis la précédente, puis le recul.
+  static const periods = <String, (String, int, int)>{
+    'now': ('En cours', 1, 0),
+    'last': ('Passée', 1, 1),
+    '4': ('4 sem.', 4, 0),
+    '12': ('12 sem.', 12, 0),
+  };
+  String period = 'now';
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: store,
         builder: (context, _) {
           final p = Pal.of(context);
-          final k = Kpi(weeks);
+          final (_, weeks, back) = periods[period]!;
+          final k = Kpi(weeks, back: back);
+          // « cette semaine », « la semaine passée », « sur 4 semaines » : la même phrase
+          // partout, pour qu'on sache toujours de quelle période on parle.
+          final span = weeks == 1
+              ? (back == 0 ? 'cette semaine' : 'semaine passée')
+              : 'sur $weeks semaines';
           final labels = [for (final m in k.mondays) '${m.day}/${m.month}'];
           final rate = k.totalCreated == 0 ? null : (100 * k.totalDone / k.totalCreated).round();
           Widget tile(String label, String value, [String? sub, Color? color]) => Container(
@@ -320,12 +371,14 @@ class _KpiPageState extends State<KpiPage> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 640),
                 child: ListView(padding: const EdgeInsets.only(bottom: 28), children: [
-                  // La semaine en cours, qui se boucle toute seule le dimanche à minuit.
-                  const SemainePanel(),
+                  // La semaine regardée, qui se boucle toute seule le dimanche à minuit.
+                  SemainePanel(back: back),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                    child: Segmented(const {'4': '4 semaines', '8': '8 semaines', '12': '12 semaines'},
-                        '$weeks', (v) => setState(() => weeks = int.parse(v)),
+                    child: Segmented(
+                        {for (final e in periods.entries) e.key: e.value.$1},
+                        period,
+                        (v) => setState(() => period = v),
                         expand: true),
                   ),
                   Padding(
@@ -338,7 +391,7 @@ class _KpiPageState extends State<KpiPage> {
                       crossAxisSpacing: 8,
                       childAspectRatio: 1.45,
                       children: [
-                        tile('Faites', '${k.totalDone}', 'sur $weeks semaines', _ok),
+                        tile('Faites', '${k.totalDone}', span, _ok),
                         tile('Créées', '${k.totalCreated}',
                             rate == null ? null : '$rate % de faites'),
                         tile('Points', '${k.totalPoints}', 'de valeur'),
@@ -349,9 +402,78 @@ class _KpiPageState extends State<KpiPage> {
                       ],
                     ),
                   ),
+                  // Ce qui revient : tenu, raté, et combien. Le cœur de ce qui se mesure.
+                  if (k.rituals.isNotEmpty)
+                    Panel(
+                      header: PanelHead('Ce qui revient',
+                          subtitle: 'Tenu ou raté $span, et ce que ça a donné',
+                          icon: Icons.autorenew_rounded,
+                          color: p.accent),
+                      children: [
+                        for (final r in k.rituals)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(children: [
+                                    TypeDot(typeOf(r.task), size: 26),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(r.task.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                              fontSize: 14.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: p.ink)),
+                                    ),
+                                    Text('${r.held}/${r.due}',
+                                        style: TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w900,
+                                            color: r.rate >= .8
+                                                ? _ok
+                                                : (r.rate >= .5
+                                                    ? const Color(0xFFF59E0B)
+                                                    : prioColors[0]))),
+                                  ]),
+                                  const SizedBox(height: 6),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(99),
+                                    child: LinearProgressIndicator(
+                                        value: r.rate,
+                                        minHeight: 8,
+                                        backgroundColor: p.line,
+                                        color: r.rate >= .8
+                                            ? _ok
+                                            : (r.rate >= .5
+                                                ? const Color(0xFFF59E0B)
+                                                : prioColors[0])),
+                                  ),
+                                  const SizedBox(height: 5),
+                                  Text(
+                                      [
+                                        '${(100 * r.rate).round()} % tenue',
+                                        if (r.missed > 0)
+                                          '${r.missed} jour${r.missed > 1 ? 's' : ''} raté${r.missed > 1 ? 's' : ''}',
+                                        if (r.task.counts)
+                                          '${r.counted} ${r.task.countUnit}',
+                                        if (r.task.counts && r.held > 0)
+                                          '${(r.counted / r.held).toStringAsFixed(1).replaceAll('.0', '')} par jour tenu',
+                                      ].join('  ·  '),
+                                      style: TextStyle(fontSize: 12.5, color: p.sub)),
+                                ]),
+                          ),
+                      ],
+                    ),
                   chart(
-                      'Cette semaine, jour par jour',
-                      'Points de valeur gagnés depuis lundi',
+                      weeks == 1
+                          ? (back == 0
+                              ? 'Cette semaine, jour par jour'
+                              : 'La semaine passée, jour par jour')
+                          : 'La dernière semaine, jour par jour',
+                      'Points de valeur gagnés depuis le lundi',
                       SizedBox(
                           height: 170,
                           child: CustomPaint(
@@ -390,8 +512,8 @@ class _KpiPageState extends State<KpiPage> {
                             for (final kk in usedKinds) kindColors[kk]!
                           ], p, stacked: true))),
                       [for (final kk in usedKinds) (kinds[kk]!.$1, kindColors[kk]!)]),
-                  share('Faites par catégorie', 'Sur $weeks semaines', k.byCat, domainOf, cats),
-                  share('Faites par priorité', 'Sur $weeks semaines', k.byPrio,
+                  share('Faites par catégorie', cap(span), k.byCat, domainOf, cats),
+                  share('Faites par priorité', cap(span), k.byPrio,
                       (s) => prioColors[prioNames.indexOf(s)], prioNames),
                   Panel(
                       header: const PanelHead('Délai de réalisation',

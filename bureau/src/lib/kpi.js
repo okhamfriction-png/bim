@@ -1,8 +1,8 @@
 // Tableau de bord : mêmes calculs que l'appli du téléphone (lib/kpi.dart), à partir des tâches
 // et des clôtures. Rien n'est enregistré ici.
 import {
-  app, kindOf, coefOf, catOf, parked, repeats, doneDays, valueBetween,
-  mondayOf, addDays, dateOf, whole, PRIO, ymd, health, healthDays, HEALTH,
+  app, kindOf, coefOf, catOf, parked, repeats, doneDays, valueBetween, record, counts,
+  countUnit, mondayOf, addDays, dateOf, whole, PRIO, ymd, health, healthDays, HEALTH,
 } from './store.svelte.js';
 
 const DAY = 86400000;
@@ -24,20 +24,24 @@ export const median = (l) => {
 export const days = (d) =>
   d == null ? '–' : d < 1 ? `${Math.max(1, Math.round(d * 24))} h` : d < 10 ? `${d.toFixed(1).replace('.', ',')} j` : `${Math.round(d)} j`;
 
-/** Tous les indicateurs sur les `weeks` dernières semaines (semaine en cours comprise). */
-export function kpi(weeks) {
+/** Tous les indicateurs sur `weeks` semaines, en reculant de `back` semaines depuis la semaine
+ * en cours : `back` à 0 finit sur cette semaine, à 1 sur la semaine passée. */
+export function kpi(weeks, back = 0) {
   const now = app.now;
-  const m0 = mondayOf(new Date(now));
+  const m0 = addDays(mondayOf(new Date(now)), -7 * back);
   const mondays = Array.from({ length: weeks }, (_, i) => addDays(m0, -7 * (weeks - 1 - i)));
   const span = mondays.map((m) => [m.getTime(), addDays(m, 7).getTime()]);
   const ix = (ms) => (ms == null ? -1 : span.findIndex(([a, b]) => ms >= a && ms < b));
   const zero = () => Array(weeks).fill(0);
   const k = {
-    weeks, mondays, created: zero(), done: zero(), dropped: zero(),
+    weeks, back, mondays, created: zero(), done: zero(), dropped: zero(),
     points: Array.from({ length: weeks }, () => ({})),
     byCat: {}, byPrio: {}, lead: [], leadByPrio: {},
     open: 0, parked: 0, repeating: 0, stale: 0, reported: 0, reportedTwice: 0, ages: [0, 0, 0, 0],
     thisWeek: [],
+    // Ce qui revient : attendu, tenu, et ce qui a été compté. Un jour attendu et passé sans
+    // être coché est raté — ces tâches-là ne se rattrapent pas.
+    rituals: [],
   };
   for (const t of app.doc.tasks) {
     if (t.deleted) continue;
@@ -78,9 +82,19 @@ export function kpi(weeks) {
       k.ages[age <= 7 ? 0 : age <= 30 ? 1 : age <= 90 ? 2 : 3]++;
     }
   }
-  // La semaine en cours, jour par jour : elle se remplit toute seule, rien à clôturer.
+  const to = addDays(mondays[mondays.length - 1], 7);
+  for (const t of app.doc.tasks) {
+    if (t.deleted || !repeats(t)) continue;
+    const r = record(t, mondays[0], to);
+    if (!r.due && !r.held) continue;
+    k.rituals.push({ task: t, ...r, rate: r.due ? r.held / r.due : 0,
+                     counts: counts(t), unit: countUnit(t) });
+  }
+  k.rituals.sort((a, b) => a.rate - b.rate || b.due - a.due);
+
+  // La dernière semaine de la période, jour par jour : elle se remplit toute seule.
   for (let i = 0; i < 7; i++) {
-    const day = addDays(m0, i);
+    const day = addDays(mondays[mondays.length - 1], i);
     if (day.getTime() > now) break;
     k.thisWeek.push(valueBetween(day.getTime(), addDays(day, 1).getTime()));
   }

@@ -56,7 +56,7 @@ class Store extends ChangeNotifier {
   Set<int> widgetPrios = {0, 1, 2, 3, 4}; // priorités montrées dans le widget
   /// Sections dépliées dans « À faire dans le sprint » : doing | todo | done.
   Set<String> openSections = {'doing'};
-  String agendaView = 'semaine'; // vue de l'agenda à l'ouverture : jour | semaine | mois | annee
+  String agendaView = 'mois'; // vue de l'agenda à l'ouverture : jour | semaine | mois | annee
   String syncState = 'off'; // off | sync | ok | error
   String syncError = '';
   int? lastSync;
@@ -69,7 +69,7 @@ class Store extends ChangeNotifier {
     _prefs = await SharedPreferences.getInstance();
     repo = _prefs.getString('repo') ?? '';
     token = _prefs.getString('token') ?? '';
-    agendaView = _prefs.getString('agendaView') ?? 'semaine';
+    agendaView = _prefs.getString('agendaView') ?? 'mois';
     openSections = (_prefs.getStringList('sections2') ?? ['doing']).toSet();
     themeMode = _prefs.getString('themeMode') ?? 'system';
     darkFrom = _prefs.getInt('darkFrom') ?? 19;
@@ -451,6 +451,10 @@ class Store extends ChangeNotifier {
 
   /// Ce qui est attendu aujourd'hui : les tâches qui reviennent ce jour-là, et les tâches
   /// simples encore ouvertes. Les appels passent devant.
+  /// Vrai si la semaine de ce jour-là est une semaine avec les enfants.
+  bool kidsOn(DateTime d) =>
+      schedule.nameOf(schedule.weekOf(d)).toLowerCase().contains('avec');
+
   List<Task> todayTasks([DateTime? day]) {
     final d = day ?? DateTime.now();
     final today = ymd(d);
@@ -459,7 +463,7 @@ class Store extends ChangeNotifier {
     for (final t in tasks) {
       if (t.deleted) continue;
       if (t.repeats) {
-        if (t.dueOn(d)) rep.add(t);
+        if (t.dueOn(d, kids: kidsOn(d))) rep.add(t);
         continue;
       }
       if (!t.open && !t.doneOn(d)) continue;
@@ -516,6 +520,61 @@ class Store extends ChangeNotifier {
     t.meta['faits'] = days;
     t.status = 'todo'; // une tâche qui revient n'est jamais close
     touch(t);
+  }
+
+  /// Note combien il en a fait ce jour-là, et coche la journée si le compte n'est pas nul.
+  void setCount(Task t, int n, {DateTime? day, String? note}) {
+    final d = ymd(day ?? DateTime.now());
+    final m = {for (final e in t.counted.entries) e.key: e.value};
+    if (n <= 0) {
+      m.remove(d);
+    } else {
+      m[d] = n;
+    }
+    t.meta['nombres'] = m;
+    if (note != null) {
+      final j = {for (final e in t.dayNotes.entries) e.key: e.value};
+      if (note.trim().isEmpty) {
+        j.remove(d);
+      } else {
+        j[d] = note.trim();
+      }
+      t.meta['journal'] = j;
+    }
+    final days = t.doneDays.toList();
+    if (n > 0 && !days.contains(d)) days.add(d);
+    if (n <= 0) days.remove(d);
+    t.meta['faits'] = days;
+    t.status = 'todo';
+    touch(t);
+  }
+
+  /// Sur une période : les jours où elle était attendue, ceux qu'il a tenus, et le total
+  /// compté. Un jour attendu et passé sans être coché est un jour raté : une tâche qui
+  /// revient est éphémère, elle ne se rattrape pas.
+  (int due, int held, int counted, int missed) record(Task t, DateTime from, DateTime to) {
+    if (!t.repeats) return (0, 0, 0, 0);
+    final n = DateTime.now();
+    final today = DateTime(n.year, n.month, n.day);
+    final start = DateTime(from.year, from.month, from.day);
+    final born = t.repeatFrom;
+    var due = 0, held = 0, counted = 0, missed = 0;
+    for (var d = start;
+        d.isBefore(to);
+        d = DateTime(d.year, d.month, d.day + 1)) {
+      if (d.isBefore(DateTime(born.year, born.month, born.day))) continue;
+      if (d.isAfter(today)) break;
+      if (!t.dueOn(d, kids: kidsOn(d))) continue;
+      due++;
+      if (t.doneDay(d)) {
+        held++;
+      } else if (d.isBefore(today)) {
+        // La journée en cours n'est pas encore ratée : elle n'est pas finie.
+        missed++;
+      }
+      counted += t.countOn(d);
+    }
+    return (due, held, counted, missed);
   }
 
   /// Règle le retour d'une tâche. `mode` vide : elle ne revient plus.

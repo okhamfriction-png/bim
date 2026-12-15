@@ -57,7 +57,9 @@
     <button class:on={week} onclick={() => view('semaine')}>Semaine</button>
   </div>
 </div>
-<div class="kids" class:with={kidsWeek(first)}>{weekName(first)}</div>
+<div class="kids" class:with={kidsWeek(first)}>
+  <span class="ico">{kidsWeek(first) ? '👨‍👧' : '🧘'}</span>{weekName(first)}
+</div>
 {#if due.length}
   <div class="due">
     {#each due as e (e.id)}
@@ -146,7 +148,9 @@
   .seg { display: flex; background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 2px; }
   .seg button { padding: 5px 12px; border-radius: 8px; font-weight: 700; font-size: 13px; color: var(--sub); }
   .seg button.on { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
-  .kids { padding: 6px 14px; font-weight: 800; font-size: 13px; color: #0ea5e9; background: color-mix(in srgb, #0ea5e9 10%, var(--card)); }
+  .kids { display: flex; align-items: center; gap: 8px; padding: 6px 14px; font-weight: 800; font-size: 13px;
+          color: #0ea5e9; background: color-mix(in srgb, #0ea5e9 10%, var(--card)); }
+  .kids .ico { font-size: 16px; }
   .kids.with { color: #ec4899; background: color-mix(in srgb, #ec4899 10%, var(--card)); }
   .scroll { overflow: auto; flex: 1; min-height: 0; }
   .head { display: grid; position: sticky; top: 0; background: var(--card); z-index: 2; border-bottom: 1px solid var(--line); }

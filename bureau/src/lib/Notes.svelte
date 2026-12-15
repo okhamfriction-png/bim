@@ -1,6 +1,7 @@
 <script>
   import {
-    vault, exists, allNotes, noteCats, NOTE_ICON, createVault, unlock, lock, saveNote, removeNote,
+    vault, exists, allNotes, noteCats, NOTE_ICON, NOTE_COLOR, NOTE_WHAT, createVault, unlock, lock,
+    saveNote, removeNote,
     newNote, newItem, syncNotes,
   } from './notes.svelte.js';
   import { app } from './store.svelte.js';
@@ -39,17 +40,20 @@
     fast = '';
   }
 
+  // On cherche dans tout le coffre, dossier ouvert ou non ; sans recherche, on ne voit que
+  // le dossier ouvert, et à la racine les notes épinglées.
+  const pinned = $derived(allNotes().filter((n) => n.pinned));
   const list = $derived(
     allNotes().filter((n) => {
-      const q = query.toLowerCase();
-      return (
-        (!cat || n.cat === cat) &&
-        (!q || n.title.toLowerCase().includes(q) || n.body.toLowerCase().includes(q) ||
-          n.items.some((i) => i.text.toLowerCase().includes(q)))
-      );
+      const q = query.toLowerCase().trim();
+      if (q)
+        return (
+          n.title.toLowerCase().includes(q) || n.body.toLowerCase().includes(q) ||
+          n.items.some((i) => i.text.toLowerCase().includes(q))
+        );
+      return cat ? n.cat === cat : n.pinned;
     }),
   );
-  const used = $derived(noteCats().filter((c) => allNotes().some((n) => n.cat === c)));
 
   async function go(e) {
     e.preventDefault();
@@ -156,28 +160,44 @@
     {/if}
   </form>
 {:else}
+  <!-- La barre du haut : le dossier ouvert avec sa flèche de retour, ou le coffre. -->
+  <div class="head">
+    {#if cat}
+      <button class="back" onclick={() => (cat = '')} aria-label="Tous les dossiers">←</button>
+    {/if}
+    <span class="ico">{cat ? (NOTE_ICON[cat] ?? '🏷️') : '📁'}</span>
+    <b>{cat || 'Mes notes'}</b>
+    <span class="grow"></span>
+    <button class="btn" onclick={() => edit(null)} title="Note détaillée">+ Détaillée</button>
+    <button class="btn" onclick={lock} title="Fermer le coffre sur cet ordinateur">🔓</button>
+  </div>
+  {#if allNotes().length > 5}
+    <div class="bar search"><input bind:value={query} placeholder="Chercher dans tout le coffre" /></div>
+  {/if}
   <form class="bar" onsubmit={capture}>
-    <input bind:value={fast} placeholder="Écrire une note, puis Entrée" />
-    <button type="button" class="btn" onclick={() => edit(null)} title="Note détaillée">+ Détaillée</button>
-    <button type="button" class="btn" onclick={lock} title="Fermer le coffre sur cet ordinateur">🔓</button>
+    <input bind:value={fast} placeholder={cat ? `Écrire dans « ${cat} », puis Entrée` : 'Écrire une note, puis Entrée'} />
   </form>
-  {#if allNotes().length > 6}
-    <div class="bar search"><input bind:value={query} placeholder="Chercher dans les notes" /></div>
-  {/if}
   {#if vault.sync === 'error'}<p class="err pad">{vault.error} <button class="link" onclick={syncNotes}>Réessayer</button></p>{/if}
-  {#if used.length > 1}
-    <div class="cats">
-      <button class:on={!cat} onclick={() => (cat = '')}>Toutes · {allNotes().length}</button>
-      {#each used as c}
-        <button class:on={cat === c} onclick={() => (cat = cat === c ? '' : c)}>
-          {NOTE_ICON[c] ?? '🏷️'} {c} · {allNotes().filter((n) => n.cat === c).length}
-        </button>
-      {/each}
-    </div>
-  {/if}
   <div class="scroll">
-    {#if !allNotes().length}
-      <p class="muted empty">Aucune note pour l'instant.</p>
+    <!-- La grille des dossiers, quand on n'en a ouvert aucun et qu'on ne cherche pas. -->
+    {#if !cat && !query.trim()}
+      <div class="folders">
+        {#each noteCats() as c}
+          {@const n = allNotes().filter((x) => x.cat === c).length}
+          <button class="folder" class:full={n > 0} style="--c: {NOTE_COLOR[c] ?? '#667085'}" onclick={() => (cat = c)}>
+            <span class="line1"><span class="pill">{NOTE_ICON[c] ?? '🏷️'}</span><span class="n">{n}</span></span>
+            <b>{c}</b>
+            {#if NOTE_WHAT[c]}<small>{NOTE_WHAT[c]}</small>{/if}
+          </button>
+        {/each}
+      </div>
+      {#if pinned.length}<h4 class="sect">📌 Épinglées</h4>{/if}
+      {#if !allNotes().length}
+        <p class="muted empty">Le coffre est vide. Écris une ligne au-dessus, ou ouvre un dossier pour y ranger ta première note.</p>
+      {/if}
+    {/if}
+    {#if (cat || query.trim()) && !list.length}
+      <p class="muted empty">{query.trim() ? 'Rien ne correspond.' : 'Ce dossier est vide.'}</p>
     {/if}
     {#each list as n (n.id)}
       <article>
@@ -273,6 +293,23 @@
   .link { color: inherit; text-decoration: underline; font-weight: 700; }
   .bar { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
   .bar .btn { flex: none; white-space: nowrap; }
+  .head { display: flex; align-items: center; gap: 9px; padding: 12px 12px 6px; }
+  .head b { font-size: 19px; }
+  .head .ico { font-size: 18px; }
+  .head .btn { flex: none; white-space: nowrap; }
+  .back { border: 1px solid var(--line); border-radius: 9px; width: 28px; height: 28px; font-size: 15px; flex: none; }
+  .sect { margin: 4px 2px 0; font-size: 12px; letter-spacing: .5px; text-transform: uppercase; color: var(--sub); }
+  .folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .folder { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left;
+            border: 1px solid var(--line); border-radius: 14px; padding: 11px 12px; background: var(--card); }
+  .folder.full { border-color: color-mix(in srgb, var(--c) 55%, transparent); }
+  .folder:hover { border-color: var(--c); }
+  .folder .line1 { display: flex; align-items: center; width: 100%; margin-bottom: 5px; }
+  .folder .pill { width: 32px; height: 32px; border-radius: 10px; display: inline-flex; align-items: center;
+                  justify-content: center; font-size: 16px; background: color-mix(in srgb, var(--c) 16%, transparent); }
+  .folder .n { margin-left: auto; font-size: 17px; font-weight: 900; }
+  .folder b { font-size: 14.5px; }
+  .folder small { color: var(--sub); font-size: 11.5px; line-height: 1.25; }
   .cats { display: flex; gap: 6px; padding: 0 12px 10px; overflow-x: auto; }
   .cats.wrap { flex-wrap: wrap; padding: 0 0 8px; }
   .cats button {

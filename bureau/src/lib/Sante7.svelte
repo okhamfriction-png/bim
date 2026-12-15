@@ -5,7 +5,9 @@
 
   const SHORT = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'];
   const today = $derived(new Date(new Date(app.now).setHours(0, 0, 0, 0)));
-  const days = $derived(Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)));
+  // Replié, on ne voit que la journée ; un clic sur l'en-tête ouvre les sept jours.
+  let open = $state(false);
+  const days = $derived(open ? Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)) : [today]);
   const short = (d) => SHORT[(d.getDay() + 6) % 7];
   const score = $derived(
     days.reduce((n, d) => n + HEALTH.filter(([k]) => health(ymd(d), k) === true).length, 0),
@@ -14,7 +16,10 @@
 </script>
 
 <div class="card">
-  <div class="top"><b>🌱 Santé · 7 derniers jours</b><span class="count">{score}/{7 * HEALTH.length}</span></div>
+  <button class="top" onclick={() => (open = !open)}>
+    <b>🌱 Santé · {open ? '7 derniers jours' : "aujourd'hui"}</b>
+    <span><span class="count">{score}/{days.length * HEALTH.length}</span> {open ? '▴' : '▾'}</span>
+  </button>
   <div class="line head">
     <span></span>
     {#each HEALTH as [k, name, , icon]}
@@ -30,7 +35,7 @@
   {#each days as day}
     {@const d = ymd(day)}
     {@const now = d === ymd(today)}
-    <div class="line" class:now>
+    <div class="line" class:now={now && open}>
       <span class="day">{now ? "Aujourd'hui" : `${short(day)} ${day.getDate()}`}</span>
       {#each HEALTH as [k, name, color]}
         {@const v = health(d, k)}
@@ -46,7 +51,8 @@
 
 <style>
   .card { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--card); flex: none; }
-  .top { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: var(--soft); }
+  .top { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px;
+         background: var(--soft); width: 100%; border: none; color: inherit; font: inherit; cursor: pointer; }
   .count { font-weight: 800; color: var(--sub); }
   .line { display: grid; grid-template-columns: 90px repeat(5, 1fr); align-items: center; padding: 5px 14px; }
   .line > span { text-align: center; }

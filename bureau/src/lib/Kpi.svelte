@@ -1,12 +1,24 @@
 <script>
   // Tableau de bord : chiffres clés et courbes, comme dans l'appli du téléphone (lib/kpi.dart).
   import { kpi, median, days } from './kpi.js';
-  import { KINDS, CATS, PRIO, dateOf, addDays } from './store.svelte.js';
+  import { app, saveUi, KINDS, CATS, PRIO, dateOf, addDays } from './store.svelte.js';
   import Bars from './Bars.svelte';
   import SanteKpi from './SanteKpi.svelte';
 
-  let weeks = $state(8);
-  const k = $derived(kpi(weeks));
+  // La période regardée : la semaine en cours d'abord, puis la précédente, puis le recul.
+  const PERIODS = [
+    ['now', 'En cours', 1, 0],
+    ['last', 'Semaine passée', 1, 1],
+    ['4', '4 semaines', 4, 0],
+    ['12', '12 semaines', 12, 0],
+  ];
+  const period = $derived(app.ui.kpiPeriod ?? 'now');
+  const cur = $derived(PERIODS.find(([x]) => x === period) ?? PERIODS[0]);
+  const weeks = $derived(cur[2]);
+  const back = $derived(cur[3]);
+  const k = $derived(kpi(weeks, back));
+  // « cette semaine », « la semaine passée », « sur 4 semaines » : la même phrase partout.
+  const span = $derived(weeks === 1 ? (back === 0 ? 'cette semaine' : 'la semaine passée') : `sur ${weeks} semaines`);
   const labels = $derived(k.mondays.map((m) => `${m.getDate()}/${m.getMonth() + 1}`));
   const rate = $derived(k.totalCreated ? Math.round((100 * k.totalDone) / k.totalCreated) : null);
   const KIND_COLOR = { rue: '#f59e0b', paris: '#ef4444', montee: '#a855f7', short: '#0ea5e9', rangement: '#22c55e', recap: '#14b8a6', echauffement: '#f97316' };
@@ -16,19 +28,14 @@
   const range = (s) => `${fmt.format(dateOf(s))} au ${fmt.format(addDays(dateOf(s), 6))}`;
   const total = (o) => Object.values(o).reduce((a, b) => a + b, 0);
 
-  // Burndown : 0 = lundi matin, 7 = dimanche soir.
-  const W = 560, H = 170, UP = 16, DOWN = 20, PAD = 14;
-  const bx = (d) => PAD + ((W - 2 * PAD) * d) / 7;
-  const by = (v) => UP + (H - UP - DOWN) * (1 - v / Math.max(1, k.burnTotal));
-  const path = $derived(`M${bx(0)},${by(k.burnTotal)} ` + k.burn.map((v, i) => `L${bx(i + 1)},${by(v)}`).join(' '));
 </script>
 
 <div class="scroll">
   <div class="seg">
-    {#each [4, 8, 12] as n}<button class:on={weeks === n} onclick={() => (weeks = n)}>{n} semaines</button>{/each}
+    {#each PERIODS as [key, label]}<button class:on={period === key} onclick={() => { app.ui.kpiPeriod = key; saveUi(); }}>{label}</button>{/each}
   </div>
   <div class="tiles">
-    <div class="tile"><small>Faites</small><b class="ok">{k.totalDone}</b><small>sur {weeks} semaines</small></div>
+    <div class="tile"><small>Faites</small><b class="ok">{k.totalDone}</b><small>{span}</small></div>
     <div class="tile"><small>Créées</small><b>{k.totalCreated}</b><small>{rate == null ? '' : `${rate} % de faites`}</small></div>
     <div class="tile"><small>Points</small><b>{k.totalPoints}</b><small>de valeur</small></div>
     <div class="tile"><small>Délai médian</small><b>{days(median(k.lead))}</b><small>création → fait</small></div>
@@ -36,8 +43,32 @@
     <div class="tile"><small>Abandonnées</small><b class:bad={k.totalDropped > 0}>{k.totalDropped}</b></div>
   </div>
 
+  {#if k.rituals.length}
+    <div class="box">
+      <h4>Ce qui revient <small>Tenu ou raté {span}, et ce que ça a donné</small></h4>
+      {#each k.rituals as r}
+        {@const col = r.rate >= 0.8 ? 'var(--ok)' : r.rate >= 0.5 ? '#f59e0b' : 'var(--p0)'}
+        <div class="ritual">
+          <div class="rtop">
+            <span class="rname">{r.task.title}</span>
+            <b style="color: {col}">{r.held}/{r.due}</b>
+          </div>
+          <div class="bar"><i style="width: {Math.round(100 * r.rate)}%; background: {col}"></i></div>
+          <small class="muted">
+            {[`${Math.round(100 * r.rate)} % tenue`,
+              r.missed > 0 ? `${r.missed} jour${r.missed > 1 ? 's' : ''} raté${r.missed > 1 ? 's' : ''}` : null,
+              r.counts ? `${r.counted} ${r.unit}` : null,
+              r.counts && r.held ? `${(r.counted / r.held).toFixed(1).replace('.0', '')} par jour tenu` : null,
+            ].filter(Boolean).join('  ·  ')}
+          </small>
+        </div>
+      {/each}
+    </div>
+  {/if}
+
   <div class="box">
-    <h4>Cette semaine, jour par jour <small>Points de valeur gagnés depuis lundi</small></h4>
+    <h4>{weeks === 1 ? (back === 0 ? 'Cette semaine' : 'La semaine passée') : 'La dernière semaine'}, jour par jour
+      <small>Points de valeur gagnés depuis le lundi</small></h4>
     <div class="pad"><Bars labels={['L', 'M', 'M', 'J', 'V', 'S', 'D'].slice(0, k.thisWeek.length)}
       series={[k.thisWeek]} colors={['var(--accent)']} /></div>
   </div>
@@ -59,7 +90,7 @@
 
   {#each [['Faites par catégorie', k.byCat, CATS, (c) => CAT_COLOR[c]], ['Faites par priorité', k.byPrio, PRIO, (c) => `var(--p${PRIO.indexOf(c)})`]] as [title, data, order, color]}
     <div class="box">
-      <h4>{title} <small>Sur {weeks} semaines</small></h4>
+      <h4>{title} <small>{span.charAt(0).toUpperCase() + span.slice(1)}</small></h4>
       {#if !total(data)}<p class="muted pad">Rien sur la période.</p>{/if}
       {#each order.filter((c) => data[c]) as c}
         <div class="share">
@@ -118,6 +149,11 @@
   .legend { margin: 0; padding: 6px 14px 10px; font-size: 12.5px; color: var(--sub); }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin: 0 6px 0 10px; }
   .legend i:first-child { margin-left: 0; }
+  .ritual { padding: 9px 14px; border-top: 1px solid var(--line); }
+  .rtop { display: flex; align-items: center; gap: 10px; }
+  .rname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
+  .rtop b { font-size: 15px; font-weight: 900; }
+  .ritual .bar { margin: 6px 0 4px; }
   .share { display: flex; align-items: center; gap: 10px; padding: 7px 14px; }
   .share span { width: 86px; flex: none; }
   .share b { width: 80px; text-align: right; flex: none; }

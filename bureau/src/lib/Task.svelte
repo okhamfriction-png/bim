@@ -85,6 +85,33 @@
     const d = (Array.isArray(t.meta?.dates) ? t.meta.dates : []).filter((x) => x !== v);
     setRepeat(t, 'dates', { dates: d });
   }
+  // Les semaines avec les enfants : d'autres jours, souvent du lundi au vendredi.
+  const kidsSplit = (t) => Array.isArray(t.meta?.joursAvec) && t.meta.joursAvec.length > 0;
+  const kidOn = (t, i) => (t.meta?.joursAvec ?? []).includes(i);
+  function flipKidSplit(t) {
+    if (kidsSplit(t)) t.meta = { ...(t.meta ?? {}), joursAvec: [] };
+    else {
+      const base = Array.isArray(t.meta?.jours) ? t.meta.jours : [1, 2, 3, 4, 5, 6, 7];
+      t.meta = { ...(t.meta ?? {}), joursAvec: base.filter((d) => d <= 5) };
+    }
+    touch(t);
+  }
+  function flipKidDay(t, i) {
+    const d = (Array.isArray(t.meta?.joursAvec) ? t.meta.joursAvec : []).slice();
+    const at = d.indexOf(i);
+    if (at >= 0) d.splice(at, 1);
+    else d.push(i);
+    t.meta = { ...(t.meta ?? {}), joursAvec: d.sort() };
+    touch(t);
+  }
+  // Ce qu'elle compte en se cochant, et l'échéance d'une tâche qui court.
+  function setMeta(t, key, value) {
+    const m = { ...(t.meta ?? {}) };
+    if (value === '' || value === 0 || value == null) delete m[key];
+    else m[key] = value;
+    t.meta = m;
+    touch(t);
+  }
 
   function submitSub(e) {
     e.preventDefault();
@@ -226,6 +253,20 @@
             {/each}
           </div>
         {/if}
+        {#if repeatOf(t) === 'jours'}
+          <div class="wide">
+            <button class="jour kids" class:on={kidsSplit(t)} onclick={() => flipKidSplit(t)}>
+              👨‍👧 Pas les mêmes jours avec les enfants
+            </button>
+          </div>
+          {#if kidsSplit(t)}
+            <div class="wide jours">
+              {#each JOURS as j, i}
+                <button class="jour kid" class:on={kidOn(t, i + 1)} onclick={() => flipKidDay(t, i + 1)}>{j}</button>
+              {/each}
+            </div>
+          {/if}
+        {/if}
         {#if repeatOf(t) === 'dates'}
           <div class="wide jours">
             {#each (t.meta?.dates ?? []) as d}
@@ -236,6 +277,20 @@
         {/if}
         {#if repeatOf(t) === 'mois' || repeatOf(t) === 'an'}
           <span class="wide muted">Elle revient {repeatLabel(t)}.</span>
+        {/if}
+        <label>Ce qu'elle compte
+          <input value={t.meta?.compte ?? ''} placeholder="approches, maximes, vidéos…"
+            onchange={(e) => setMeta(t, 'compte', e.currentTarget.value.trim())} />
+        </label>
+        <label>Objectif par jour
+          <input type="number" min="0" value={t.meta?.cible ?? ''} placeholder="—"
+            onchange={(e) => setMeta(t, 'cible', Number(e.currentTarget.value) || 0)} />
+        </label>
+        {#if repeatOf(t) === ''}
+          <label>À faire avant
+            <input type="date" value={t.meta?.avant ?? ''}
+              onchange={(e) => setMeta(t, 'avant', e.currentTarget.value)} />
+          </label>
         {/if}
         <label class="wide">Résultat (facultatif)
           <input value={t.result ?? ''} maxlength="60" placeholder="Ex. : 2 venus"
@@ -264,6 +319,8 @@
 </div>
 
 <style>
+  .jour.kids { min-width: 0; width: auto; padding: 6px 12px; font-size: 13px; }
+  .jour.kids.on, .jour.kid.on { border-color: #ec4899; background: color-mix(in srgb, #ec4899 18%, transparent); color: var(--ink); }
   .jours {
     display: flex;
     gap: 6px;

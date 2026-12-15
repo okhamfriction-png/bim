@@ -7,19 +7,40 @@ import 'notes.dart';
 import 'store.dart';
 import 'ui.dart';
 
+/// Les dossiers du coffre : une icône et une couleur pour chacun, comme dans une appli de
+/// notes. On reconnaît le dossier avant de lire son nom.
 const _catIcons = <String, IconData>{
   'Courses': Icons.shopping_cart_rounded,
-  'Codes et adresses': Icons.location_on_rounded,
-  'Mots de passe': Icons.key_rounded,
-  'Jetons': Icons.vpn_key_rounded,
   'Mémos': Icons.sticky_note_2_rounded,
+  'Scripts': Icons.theater_comedy_rounded,
+  'Descriptions': Icons.subtitles_rounded,
+  'Accroches': Icons.bolt_rounded,
+  'Liens': Icons.link_rounded,
+  'Codes et adresses': Icons.location_on_rounded,
+  'Mots de passe': Icons.lock_rounded,
+  'Jetons': Icons.vpn_key_rounded,
 };
 const _catColors = <String, Color>{
   'Courses': Color(0xFF22C55E),
-  'Codes et adresses': Color(0xFF0EA5E9),
+  'Mémos': Color(0xFFA855F7),
+  'Scripts': Color(0xFF6366F1),
+  'Descriptions': Color(0xFF06B6D4),
+  'Accroches': Color(0xFFF59E0B),
+  'Liens': Color(0xFF3B82F6),
+  'Codes et adresses': Color(0xFF14B8A6),
   'Mots de passe': Color(0xFFEF4444),
   'Jetons': Color(0xFFF97316),
-  'Mémos': Color(0xFFA855F7),
+};
+/// Ce qu'un dossier sert à ranger, dit en trois mots sous son nom.
+const _catWhat = <String, String>{
+  'Mémos': 'ce qu\'il ne faut pas oublier',
+  'Scripts': 'à lire et à copier',
+  'Descriptions': 'les textes de publication',
+  'Accroches': 'les premières phrases',
+  'Liens': 'les adresses web à retrouver',
+  'Codes et adresses': 'portes, boîtes, adresses',
+  'Mots de passe': 'masqués, copiables',
+  'Jetons': 'clés d\'API et jetons',
 };
 /// Catégories où l'on range une valeur à masquer.
 const secretCats = ['Mots de passe', 'Jetons'];
@@ -47,6 +68,7 @@ class NotesScreen extends StatefulWidget {
 }
 
 class _NotesScreenState extends State<NotesScreen> {
+  /// Le dossier ouvert ; vide, on voit la grille des dossiers.
   String cat = '';
   String query = '';
   final quick = TextEditingController();
@@ -59,6 +81,52 @@ class _NotesScreenState extends State<NotesScreen> {
     notes.save(Note(title: s, cat: cat.isEmpty ? 'Mémos' : cat));
     quick.clear();
     quickFocus.requestFocus();
+  }
+
+  /// Une tuile de dossier : l'icône dans son rond, le nom, ce qu'on y range, le compte.
+  Widget folder(BuildContext context, String c, int n) {
+    final p = Pal.of(context);
+    final col = _colorOf(c);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() => cat = c),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
+        decoration: BoxDecoration(
+          color: p.card,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: n > 0 ? col.withValues(alpha: .5) : p.line),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                  color: col.withValues(alpha: .16),
+                  borderRadius: BorderRadius.circular(11)),
+              child: Icon(_iconOf(c), size: 19, color: col),
+            ),
+            const Spacer(),
+            Text('$n',
+                style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w900,
+                    color: n > 0 ? p.ink : p.sub)),
+          ]),
+          const SizedBox(height: 8),
+          Text(c,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900, color: p.ink)),
+          if (_catWhat[c] != null)
+            Text(_catWhat[c]!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11.5, height: 1.25, color: p.sub)),
+        ]),
+      ),
+    );
   }
 
   @override
@@ -75,33 +143,45 @@ class _NotesScreenState extends State<NotesScreen> {
           }
           final q = query.toLowerCase();
           final all = notes.all;
+          bool match(Note n) =>
+              n.title.toLowerCase().contains(q) ||
+              n.body.toLowerCase().contains(q) ||
+              n.items.any((i) => i.text.toLowerCase().contains(q));
+          // On cherche dans tout le coffre, dossier ouvert ou non.
           final shown = [
             for (final n in all)
-              if ((cat.isEmpty || n.cat == cat) &&
-                  (q.isEmpty ||
-                      n.title.toLowerCase().contains(q) ||
-                      n.body.toLowerCase().contains(q) ||
-                      n.items.any((i) => i.text.toLowerCase().contains(q))))
-                n
+              if (q.isEmpty ? (cat.isNotEmpty && n.cat == cat) : match(n)) n
           ];
-          final used = [for (final c in notes.cats) if (all.any((n) => n.cat == c)) c];
+          final cats = notes.cats;
+          final pinned = [for (final n in all) if (n.pinned) n];
+
           return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
             const CoursesPanel(),
+            // La barre du haut : le dossier ouvert avec sa flèche de retour, ou le coffre.
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 8, 6),
+              padding: const EdgeInsets.fromLTRB(16, 10, 8, 4),
               child: Row(children: [
+                if (cat.isEmpty)
+                  Icon(Icons.folder_rounded, size: 22, color: p.sub)
+                else
+                  IconButton(
+                      tooltip: 'Tous les dossiers',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => setState(() => cat = ''),
+                      icon: Icon(Icons.arrow_back_rounded, size: 22, color: p.ink)),
+                const SizedBox(width: 8),
+                if (cat.isNotEmpty)
+                  Icon(_iconOf(cat), size: 20, color: _colorOf(cat)),
+                if (cat.isNotEmpty) const SizedBox(width: 8),
                 Expanded(
-                  child: TextField(
-                    controller: quick,
-                    focusNode: quickFocus,
-                    textCapitalization: TextCapitalization.sentences,
-                    onSubmitted: (_) => capture(),
-                    decoration: InputDecoration(
-                        hintText: 'Écrire une note',
-                        isDense: true,
-                        prefixIcon: Icon(Icons.edit_note_rounded, color: p.sub),
-                        hintStyle: TextStyle(color: p.sub)),
-                  ),
+                  child: Text(cat.isEmpty ? 'Mes notes' : cat,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 21,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -.3,
+                          color: p.ink)),
                 ),
                 IconButton(
                     tooltip: 'Fermer le coffre',
@@ -114,38 +194,76 @@ class _NotesScreenState extends State<NotesScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
                 child: Text(notes.error, style: TextStyle(color: prioColors[0], fontSize: 13)),
               ),
-            if (used.length > 1)
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-                child: Row(children: [
-                  Pick('Toutes · ${all.length}', cat.isEmpty, () => setState(() => cat = '')),
-                  for (final c in used)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: Pick('$c · ${all.where((n) => n.cat == c).length}', cat == c,
-                          () => setState(() => cat = cat == c ? '' : c),
-                          color: _colorOf(c), icon: _iconOf(c)),
-                    ),
-                ]),
-              ),
-            // La recherche n'apparaît que quand il y a de quoi chercher.
-            if (all.length > 6)
+            // La recherche : elle fouille tout le coffre, où qu'on soit.
+            if (all.length > 5)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
                 child: TextField(
                   onChanged: (v) => setState(() => query = v),
                   decoration: InputDecoration(
-                      hintText: 'Chercher dans les notes',
+                      hintText: 'Chercher dans tout le coffre',
                       isDense: true,
                       prefixIcon: Icon(Icons.search_rounded, color: p.sub),
                       hintStyle: TextStyle(color: p.sub)),
                 ),
               ),
-            if (all.isNotEmpty && shown.isEmpty)
+            // Écrire tout de suite : la note tombe dans le dossier ouvert.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+              child: TextField(
+                controller: quick,
+                focusNode: quickFocus,
+                textCapitalization: TextCapitalization.sentences,
+                onSubmitted: (_) => capture(),
+                decoration: InputDecoration(
+                    hintText: cat.isEmpty ? 'Écrire une note' : 'Écrire dans « $cat »',
+                    isDense: true,
+                    prefixIcon: Icon(Icons.edit_note_rounded,
+                        color: cat.isEmpty ? p.sub : _colorOf(cat)),
+                    hintStyle: TextStyle(color: p.sub)),
+              ),
+            ),
+            // La grille des dossiers, quand on n'en a ouvert aucun et qu'on ne cherche pas.
+            if (cat.isEmpty && q.isEmpty) ...[
               Padding(
-                padding: const EdgeInsets.all(40),
-                child: Text('Rien ne correspond.',
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                child: GridView.count(
+                  crossAxisCount: 2,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                  childAspectRatio: 1.55,
+                  children: [
+                    for (final c in cats) folder(context, c, all.where((n) => n.cat == c).length),
+                  ],
+                ),
+              ),
+              if (pinned.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 16, 0),
+                  child: Row(children: [
+                    Icon(Icons.push_pin_rounded, size: 16, color: p.sub),
+                    const SizedBox(width: 7),
+                    Text('Épinglées',
+                        style: TextStyle(
+                            fontSize: 13, fontWeight: FontWeight.w900, color: p.sub)),
+                  ]),
+                ),
+                for (final n in pinned) _NoteCard(n, key: ValueKey(n.id)),
+              ],
+              if (all.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 14, 24, 10),
+                  child: Text(
+                      'Le coffre est vide. Écris une ligne au-dessus, ou ouvre un dossier pour y ranger ta première note.',
+                      style: TextStyle(fontSize: 14.5, height: 1.4, color: p.sub)),
+                ),
+            ],
+            if (shown.isEmpty && (cat.isNotEmpty || q.isNotEmpty))
+              Padding(
+                padding: const EdgeInsets.all(34),
+                child: Text(q.isEmpty ? 'Ce dossier est vide.' : 'Rien ne correspond.',
                     textAlign: TextAlign.center, style: TextStyle(color: p.sub)),
               ),
             for (final n in shown) _NoteCard(n, key: ValueKey(n.id)),

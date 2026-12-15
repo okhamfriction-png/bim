@@ -1,5 +1,6 @@
 // L'écran Tout : ce qu'il y a à faire aujourd'hui, de haut en bas et en deux secondes.
-// 1. l'agenda du jour, 2. les rappels, 3. les tâches, 4. la santé des sept derniers jours.
+// 1. la date et l'agenda du jour, 2. la journée (rappels et tâches dans une seule liste,
+// les deux boutons d'ajout en bas), 3. la santé, repliée sur la journée.
 // Pas de blocs de priorité, pas de fiche : une tâche tient sur une ligne, et un appui la
 // déplie en lecture.
 import 'package:flutter/material.dart';
@@ -96,8 +97,7 @@ class ToutScreen extends StatelessWidget {
         children: const [
           _CutQuestion(),
           _Agenda(),
-          _Rappels(),
-          _Taches(),
+          _Journee(),
           SanteSept(),
         ],
       );
@@ -192,194 +192,36 @@ class _Agenda extends StatelessWidget {
   }
 }
 
-/// 2. LES RAPPELS : ponctuels et ceux qui reviennent. Ajout en un geste, en bas du bloc.
-class _Rappels extends StatefulWidget {
-  const _Rappels();
+/// 2. LA JOURNÉE : les rappels de l'heure et les tâches du jour dans une seule liste.
+/// Rien d'autre ne s'y mêle : le reste attend derrière « Plus tard ». En bas, deux
+/// boutons pour poser une tâche ou un rappel, chacun avec son icône.
+class _Journee extends StatefulWidget {
+  const _Journee();
   @override
-  State<_Rappels> createState() => _RappelsState();
+  State<_Journee> createState() => _JourneeState();
 }
 
-class _RappelsState extends State<_Rappels> {
-  final ctrl = TextEditingController();
-  String repeat = '';
-  bool all = false; // déplie les rappels en retard au-delà des quatre premiers
-  TimeOfDay time = const TimeOfDay(hour: 9, minute: 0);
-  DateTime day = DateTime.now();
-
-  @override
-  void dispose() {
-    ctrl.dispose();
-    super.dispose();
-  }
-
-  void addIt() {
-    final label = ctrl.text.trim();
-    if (label.isEmpty) return;
-    HapticFeedback.mediumImpact();
-    store.saveReminder(null, label, day, time.hour * 60 + time.minute, repeat: repeat);
-    ctrl.clear();
-    setState(() {});
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Pal.of(context);
-    final c = typeColor('rappel');
-    final list = store.remindersNow;
-    final soon = store.schedule.events
-        .where((e) =>
-            e['rappel'] == true &&
-            e['sante'] == null &&
-            e['deleted'] != true &&
-            e['done'] != true &&
-            '${e['date']}'.compareTo(ymd(DateTime.now())) > 0)
-        .toList()
-      ..sort((a, b) => '${a['date']}'.compareTo('${b['date']}'));
-
-    Widget line(Map<String, dynamic> e, {bool later = false}) {
-      final rep = '${e['repeat'] ?? ''}';
-      final d = dateOf('${e['date']}');
-      final late = !later && ymd(d) != ymd(DateTime.now());
-      return InkWell(
-        onLongPress: () {
-          HapticFeedback.mediumImpact();
-          store.removeReminder(e);
-          setState(() {});
-        },
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 4, 12, 4),
-          child: Row(children: [
-            IconButton(
-              onPressed: () {
-                HapticFeedback.mediumImpact();
-                store.toggleReminder(e);
-                setState(() {});
-              },
-              icon: Icon(Icons.radio_button_unchecked_rounded, color: c, size: 24),
-              visualDensity: VisualDensity.compact,
-            ),
-            Expanded(
-              child: Text('${e['label']}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: p.ink)),
-            ),
-            if (rep.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(left: 6),
-                child: Icon(Icons.autorenew_rounded, size: 16, color: p.sub),
-              ),
-            const SizedBox(width: 7),
-            Text(
-                later
-                    ? '${d.day} ${monthNames[d.month - 1].substring(0, 4)}.'
-                    : (late ? 'en retard' : hm((e['start'] as num).toInt())),
-                style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: late ? prioColors[0] : p.sub)),
-          ]),
-        ),
-      );
-    }
-
-    return Panel(
-      margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-      header: PanelHead('Rappels',
-          icon: Icons.notifications_active_rounded,
-          color: c,
-          count: list.isEmpty ? null : '${list.length}'),
-      children: [
-        for (final e in (all ? list : list.take(4))) line(e),
-        if (list.length > 4)
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => all = !all),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 9, 12, 9),
-              child: Row(children: [
-                Icon(all ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                    size: 20, color: p.sub),
-                const SizedBox(width: 8),
-                Text(all ? 'Moins' : 'Et ${list.length - 4} de plus',
-                    style:
-                        TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.sub)),
-              ]),
-            ),
-          ),
-        for (final e in soon.take(3)) line(e, later: true),
-        // Ajout en un geste : on écrit, on appuie, c'est posé.
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 6, 8, 8),
-          child: Row(children: [
-            Expanded(
-              child: TextField(
-                controller: ctrl,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => addIt(),
-                style: TextStyle(fontSize: 15, color: p.ink),
-                decoration: InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                  hintText: 'Ajouter un rappel',
-                  hintStyle: TextStyle(color: p.sub, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ),
-            TextButton(
-              onPressed: () async {
-                final t = await showTimePicker(context: context, initialTime: time);
-                if (t != null) setState(() => time = t);
-              },
-              child: Text(hm(time.hour * 60 + time.minute),
-                  style: TextStyle(fontWeight: FontWeight.w800, color: p.sub)),
-            ),
-            PopupMenuButton<String>(
-              tooltip: 'Quand il revient',
-              initialValue: repeat,
-              onSelected: (v) => setState(() => repeat = v),
-              icon: Icon(Icons.autorenew_rounded,
-                  size: 21, color: repeat.isEmpty ? p.sub : c),
-              itemBuilder: (context) => const [
-                PopupMenuItem(value: '', child: Text('Une seule fois')),
-                PopupMenuItem(value: 'semaine', child: Text('Toutes les semaines')),
-                PopupMenuItem(value: 'mois', child: Text('Tous les mois')),
-                PopupMenuItem(value: 'an', child: Text('Tous les ans')),
-              ],
-            ),
-            IconButton(
-              onPressed: addIt,
-              icon: Icon(Icons.add_circle_rounded, color: c, size: 28),
-              visualDensity: VisualDensity.compact,
-            ),
-          ]),
-        ),
-      ],
-    );
-  }
-}
-
-/// 3. LES TÂCHES DU JOUR : une ligne chacune, dépliables en lecture.
-class _Taches extends StatefulWidget {
-  const _Taches();
-  @override
-  State<_Taches> createState() => _TachesState();
-}
-
-class _TachesState extends State<_Taches> {
-  final ctrl = TextEditingController();
+class _JourneeState extends State<_Journee> {
+  final task = TextEditingController();
+  final remind = TextEditingController();
   String type = 'video';
-  bool later = false;
+  String repeat = '';
+  TimeOfDay time = const TimeOfDay(hour: 9, minute: 0);
+  String adding = ''; // '' | 'tache' | 'rappel' : la saisie ouverte en bas
+  bool later = false; // déplie tout ce qui attend
   bool rhythm = false; // déplie les tâches qui reviennent un autre jour
+  bool soonOpen = false; // déplie les rappels des jours suivants
+  bool allLate = false; // déplie les rappels en retard au-delà des quatre premiers
 
   @override
   void dispose() {
-    ctrl.dispose();
+    task.dispose();
+    remind.dispose();
     super.dispose();
   }
 
-  void addIt() {
-    final title = ctrl.text.trim();
+  void addTask() {
+    final title = task.text.trim();
     if (title.isEmpty) return;
     HapticFeedback.mediumImpact();
     const homes = {
@@ -397,134 +239,482 @@ class _TachesState extends State<_Taches> {
       source: 'Bim',
       meta: {'type': type},
     ));
-    ctrl.clear();
+    task.clear();
     setState(() {});
   }
+
+  void addRemind() {
+    final label = remind.text.trim();
+    if (label.isEmpty) return;
+    HapticFeedback.mediumImpact();
+    store.saveReminder(
+        null, label, DateTime.now(), time.hour * 60 + time.minute, repeat: repeat);
+    remind.clear();
+    setState(() {});
+  }
+
+  /// Une ligne pliante : le chevron, le libellé, le compte.
+  Widget fold(String label, int n, bool open, VoidCallback onTap) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
+          child: Row(children: [
+            Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                size: 20, color: Pal.of(context).sub),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('$label  ·  $n',
+                  style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w800,
+                      color: Pal.of(context).sub)),
+            ),
+          ]),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
+    final c = typeColor('rappel');
+    final now = DateTime.now();
     final today = store.todayTasks();
     final rest = store.waiting;
-    final back = store.tasks.where((t) => !t.deleted && t.repeats && !today.contains(t)).toList();
+    final back =
+        store.tasks.where((t) => !t.deleted && t.repeats && !today.contains(t)).toList();
     final done = store.doneToday.where((t) => !today.contains(t)).toList();
+    final list = store.remindersNow;
+    final soon = store.schedule.events
+        .where((e) =>
+            e['rappel'] == true &&
+            e['sante'] == null &&
+            e['deleted'] != true &&
+            e['done'] != true &&
+            '${e['date']}'.compareTo(ymd(now)) > 0)
+        .toList()
+      ..sort((a, b) => '${a['date']}'.compareTo('${b['date']}'));
 
+    // Un rappel sur une ligne : même forme qu'une tâche, mais avec son heure.
+    Widget line(Map<String, dynamic> e, {bool soon = false}) {
+      final rep = '${e['repeat'] ?? ''}';
+      final d = dateOf('${e['date']}');
+      final late = !soon && ymd(d) != ymd(now);
+      return InkWell(
+        onLongPress: () {
+          HapticFeedback.mediumImpact();
+          store.removeReminder(e);
+          setState(() {});
+        },
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 5, 12, 5),
+          child: Row(children: [
+            IconButton(
+              onPressed: () {
+                HapticFeedback.mediumImpact();
+                store.toggleReminder(e);
+                setState(() {});
+              },
+              icon: Icon(Icons.radio_button_unchecked_rounded, color: c, size: 25),
+              visualDensity: VisualDensity.compact,
+            ),
+            const TypeDot('rappel', size: 30),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Text('${e['label']}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style:
+                      TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: p.ink)),
+            ),
+            if (rep.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: Icon(Icons.autorenew_rounded, size: 16, color: p.sub),
+              ),
+            const SizedBox(width: 7),
+            Text(
+                soon
+                    ? '${d.day} ${monthNames[d.month - 1].substring(0, 4)}.'
+                    : (late ? 'en retard' : hm((e['start'] as num).toInt())),
+                style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: late ? prioColors[0] : p.sub)),
+          ]),
+        ),
+      );
+    }
+
+    // Le bouton d'un ajout : son icône, son nom, sa couleur. Il déplie la saisie dessous.
+    Widget addButton(String key, String label, IconData icon, Color color) {
+      final on = adding == key;
+      return Expanded(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() => adding = on ? '' : key),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: BoxDecoration(
+              color: on ? color.withValues(alpha: .14) : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: on ? color : p.line, width: 1.5),
+            ),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(on ? Icons.close_rounded : icon, size: 20, color: color),
+              const SizedBox(width: 8),
+              Text(label,
+                  style: TextStyle(
+                      fontSize: 14.5, fontWeight: FontWeight.w800, color: p.ink)),
+            ]),
+          ),
+        ),
+      );
+    }
+
+    final count = list.length + today.length;
     return Panel(
       margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
       header: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => openLegend(context),
-        child: PanelHead('Tâches du jour',
+        child: PanelHead('À faire aujourd\'hui',
             icon: Icons.task_alt_rounded,
             color: p.accent,
-            count: '${today.length}',
+            count: '$count',
             trailing: Icon(Icons.palette_rounded, size: 19, color: p.sub)),
       ),
       children: [
-        if (today.isEmpty)
+        if (count == 0)
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
             child: Text(
                 'Rien pour aujourd\'hui. Prends-en une dans « Plus tard », ou dis à une tâche quand elle revient.',
                 style: TextStyle(fontSize: 14.5, height: 1.4, color: p.sub)),
           ),
+        // Les rappels d'abord : ils ont une heure, ils passent.
+        for (final e in (allLate ? list : list.take(4))) line(e),
+        if (list.length > 4)
+          fold(allLate ? 'Moins' : 'Rappels en retard', list.length - 4, allLate,
+              () => setState(() => allLate = !allLate)),
         for (final t in today) TaskLine(t, onDone: () => setState(() {})),
-        for (final t in done)
-          TaskLine(t, onDone: () => setState(() {}), ghost: true),
-        // Ajout en un geste, avec le type choisi juste à côté.
+        for (final t in done) TaskLine(t, onDone: () => setState(() {}), ghost: true),
+        // Les deux boutons d'ajout, en bas : une tâche ou un rappel.
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 6, 8, 2),
-          child: Row(children: [
-            Expanded(
-              child: TextField(
-                controller: ctrl,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => addIt(),
-                style: TextStyle(fontSize: 15, color: p.ink),
-                decoration: InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                  hintText: 'Ajouter une tâche',
-                  hintStyle: TextStyle(color: p.sub, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ),
-            IconButton(
-              onPressed: addIt,
-              icon: Icon(Icons.add_circle_rounded, color: p.accent, size: 28),
-              visualDensity: VisualDensity.compact,
-            ),
-          ]),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-          child: Row(children: [
-            for (final k in typeOrder)
-              Expanded(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => setState(() => type = k),
-                  child: Opacity(
-                    opacity: type == k ? 1 : .42,
-                    child: Column(children: [
-                      TypeDot(k, size: type == k ? 32 : 28),
-                      const SizedBox(height: 3),
-                      Text(typeShort(k),
-                          maxLines: 1,
-                          overflow: TextOverflow.clip,
-                          style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              color: type == k ? typeColor(k) : p.sub)),
-                    ]),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Column(children: [
+            Row(children: [
+              addButton('tache', 'Tâche', Icons.add_task_rounded, p.accent),
+              const SizedBox(width: 10),
+              addButton('rappel', 'Rappel', Icons.add_alert_rounded, c),
+            ]),
+            if (adding == 'tache') ...[
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                    controller: task,
+                    autofocus: true,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => addTask(),
+                    style: TextStyle(fontSize: 15, color: p.ink),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      hintText: 'Ce qu\'il y a à faire',
+                      hintStyle: TextStyle(color: p.sub, fontWeight: FontWeight.w600),
+                    ),
                   ),
                 ),
-              ),
+                IconButton(
+                  onPressed: addTask,
+                  icon: Icon(Icons.add_circle_rounded, color: p.accent, size: 28),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ]),
+              Row(children: [
+                for (final k in typeOrder)
+                  Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => setState(() => type = k),
+                      child: Opacity(
+                        opacity: type == k ? 1 : .42,
+                        child: Column(children: [
+                          TypeDot(k, size: type == k ? 32 : 28),
+                          const SizedBox(height: 3),
+                          Text(typeShort(k),
+                              maxLines: 1,
+                              overflow: TextOverflow.clip,
+                              style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: type == k ? typeColor(k) : p.sub)),
+                        ]),
+                      ),
+                    ),
+                  ),
+              ]),
+            ],
+            if (adding == 'rappel') ...[
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                    controller: remind,
+                    autofocus: true,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => addRemind(),
+                    style: TextStyle(fontSize: 15, color: p.ink),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      hintText: 'Ce dont il faut se souvenir',
+                      hintStyle: TextStyle(color: p.sub, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    final t = await showTimePicker(context: context, initialTime: time);
+                    if (t != null) setState(() => time = t);
+                  },
+                  child: Text(hm(time.hour * 60 + time.minute),
+                      style: TextStyle(fontWeight: FontWeight.w800, color: p.sub)),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Quand il revient',
+                  initialValue: repeat,
+                  onSelected: (v) => setState(() => repeat = v),
+                  icon: Icon(Icons.autorenew_rounded,
+                      size: 21, color: repeat.isEmpty ? p.sub : c),
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(value: '', child: Text('Une seule fois')),
+                    PopupMenuItem(value: 'semaine', child: Text('Toutes les semaines')),
+                    PopupMenuItem(value: 'mois', child: Text('Tous les mois')),
+                    PopupMenuItem(value: 'an', child: Text('Tous les ans')),
+                  ],
+                ),
+                IconButton(
+                  onPressed: addRemind,
+                  icon: Icon(Icons.add_circle_rounded, color: c, size: 28),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ]),
+            ],
           ]),
         ),
         // Tout le reste est toujours là : rien n'a été perdu avec le backlog.
+        if (soon.isNotEmpty)
+          fold('Rappels à venir', soon.length, soonOpen,
+              () => setState(() => soonOpen = !soonOpen)),
+        if (soonOpen)
+          for (final e in soon) line(e, soon: true),
         if (rest.isNotEmpty)
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => later = !later),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
-              child: Row(children: [
-                Icon(later ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                    size: 20, color: p.sub),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text('Plus tard  ·  ${rest.length}',
-                      style: TextStyle(
-                          fontSize: 14.5, fontWeight: FontWeight.w800, color: p.sub)),
-                ),
-              ]),
-            ),
-          ),
-        if (later || today.isEmpty)
-          for (final t in rest)
-            TaskLine(t, onDone: () => setState(() {}), today: true),
+          fold('Plus tard', rest.length, later, () => setState(() => later = !later)),
+        if (later || count == 0)
+          for (final t in rest) TaskLine(t, onDone: () => setState(() {}), today: true),
         if (back.isNotEmpty)
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => rhythm = !rhythm),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
-              child: Row(children: [
-                Icon(rhythm ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                    size: 20, color: p.sub),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text('Qui reviennent  ·  ${back.length}',
-                      style: TextStyle(
-                          fontSize: 14.5, fontWeight: FontWeight.w800, color: p.sub)),
-                ),
-              ]),
-            ),
-          ),
+          fold('Qui reviennent', back.length, rhythm,
+              () => setState(() => rhythm = !rhythm)),
         if (rhythm)
           for (final t in back) TaskLine(t, onDone: () => setState(() {})),
       ],
+    );
+  }
+}
+
+/// Cocher une tâche qui compte : on ne dit pas « fait », on dit combien. Le nombre et ce
+/// qu'on en retient sont gardés jour par jour, et c'est eux que lisent les KPI.
+class CountSheet extends StatefulWidget {
+  final Task task;
+  final DateTime day;
+  const CountSheet(this.task, this.day, {super.key});
+  @override
+  State<CountSheet> createState() => _CountSheetState();
+}
+
+class _CountSheetState extends State<CountSheet> {
+  late int n = widget.task.countOn(widget.day);
+  late final note = TextEditingController(text: widget.task.noteOn(widget.day));
+
+  @override
+  void dispose() {
+    note.dispose();
+    super.dispose();
+  }
+
+  void done() {
+    store.setCount(widget.task, n, day: widget.day, note: note.text);
+    Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final t = widget.task;
+    final c = typeColor(typeOf(t));
+    final goal = t.countGoal;
+    Widget step(int d, IconData icon) => IconButton(
+          onPressed: () => setState(() => n = (n + d).clamp(0, 999)),
+          icon: Icon(icon, size: 30, color: c),
+        );
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(t.title,
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: p.ink)),
+      const SizedBox(height: 2),
+      Text(goal > 0 ? 'Combien de ${t.countUnit} ? (objectif : $goal)' : 'Combien de ${t.countUnit} ?',
+          style: TextStyle(fontSize: 14, color: p.sub)),
+      const SizedBox(height: 16),
+      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        step(-1, Icons.remove_circle_outline_rounded),
+        SizedBox(
+          width: 118,
+          child: Text('$n',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 46,
+                  height: 1,
+                  fontWeight: FontWeight.w900,
+                  color: n == 0 ? p.sub : c)),
+        ),
+        step(1, Icons.add_circle_outline_rounded),
+      ]),
+      const SizedBox(height: 14),
+      // Les raccourcis qui évitent de taper trente fois sur le plus.
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final v in {0, 1, 5, 10, if (goal > 0) goal, 20, 50}.toList()..sort())
+          Pick('$v', n == v, () => setState(() => n = v), color: c),
+      ]),
+      const SizedBox(height: 16),
+      Text('CE QUI S\'EST PASSÉ',
+          style: TextStyle(
+              fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: .6, color: p.sub)),
+      TextField(
+        controller: note,
+        maxLines: 3,
+        minLines: 1,
+        style: TextStyle(fontSize: 15, color: p.ink),
+        decoration: InputDecoration(
+          hintText: 'Ce qui a marché, ce qui a raté (facultatif)',
+          hintStyle: TextStyle(color: p.sub),
+        ),
+      ),
+      const SizedBox(height: 18),
+      Row(children: [
+        TextButton(
+            onPressed: () {
+              store.setCount(widget.task, 0, day: widget.day, note: note.text);
+              Navigator.of(context).pop(true);
+            },
+            child: Text('Rien fait', style: TextStyle(color: p.sub))),
+        const Spacer(),
+        FilledButton(onPressed: done, child: const Text('Enregistrer')),
+      ]),
+      const SizedBox(height: 6),
+    ]);
+  }
+}
+
+/// Coche une tâche : d'un geste si elle dit juste oui ou non, par la fenêtre du compte si
+/// elle demande un nombre.
+Future<void> tickTask(BuildContext context, Task t, {DateTime? day}) async {
+  final d = day ?? DateTime.now();
+  if (t.counts && !store.isDone(t, d)) {
+    await sheet<bool>(context, CountSheet(t, d));
+    return;
+  }
+  store.toggleDone(t, d);
+}
+
+/// Les sept jours de la semaine d'une tâche qui revient : tenu, raté, ou pas attendu.
+/// On voit tout de suite ce qui est passé à la trappe.
+class WeekDots extends StatelessWidget {
+  final Task task;
+  const WeekDots(this.task, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final n = DateTime.now();
+    final today = DateTime(n.year, n.month, n.day);
+    final mon = DateTime(today.year, today.month, today.day - (today.weekday - 1));
+    final (due, held, counted, _) = store.record(task, mon, today.add(const Duration(days: 1)));
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        for (var i = 0; i < 7; i++)
+          Builder(builder: (context) {
+            final d = DateTime(mon.year, mon.month, mon.day + i);
+            final ahead = d.isAfter(today);
+            final born = task.repeatFrom;
+            final before = d.isBefore(DateTime(born.year, born.month, born.day));
+            final wanted = !before && task.dueOn(d, kids: store.kidsOn(d));
+            final ok = task.doneDay(d);
+            final missed = wanted && !ok && !ahead;
+            final c = ok
+                ? const Color(0xFF22C55E)
+                : (missed ? prioColors[0] : (wanted ? p.sub : p.line));
+            return Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Column(children: [
+                Container(
+                  width: 26,
+                  height: 26,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: ok || missed ? c.withValues(alpha: .16) : Colors.transparent,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: c, width: wanted ? 1.6 : 1),
+                  ),
+                  child: Text(ok ? '✓' : (missed ? '✕' : (wanted ? '·' : '')),
+                      style: TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w900, color: c)),
+                ),
+                const SizedBox(height: 2),
+                Text(dayLetters[i],
+                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: p.sub)),
+              ]),
+            );
+          }),
+      ]),
+      const SizedBox(height: 6),
+      Text(
+          due == 0
+              ? 'Rien d\'attendu cette semaine.'
+              : 'Tenue $held jour${held > 1 ? 's' : ''} sur $due cette semaine'
+                  '${task.counts && counted > 0 ? '  ·  $counted ${task.countUnit}' : ''}',
+          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: p.sub)),
+    ]);
+  }
+}
+
+/// L'échéance d'une tâche qui court, lue sur sa ligne : rouge le dernier jour ou après,
+/// ambre dans la semaine, grise au-delà.
+class DeadlineChip extends StatelessWidget {
+  final Task task;
+  const DeadlineChip(this.task, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final left = task.daysLeft(DateTime.now());
+    final c = left <= 1
+        ? prioColors[0]
+        : (left <= 7 ? const Color(0xFFF59E0B) : p.sub);
+    final says = left < 0
+        ? 'dépassée de ${-left} j'
+        : (left == 0 ? 'aujourd\'hui' : (left == 1 ? 'demain' : 'J-$left'));
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: c.withValues(alpha: .14),
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: c, width: 1.2),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(left <= 1 ? Icons.priority_high_rounded : Icons.event_rounded, size: 13, color: c),
+        const SizedBox(width: 4),
+        Text('${task.deadlineLabel.replaceFirst('avant le ', '')} · $says',
+            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: c)),
+      ]),
     );
   }
 }
@@ -560,9 +750,10 @@ class _TaskLineState extends State<TaskLine> {
           padding: const EdgeInsets.fromLTRB(8, 5, 12, 5),
           child: Row(children: [
             IconButton(
-              onPressed: () {
+              onPressed: () async {
                 HapticFeedback.mediumImpact();
-                store.toggleDone(t);
+                await tickTask(context, t);
+                if (mounted) setState(() {});
                 widget.onDone();
               },
               icon: Icon(
@@ -586,6 +777,19 @@ class _TaskLineState extends State<TaskLine> {
                       decoration: done ? TextDecoration.lineThrough : null,
                       color: done || widget.ghost ? p.sub : p.ink)),
             ),
+            if (t.runs) Padding(padding: const EdgeInsets.only(left: 6), child: DeadlineChip(t)),
+            if (t.counts)
+              Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: Text(
+                    t.countGoal > 0
+                        ? '${t.countOn(DateTime.now())}/${t.countGoal}'
+                        : '${t.countOn(DateTime.now())}',
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w900,
+                        color: done ? const Color(0xFF16A34A) : p.sub)),
+              ),
             if (t.repeats)
               Padding(
                 padding: const EdgeInsets.only(left: 6),
@@ -622,21 +826,16 @@ class _TaskLineState extends State<TaskLine> {
         Padding(
           padding: const EdgeInsets.fromLTRB(52, 0, 14, 12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Text(typeName(k),
-                  style:
-                      TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: c)),
-              if (t.repeats)
-                Text('  ·  revient ${t.repeatLabel}',
-                    style: TextStyle(fontSize: 12.5, color: p.sub)),
-              if (t.source.isNotEmpty)
-                Expanded(
-                  child: Text('  ·  ${t.source}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12.5, color: p.sub)),
-                ),
-            ]),
+            Text.rich(
+              TextSpan(children: [
+                TextSpan(
+                    text: typeName(k),
+                    style: TextStyle(fontWeight: FontWeight.w900, color: c)),
+                if (t.repeats) TextSpan(text: '  ·  revient ${t.repeatLabel}'),
+                if (t.source.isNotEmpty) TextSpan(text: '  ·  ${t.source}'),
+              ]),
+              style: TextStyle(fontSize: 12.5, height: 1.3, color: p.sub),
+            ),
             for (final f in fields) ...[
               const SizedBox(height: 9),
               Text(f.$2.toUpperCase(),
@@ -645,6 +844,40 @@ class _TaskLineState extends State<TaskLine> {
                       color: p.sub)),
               const SizedBox(height: 3),
               noteBody(context, fieldOf(t, f.$1), size: 14.5),
+            ],
+            // Une tâche qui revient est éphémère : le jour passé ne se rattrape pas, alors
+            // la semaine se lit d'un coup d'œil, tenue ou ratée.
+            if (t.repeats) ...[
+              const SizedBox(height: 10),
+              WeekDots(t),
+            ],
+            if (t.counts) ...[
+              const SizedBox(height: 9),
+              InkWell(
+                onTap: () async {
+                  await sheet<bool>(context, CountSheet(t, DateTime.now()));
+                  if (mounted) setState(() {});
+                  widget.onDone();
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(children: [
+                    Icon(Icons.tag_rounded, size: 17, color: c),
+                    const SizedBox(width: 7),
+                    Text(
+                        '${t.countOn(DateTime.now())} ${t.countUnit}'
+                        '${t.countGoal > 0 ? ' sur ${t.countGoal}' : ''}  ·  corriger',
+                        style: TextStyle(
+                            fontSize: 13.5, fontWeight: FontWeight.w800, color: p.sub)),
+                  ]),
+                ),
+              ),
+              if (t.noteOn(DateTime.now()).isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(t.noteOn(DateTime.now()),
+                      style: TextStyle(fontSize: 14, height: 1.35, color: p.ink)),
+                ),
             ],
             if (t.note.trim().isNotEmpty || t.links.isNotEmpty || t.whole) ...[
               const SizedBox(height: 8),

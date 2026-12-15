@@ -98,6 +98,12 @@ class Sub {
 }
 
 /// Une tâche du backlog. Format partagé avec la commande `bin/bim`.
+/// Les mois en court, pour les échéances lues sur une ligne.
+const _mois = [
+  'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
+  'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.',
+];
+
 class Task {
   String id;
   String title;
@@ -259,6 +265,11 @@ class Task {
   List<int> get repeatDays =>
       [for (final d in (meta['jours'] as List?) ?? const []) (d as num).toInt()];
 
+  /// Les jours retenus les semaines avec les enfants ; vide = les mêmes que d'habitude.
+  List<int> get repeatKidDays =>
+      [for (final d in (meta['joursAvec'] as List?) ?? const []) (d as num).toInt()];
+  bool get splitsOnKids => repeatKidDays.isNotEmpty;
+
   /// Dates choisies (aaaa-mm-jj) pour le mode 'dates'.
   List<String> get repeatDates =>
       [for (final d in (meta['dates'] as List?) ?? const []) '$d'];
@@ -275,11 +286,12 @@ class Task {
   List<String> get doneDays =>
       [for (final d in (meta['faits'] as List?) ?? const []) '$d'];
 
-  /// Est-elle attendue ce jour-là ?
-  bool dueOn(DateTime d) {
+  /// Est-elle attendue ce jour-là ? `kids` dit si la semaine est une semaine avec les
+  /// enfants : certaines tâches s'arrêtent alors le vendredi.
+  bool dueOn(DateTime d, {bool kids = false}) {
     switch (repeat) {
       case 'jours':
-        return repeatDays.contains(d.weekday);
+        return (kids && splitsOnKids ? repeatKidDays : repeatDays).contains(d.weekday);
       case 'mois':
         final from = repeatFrom;
         final last = DateTime(d.year, d.month + 1, 0).day;
@@ -296,14 +308,65 @@ class Task {
 
   bool doneDay(DateTime d) => doneDays.contains(ymd(d));
 
+  // ---- Ce qu'on compte en cochant ----
+  // Certaines tâches ne se cochent pas d'un simple oui : il faut dire combien. Le micro-
+  // trottoir compte des approches, les maximes et les vidéos comptent ce qui est sorti.
+
+  /// L'unité demandée en cochant (« approches », « maximes », « vidéos »). Vide : rien à compter.
+  String get countUnit => '${meta['compte'] ?? ''}';
+  bool get counts => countUnit.isNotEmpty;
+
+  /// Ce qu'il vise chaque jour, 0 si elle n'a pas de cible.
+  int get countGoal => (meta['cible'] as num?)?.toInt() ?? 0;
+
+  /// Ce qui a été compté, par jour (aaaa-mm-jj → nombre).
+  Map<String, int> get counted => {
+        for (final e in ((meta['nombres'] as Map?) ?? const {}).entries)
+          '${e.key}': (e.value as num).toInt()
+      };
+  int countOn(DateTime d) => counted[ymd(d)] ?? 0;
+
+  /// Ce qu'il a noté sur une journée (ce qui a marché, ce qui a raté).
+  Map<String, String> get dayNotes => {
+        for (final e in ((meta['journal'] as Map?) ?? const {}).entries) '${e.key}': '${e.value}'
+      };
+  String noteOn(DateTime d) => dayNotes[ymd(d)] ?? '';
+
+  // ---- Les tâches qui courent ----
+  // Une tâche qui ne revient pas peut avoir une date limite : elle reste jusqu'à ce qu'elle
+  // soit faite, et l'échéance se voit sur sa ligne. Une tâche qui revient, elle, est
+  // éphémère : le jour passé ne se rattrape pas.
+
+  /// La date avant laquelle elle doit être faite (aaaa-mm-jj) ; vide si elle ne court pas.
+  String get deadline => '${meta['avant'] ?? ''}';
+  bool get runs => deadline.length == 10 && !repeats;
+
+  /// Jours restants avant l'échéance : 0 = c'est le dernier jour, négatif = dépassée.
+  int daysLeft(DateTime from) =>
+      dateOf(deadline).difference(DateTime(from.year, from.month, from.day)).inDays;
+
+  /// « avant le 24 déc. », tel qu'on le lit sur la ligne.
+  String get deadlineLabel {
+    if (!runs) return '';
+    final d = dateOf(deadline);
+    return 'avant le ${d.day} ${_mois[d.month - 1]}';
+  }
+
   /// En clair, pour la fiche et la ligne de la tâche.
   String get repeatLabel {
     switch (repeat) {
       case 'jours':
-        final days = repeatDays.toList()..sort();
-        if (days.length == 7) return 'tous les jours';
         const names = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
-        return days.map((d) => names[d - 1]).join(', ');
+        String say(List<int> l) {
+          final days = l.toList()..sort();
+          if (days.isEmpty) return 'jamais';
+          if (days.length == 7) return 'tous les jours';
+          if (days.length == 5 && days.every((d) => d <= 5)) return 'du lundi au vendredi';
+          return days.map((d) => names[d - 1]).join(', ');
+        }
+
+        if (!splitsOnKids) return say(repeatDays);
+        return '${say(repeatDays)} sans les enfants, ${say(repeatKidDays)} avec';
       case 'mois':
         return 'le ${repeatFrom.day} de chaque mois';
       case 'an':

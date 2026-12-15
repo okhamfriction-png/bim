@@ -496,12 +496,15 @@ class SanteSept extends StatefulWidget {
 }
 
 class _SanteSeptState extends State<SanteSept> {
+  /// Replié, on ne voit que la journée ; un appui sur l'en-tête ouvre les sept jours.
+  bool open = false;
+
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     final n = DateTime.now();
     final today = DateTime(n.year, n.month, n.day);
-    final days = [for (var i = 6; i >= 0; i--) _plus(today, -i)];
+    final days = open ? [for (var i = 6; i >= 0; i--) _plus(today, -i)] : [today];
     var held = 0;
     for (final d in days) {
       for (final k in _keys) {
@@ -510,10 +513,16 @@ class _SanteSeptState extends State<SanteSept> {
     }
     return Panel(
       margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-      header: PanelHead('Santé · 7 derniers jours',
-          icon: Icons.spa_rounded,
-          color: santeP,
-          count: '$held/${7 * _keys.length}'),
+      header: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(() => open = !open),
+        child: PanelHead(open ? 'Santé · 7 derniers jours' : 'Santé · aujourd\'hui',
+            icon: Icons.spa_rounded,
+            color: santeP,
+            count: '$held/${days.length * _keys.length}',
+            trailing: Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                size: 22, color: p.sub)),
+      ),
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 8, 4),
@@ -534,7 +543,7 @@ class _SanteSeptState extends State<SanteSept> {
             final d = ymd(day);
             final now = d == ymd(today);
             return Container(
-              color: now ? santeColor.withValues(alpha: .10) : null,
+              color: now && open ? santeColor.withValues(alpha: .10) : null,
               padding: const EdgeInsets.only(left: 14, right: 8),
               child: Row(children: [
                 SizedBox(

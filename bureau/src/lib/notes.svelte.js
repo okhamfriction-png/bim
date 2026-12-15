@@ -3,8 +3,28 @@
 import { app } from './store.svelte.js';
 
 // Les courses ont leur propre liste, hors du coffre (courses.svelte.js).
-export const NOTE_CATS = ['Mémos', 'Codes et adresses', 'Mots de passe', 'Jetons'];
-export const NOTE_ICON = { Courses: '🛒', 'Codes et adresses': '📍', 'Mots de passe': '🔑', Jetons: '🎫', Mémos: '📝' };
+export const NOTE_CATS = [
+  'Mémos', 'Scripts', 'Descriptions', 'Accroches', 'Liens', 'Codes et adresses', 'Mots de passe', 'Jetons',
+];
+export const NOTE_ICON = {
+  Courses: '🛒', Mémos: '📝', Scripts: '🎭', Descriptions: '💬', Accroches: '⚡', Liens: '🔗',
+  'Codes et adresses': '📍', 'Mots de passe': '🔒', Jetons: '🎫',
+};
+export const NOTE_COLOR = {
+  Courses: '#22c55e', Mémos: '#a855f7', Scripts: '#6366f1', Descriptions: '#06b6d4', Accroches: '#f59e0b',
+  Liens: '#3b82f6', 'Codes et adresses': '#14b8a6', 'Mots de passe': '#ef4444', Jetons: '#f97316',
+};
+/// Ce qu'un dossier sert à ranger, dit en trois mots sous son nom.
+export const NOTE_WHAT = {
+  Mémos: "ce qu'il ne faut pas oublier",
+  Scripts: 'à lire et à copier',
+  Descriptions: 'les textes de publication',
+  Accroches: 'les premières phrases',
+  Liens: 'les adresses web à retrouver',
+  'Codes et adresses': 'portes, boîtes, adresses',
+  'Mots de passe': 'masqués, copiables',
+  Jetons: "clés d'API et jetons",
+};
 const ITER = 150000;
 
 const read = (k) => {

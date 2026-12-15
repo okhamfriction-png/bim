@@ -49,6 +49,7 @@ export const app = $state({
     blocks: { jour: true, agenda: true },
     focus: '', // bloc affiché seul (jour | agenda | notes | kpi), vide = ceux des réglages
     agendaView: 'semaine', // jour | semaine
+    kpiPeriod: 'now', // la période du tableau de bord : now | last | 4 | 12
     ...read('bim.ui', {}),
   },
 });
@@ -189,6 +190,8 @@ export const repeatOf = (t) => t.meta?.repete ?? '';
 export const repeats = (t) => ['jours', 'mois', 'an', 'dates'].includes(repeatOf(t));
 const repeatDays = (t) => (Array.isArray(t.meta?.jours) ? t.meta.jours : []);
 const repeatDates = (t) => (Array.isArray(t.meta?.dates) ? t.meta.dates : []);
+const repeatKidDays = (t) => (Array.isArray(t.meta?.joursAvec) ? t.meta.joursAvec : []);
+export const splitsOnKids = (t) => repeatKidDays(t).length > 0;
 const repeatFrom = (t) => dateOf(t.meta?.depuis ?? ymd(new Date(t.createdAt ?? app.now)));
 export const doneDays = (t) => (Array.isArray(t.meta?.faits) ? t.meta.faits : []);
 const JOURS = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
@@ -201,7 +204,8 @@ export function dueOn(t, d) {
   const mode = repeatOf(t);
   if (mode === 'dates') return repeatDates(t).includes(ymd(d));
   if (mode === 'jours') {
-    const days = repeatDays(t);
+    // Les semaines avec les enfants, certaines tâches s'arrêtent le vendredi.
+    const days = kidsWeek(d) && splitsOnKids(t) ? repeatKidDays(t) : repeatDays(t);
     return days.length ? days.includes(((d.getDay() + 6) % 7) + 1) : true;
   }
   if (mode === 'mois') {
@@ -216,10 +220,14 @@ export const doneDay = (t, d) => doneDays(t).includes(ymd(d));
 export function repeatLabel(t) {
   const mode = repeatOf(t);
   if (mode === 'jours') {
-    const days = repeatDays(t);
-    return days.length === 0 || days.length === 7
-      ? 'tous les jours'
-      : days.slice().sort().map((i) => JOURS[i - 1]).join(', ');
+    const say = (l) => {
+      const days = l.slice().sort();
+      if (!days.length || days.length === 7) return 'tous les jours';
+      if (days.length === 5 && days.every((d) => d <= 5)) return 'du lundi au vendredi';
+      return days.map((i) => JOURS[i - 1]).join(', ');
+    };
+    if (!splitsOnKids(t)) return say(repeatDays(t));
+    return `${say(repeatDays(t))} sans les enfants, ${say(repeatKidDays(t))} avec`;
   }
   if (mode === 'mois') return `le ${repeatFrom(t).getDate()} de chaque mois`;
   if (mode === 'an') {
@@ -228,6 +236,70 @@ export function repeatLabel(t) {
   }
   if (mode === 'dates') return `${repeatDates(t).length} date${repeatDates(t).length > 1 ? 's' : ''} choisie${repeatDates(t).length > 1 ? 's' : ''}`;
   return '';
+}
+
+// ---- Ce qu'on compte en cochant ----
+// Certaines tâches ne se cochent pas d'un simple oui : il faut dire combien.
+
+export const countUnit = (t) => t.meta?.compte ?? '';
+export const counts = (t) => countUnit(t).length > 0;
+export const countGoal = (t) => Number(t.meta?.cible ?? 0) || 0;
+export const countOn = (t, d) => Number(t.meta?.nombres?.[ymd(d)] ?? 0) || 0;
+export const noteOn = (t, d) => t.meta?.journal?.[ymd(d)] ?? '';
+
+/** Note combien il en a fait ce jour-là, et coche la journée si ce n'est pas zéro. */
+export function setCount(t, n, day = new Date(app.now), note = null) {
+  const d = ymd(day);
+  const m = { ...(t.meta?.nombres ?? {}) };
+  if (n <= 0) delete m[d];
+  else m[d] = n;
+  t.meta = { ...(t.meta ?? {}), nombres: m };
+  if (note !== null) {
+    const j = { ...(t.meta.journal ?? {}) };
+    if (!note.trim()) delete j[d];
+    else j[d] = note.trim();
+    t.meta = { ...t.meta, journal: j };
+  }
+  const days = doneDays(t).filter((x) => x !== d);
+  if (n > 0) days.push(d);
+  t.meta = { ...t.meta, faits: days };
+  t.status = 'todo';
+  touch(t);
+}
+
+/** Sur une période : jours attendus, jours tenus, total compté. Un jour attendu et passé
+ * sans être coché est raté : une tâche qui revient est éphémère. */
+export function record(t, from, to) {
+  if (!repeats(t)) return { due: 0, held: 0, counted: 0, missed: 0 };
+  const today = new Date(new Date(app.now).setHours(0, 0, 0, 0));
+  let due = 0, held = 0, counted = 0, missed = 0;
+  for (let d = new Date(from); d < to; d = addDays(d, 1)) {
+    if (d > today) break;
+    if (!dueOn(t, d)) continue;
+    due++;
+    if (doneDay(t, d)) held++;
+    // La journée en cours n'est pas encore ratée : elle n'est pas finie.
+    else if (d < today) missed++;
+    counted += countOn(t, d);
+  }
+  return { due, held, counted, missed };
+}
+
+// ---- Les tâches qui courent ----
+// Une tâche qui ne revient pas peut avoir une date limite : elle reste jusqu'à ce qu'elle
+// soit faite, et l'échéance se voit sur sa ligne.
+
+const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+export const deadlineOf = (t) => t.meta?.avant ?? '';
+export const runs = (t) => deadlineOf(t).length === 10 && !repeats(t);
+export function daysLeft(t, from = new Date(app.now)) {
+  const a = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+  return Math.round((dateOf(deadlineOf(t)) - a) / 86400000);
+}
+export function deadlineLabel(t) {
+  if (!runs(t)) return '';
+  const d = dateOf(deadlineOf(t));
+  return `avant le ${d.getDate()} ${MOIS[d.getMonth()]}`;
 }
 
 /** Les tâches du jour : appels, tâches mises au jour ou écrites aujourd'hui, et celles qui reviennent. */

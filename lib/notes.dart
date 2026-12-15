@@ -12,7 +12,16 @@ import 'store.dart';
 
 /// Catégories proposées d'office ; on peut en taper d'autres. Les courses ont leur propre
 /// liste, hors du coffre (courses.dart).
-const noteCats = ['Mémos', 'Codes et adresses', 'Mots de passe', 'Jetons'];
+const noteCats = [
+  'Mémos',
+  'Scripts',
+  'Descriptions',
+  'Accroches',
+  'Liens',
+  'Codes et adresses',
+  'Mots de passe',
+  'Jetons',
+];
 
 class NoteItem {
   String id, text;
