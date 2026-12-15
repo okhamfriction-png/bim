@@ -584,7 +584,7 @@ def main():
     sc.add_argument("--relances", help="micro-trottoir : les relances, une par ligne")
     sc.add_argument("--maxime", help="maxime de rue : la maxime")
     sc.add_argument("--conclusion", help="maxime de rue : la conclusion face caméra")
-    sc.add_argument("--hook", help="le texte affiché à l'écran")
+    sc.add_argument("--hook", help="le texte affiché à l'écran (facultatif pour une maxime : sans lui, pas de carte Hook)")
     sc.add_argument("--hook-file")
     sc.add_argument("--desc", help="la description (légende) à coller")
     sc.add_argument("--desc-file")

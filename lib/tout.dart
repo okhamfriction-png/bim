@@ -1454,6 +1454,11 @@ class _TextsSheetState extends State<TextsSheet> {
     for (final f in plain) f.$1: TextEditingController(text: fieldOf(widget.task, f.$1)),
   };
 
+  /// Le hook d'une maxime est facultatif : son champ n'est là que s'il est déjà écrit,
+  /// ou une fois demandé par « + Hook ».
+  late bool hookShown = !hookOptional(type) || x.hook.isNotEmpty;
+  bool hookAsked = false;
+
   @override
   void dispose() {
     for (final c in fields.values) {
@@ -1463,12 +1468,19 @@ class _TextsSheetState extends State<TextsSheet> {
   }
 
   void save() {
-    store.setTexts(widget.task, widget.sub, {for (final e in fields.entries) e.key: e.value.text},
+    store.setTexts(
+        widget.task,
+        widget.sub,
+        {
+          for (final e in fields.entries)
+            if (e.key != 'hook' || hookShown) e.key: e.value.text,
+        },
         script: scripted);
     Navigator.of(context).pop(true);
   }
 
-  Widget field(String key, String label, IconData icon, Color color, {int lines = 1}) {
+  Widget field(String key, String label, IconData icon, Color color,
+      {int lines = 1, bool focus = false}) {
     final p = Pal.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: 16),
@@ -1482,6 +1494,7 @@ class _TextsSheetState extends State<TextsSheet> {
         ]),
         TextField(
           controller: fields[key],
+          autofocus: focus,
           minLines: lines,
           maxLines: null,
           textCapitalization: TextCapitalization.sentences,
@@ -1517,7 +1530,18 @@ class _TextsSheetState extends State<TextsSheet> {
             ),
           if (scripted) ...[
             for (final s in schemeOf(type)) field(s.$1, s.$2, s.$3, s.$4, lines: 2),
-            field('hook', 'Hook', Icons.title_rounded, c),
+            if (hookShown)
+              field('hook', 'Hook', Icons.title_rounded, c, focus: hookAsked)
+            else
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: _Act(Icons.add_rounded, 'Hook', c, () {
+                  setState(() {
+                    hookShown = true;
+                    hookAsked = true;
+                  });
+                }),
+              ),
             field('description', 'Description', Icons.edit_note_rounded, c, lines: 3),
           ],
           for (final f in plain)

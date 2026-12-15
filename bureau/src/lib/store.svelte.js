@@ -246,6 +246,9 @@ export const SCRIPT_SCHEMES = {
 export const schemeOf = (type) => SCRIPT_SCHEMES[type] ?? SCRIPT_SCHEMES.video;
 /** Vrai pour les types qui portent un script, un hook et une description. */
 export const hasScript = (type) => type in SCRIPT_SCHEMES;
+/** Vrai pour les types dont le hook est facultatif : la maxime de rue. Son champ ne se propose
+ *  que si on le demande, et rien ne s'affiche tant qu'il est vide. */
+export const hookOptional = (type) => type === 'maxime';
 /** Ce qu'on attend dans chaque champ écrit à la main. */
 export const FIELD_HINTS = {
   accroche: 'La première phrase, celle qui retient',

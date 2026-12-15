@@ -114,6 +114,10 @@ const scriptSchemes = <String, List<(String, String, IconData, Color)>>{
 /// Vrai pour les types qui portent un script, un hook et une description.
 bool hasScript(String type) => scriptSchemes.containsKey(type);
 
+/// Vrai pour les types dont le hook est facultatif : la maxime de rue. Son champ ne se
+/// propose que si on le demande, et rien ne s'affiche tant qu'il est vide.
+bool hookOptional(String type) => type == 'maxime';
+
 /// Ce qu'on attend dans chaque champ écrit à la main.
 const fieldHints = <String, String>{
   'accroche': 'La première phrase, celle qui retient',
