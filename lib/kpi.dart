@@ -513,7 +513,7 @@ class _KpiPageState extends State<KpiPage> {
                                           '${r.missed} raté${r.missed > 1 ? 's' : ''}',
                                         if (r.due - r.held - r.missed > 0) 'aujourd\'hui à faire',
                                         if (r.task.counts)
-                                          '${r.counted} ${r.task.countUnit}',
+                                          r.task.countSay(r.counted),
                                         if (r.task.counts && r.held > 0)
                                           '${(r.counted / r.held).toStringAsFixed(1).replaceAll('.0', '')} par jour tenu',
                                       ].join('  ·  '),

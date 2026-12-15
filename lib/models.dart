@@ -129,6 +129,18 @@ const bonusEvery = 30;
 
 /// Une sous-tâche : un titre et une case à cocher. Ses textes (`parts`) se lisent par
 /// `Texts.ofSub`, dans types.dart : le découpage d'un script dépend du type de la tâche.
+/// Le singulier d'une unité écrite au pluriel (« approches » → « approche »). Les mots qui
+/// finissent par un « s » au singulier le gardent.
+String singular(String unit) {
+  const same = {'fois', 'repas', 'cours', 'pas', 'mois', 'corps', 'temps', 'bras', 'colis', 'avis'};
+  return unit
+      .split(' ')
+      .map((w) => w.length > 2 && w.endsWith('s') && !same.contains(w.toLowerCase())
+          ? w.substring(0, w.length - 1)
+          : w)
+      .join(' ');
+}
+
 class Sub {
   String title;
   bool done;
@@ -408,6 +420,15 @@ class Task {
 
   bool doneDay(DateTime d) => doneDays.contains(ymd(d));
 
+  /// Une sous-tâche est-elle cochée ce jour-là ? Une tâche qui revient repart de zéro chaque
+  /// jour : ce qui a été coché hier ne l'est plus aujourd'hui, sans rien réécrire.
+  bool subDoneOn(Sub s, DateTime d) =>
+      s.done &&
+      (!repeats ||
+          (s.doneAt != null &&
+              ymd(DateTime.fromMillisecondsSinceEpoch(s.doneAt!)) == ymd(d)));
+  int subsDoneOn(DateTime d) => subs.where((s) => subDoneOn(s, d)).length;
+
   // ---- Ce qu'on compte en cochant ----
   // Certaines tâches ne se cochent pas d'un simple oui : il faut dire combien. Le micro-
   // trottoir compte des approches, les maximes et les vidéos comptent ce qui est sorti.
@@ -416,8 +437,13 @@ class Task {
   String get countUnit => '${meta['compte'] ?? ''}';
   bool get counts => countUnit.isNotEmpty;
 
-  /// Ce qu'il vise chaque jour, 0 si elle n'a pas de cible.
-  int get countGoal => (meta['cible'] as num?)?.toInt() ?? 0;
+  /// « 1 maxime », « 6 maximes » : l'unité s'accorde avec le nombre.
+  String countSay(int n) => '$n ${n == 1 ? singular(countUnit) : countUnit}';
+
+  /// Ce qu'il vise chaque jour, 0 si elle n'a pas de cible. Avec des sous-tâches (les vidéos
+  /// du jour), la cible est leur nombre : quatre vidéos posées, quatre à sortir.
+  int get countGoal =>
+      subs.isNotEmpty ? subs.length : (meta['cible'] as num?)?.toInt() ?? 0;
 
   /// Ce qui a été compté, par jour (aaaa-mm-jj → nombre).
   Map<String, int> get counted => {

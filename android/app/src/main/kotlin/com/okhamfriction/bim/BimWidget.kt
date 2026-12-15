@@ -20,7 +20,8 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Widget d'écran d'accueil : les tâches du sprint à gauche (4/6), l'agenda du jour à droite (2/6).
+ * Widget d'écran d'accueil : le To do à gauche (4/6), l'agenda du jour à droite (2/6). Il montre
+ * la même chose que l'ordre du jour de l'appli : les points en pastille verte, ce qui reste à faire.
  * Il lit le résumé que l'appli écrit dans ses préférences sous la clé « widget ».
  */
 class BimWidget : AppWidgetProvider() {
@@ -68,20 +69,16 @@ class BimWidget : AppWidgetProvider() {
             val alpha = WidgetPrefs.alpha(context)
             views.setInt(R.id.bg, "setImageAlpha", alpha * 255 / 100)
 
-            // En tête : les points de la semaine, un chiffre. Pas de cible ni de rythme.
+            // En tête : les points de la semaine, comme dans l'appli. Le nombre, puis le ballon :
+            // pas de mot, le ballon dit ce qu'on compte.
             if (data == null) {
                 views.setViewVisibility(R.id.score, View.GONE)
             } else {
-                val pts = data.optInt("pts", 0)
-                val head = "$pts pt${if (pts > 1) "s" else ""}"
-                val line = SpannableString("$head  cette semaine")
-                line.setSpan(ForegroundColorSpan(0xFF16A34A.toInt()), 0, head.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                line.setSpan(StyleSpan(Typeface.BOLD), 0, line.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                views.setTextViewText(R.id.score, line)
+                views.setTextViewText(R.id.score, "${data.optInt("pts", 0)} 🏀")
                 views.setViewVisibility(R.id.score, View.VISIBLE)
             }
 
-            // Gauche : les tâches du sprint, par priorité.
+            // Gauche : le To do, dans l'ordre de l'appli. Ce qui est fait n'y est plus.
             val prios = WidgetPrefs.prios(context)
             val every = data?.optJSONArray("tasks")
             val tasks = ArrayList<JSONObject>()
@@ -101,14 +98,19 @@ class BimWidget : AppWidgetProvider() {
                 val ty = t.optString("ty", "admin")
                 val (icon, color) = typeLook(ty)
                 val name = typeNames[ty] ?: "Admin"
-                val line = SpannableString("$icon  $name  ${t.optString("t")}")
+                // Une tâche qui compte porte son compte du jour, comme sur sa ligne : « 1/15 ».
+                val n = t.optString("n", "")
+                val line = SpannableString("$icon  $name  ${t.optString("t")}${if (n.isEmpty()) "" else "  $n"}")
                 val at = icon.length + 2
                 line.setSpan(ForegroundColorSpan(color), at, at + name.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                if (n.isNotEmpty()) {
+                    line.setSpan(ForegroundColorSpan(0xFF94A3B8.toInt()), line.length - n.length, line.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
                 views.setTextViewText(taskIds[i], line)
                 views.setViewVisibility(taskIds[i], View.VISIBLE)
             }
             if (data == null || tasks.isEmpty()) {
-                views.setTextViewText(taskIds[0], if (data == null) "Ouvre Bim pour remplir le widget" else "✅  Rien en cours")
+                views.setTextViewText(taskIds[0], if (data == null) "Ouvre Bim pour remplir le widget" else "✅  Tout est fait")
                 views.setViewVisibility(taskIds[0], View.VISIBLE)
             }
 

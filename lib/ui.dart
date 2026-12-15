@@ -1057,8 +1057,10 @@ class SubProgress extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     final t = task;
+    // Une tâche qui revient repart de zéro chaque jour : on compte les cases du jour.
+    final n = t.subsDoneOn(DateTime.now());
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      Text(t.progress,
+      Text('$n/${t.subs.length}',
           style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: p.ink)),
       const SizedBox(width: 6),
       SizedBox(
@@ -1066,7 +1068,7 @@ class SubProgress extends StatelessWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(99),
           child: LinearProgressIndicator(
-              value: t.subsDone / t.subs.length,
+              value: n / t.subs.length,
               minHeight: 5,
               backgroundColor: p.line,
               color: const Color(0xFF22C55E)),
@@ -1085,6 +1087,8 @@ class SubCheck extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
+    // Cochée aujourd'hui : la case d'une tâche qui revient ne tient qu'un jour.
+    final on = task.subDoneOn(sub, DateTime.now());
     return InkWell(
       borderRadius: BorderRadius.circular(10),
       onTap: () async {
@@ -1102,8 +1106,8 @@ class SubCheck extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 7),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(sub.done ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
-              size: 22, color: sub.done ? const Color(0xFF22C55E) : p.sub),
+          Icon(on ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
+              size: 22, color: on ? const Color(0xFF22C55E) : p.sub),
           const SizedBox(width: 10),
           Expanded(
             child: Padding(
@@ -1111,8 +1115,8 @@ class SubCheck extends StatelessWidget {
               child: Text(sub.title,
                   style: TextStyle(
                       fontSize: 15,
-                      color: sub.done ? p.sub : p.ink,
-                      decoration: sub.done ? TextDecoration.lineThrough : null)),
+                      color: on ? p.sub : p.ink,
+                      decoration: on ? TextDecoration.lineThrough : null)),
             ),
           ),
           if (task.whole || task.kindOf == 'rue') ScorePill(task, sub, onChanged: onChanged),

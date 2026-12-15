@@ -458,8 +458,9 @@ class Store extends ChangeNotifier {
   /// Le To do. Deux sortes de tâches s'y côtoient : les éphémères, qui reviennent ce jour-là
   /// et repartent le soir (le micro-trottoir du jour), et les persistantes, qui restent tant
   /// qu'elles ne sont pas faites (la compta). Rien n'attend ailleurs : il n'y a pas de
-  /// « plus tard ». Les appels passent devant, puis ce qui revient, puis ce qui a une date,
-  /// par échéance, puis le reste ; le parking ferme la marche.
+  /// « plus tard ». Ce qui est fait s'en va aussitôt : on le retrouve dans l'historique.
+  /// Les appels passent devant, puis ce qui revient, puis ce qui a une date, par échéance,
+  /// puis le reste ; le parking ferme la marche.
   List<Task> todayTasks([DateTime? day]) {
     final d = day ?? DateTime.now();
     final back = <Task>[];
@@ -467,10 +468,10 @@ class Store extends ChangeNotifier {
     for (final t in tasks) {
       if (t.deleted) continue;
       if (t.repeats) {
-        if (t.dueOn(d, kids: kidsOn(d))) rep.add(t);
+        if (t.dueOn(d, kids: kidsOn(d)) && !isDone(t, d)) rep.add(t);
         continue;
       }
-      if (!t.open && !t.doneOn(d)) continue;
+      if (!t.open) continue;
       back.add(t);
     }
     int rank(Task t) => t.call ? 0 : (t.parked ? 3 : (t.runs ? 1 : 2));
@@ -491,9 +492,61 @@ class Store extends ChangeNotifier {
     touch(t);
   }
 
-  /// Faite ou pas pour ce jour-là : une tâche qui revient se coche jour par jour.
-  bool isDone(Task t, [DateTime? day]) =>
-      t.repeats ? t.doneDay(day ?? DateTime.now()) : t.status == 'done';
+  /// Faite ou pas pour ce jour-là : une tâche qui revient se coche jour par jour. Si elle
+  /// porte des sous-tâches (les vidéos du jour), elle est faite quand elles le sont toutes.
+  bool isDone(Task t, [DateTime? day]) {
+    if (!t.repeats) return t.status == 'done';
+    final d = day ?? DateTime.now();
+    return _bySubs(t, d) ? t.subsDoneOn(d) == t.subs.length : t.doneDay(d);
+  }
+
+  /// Le jour d'une tâche qui revient se lit-il dans ses sous-tâches ? Oui pour aujourd'hui,
+  /// si elle en a : les cases d'un jour passé ne sont pas gardées, seul son compte l'est.
+  bool _bySubs(Task t, DateTime d) =>
+      t.repeats && t.subs.isNotEmpty && ymd(d) == ymd(DateTime.now());
+
+  /// Ce que disent les sous-tâches du jour : ce qui est coché est compté, et la journée est
+  /// tenue dès la première si la tâche compte, quand tout est coché sinon.
+  void _daySubs(Task t) {
+    final now = DateTime.now();
+    final d = ymd(now);
+    final n = t.subsDoneOn(now);
+    final days = t.doneDays.toList()..remove(d);
+    if (t.counts ? n > 0 : n == t.subs.length) days.add(d);
+    t.meta['faits'] = days;
+    if (t.counts) {
+      final m = t.counted;
+      if (n > 0) {
+        m[d] = n;
+      } else {
+        m.remove(d);
+      }
+      t.meta['nombres'] = m;
+    }
+    t.meta.remove('doing');
+    t.status = 'todo'; // une tâche qui revient n'est jamais close
+  }
+
+  /// Coche les `n` premières sous-tâches du jour, et pas les autres. Celles qui le sont déjà
+  /// restent cochées d'abord : on ne déplace que ce qu'il faut.
+  void _tickSubs(Task t, int n) {
+    final now = DateTime.now();
+    var left = n.clamp(0, t.subs.length).toInt() - t.subsDoneOn(now);
+    for (final s in left > 0 ? t.subs : t.subs.reversed) {
+      if (left == 0) break;
+      final on = t.subDoneOn(s, now);
+      if (left > 0 && !on) {
+        s.done = true;
+        s.doneAt = nowMs();
+        left--;
+      } else if (left < 0 && on) {
+        s.done = false;
+        s.doneAt = null;
+        left++;
+      }
+    }
+    _daySubs(t);
+  }
 
   /// Coche ou décoche une tâche pour un jour.
   void toggleDone(Task t, [DateTime? day]) {
@@ -503,6 +556,12 @@ class Store extends ChangeNotifier {
       } else {
         complete(t);
       }
+      return;
+    }
+    // Avec des sous-tâches : tout cocher d'un geste, ou tout décocher.
+    if (_bySubs(t, day ?? DateTime.now())) {
+      _tickSubs(t, isDone(t, day) ? 0 : t.subs.length);
+      touch(t);
       return;
     }
     final d = ymd(day ?? DateTime.now());
@@ -521,6 +580,12 @@ class Store extends ChangeNotifier {
 
   /// Note combien il en a fait ce jour-là, et coche la journée si le compte n'est pas nul.
   void setCount(Task t, int n, {DateTime? day, String? note}) {
+    // Avec des sous-tâches, le compte du jour, ce sont elles : on en coche autant.
+    if (_bySubs(t, day ?? DateTime.now())) {
+      _tickSubs(t, n);
+      touch(t);
+      return;
+    }
     final d = ymd(day ?? DateTime.now());
     final m = {for (final e in t.counted.entries) e.key: e.value};
     if (n <= 0) {
@@ -597,6 +662,41 @@ class Store extends ChangeNotifier {
     final now = DateTime.now();
     return tasks.where((t) => !t.deleted && t.status == 'done' && t.doneOn(now)).toList()
       ..sort((a, b) => b.doneAt!.compareTo(a.doneAt!));
+  }
+
+  /// L'historique : tout ce qui a été fait, le plus récent d'abord. Une tâche simple y entre
+  /// le jour où elle est terminée ; une tâche qui revient, chaque jour où elle a été tenue,
+  /// avec ce qu'il y a compté. C'est là que part ce qui quitte le To do.
+  List<Done> history({int days = 90}) {
+    final n = DateTime.now();
+    final from = ymd(DateTime(n.year, n.month, n.day - days));
+    final out = <Done>[];
+    for (final t in tasks) {
+      if (t.deleted) continue;
+      final c = unitPoints(t);
+      if (t.repeats || t.counts) {
+        final m = t.counted;
+        for (final d in {...m.keys, ...t.doneDays}) {
+          if (d.length != 10 || d.compareTo(from) < 0) continue;
+          final units = t.counts ? (m[d] ?? 1) : 1;
+          if (units > 0) out.add(Done(t, d, _noon(d), t.counts ? units : 0, units * c));
+        }
+      } else if (t.status == 'done') {
+        final at = t.doneAt ?? t.updatedAt;
+        final d = ymd(DateTime.fromMillisecondsSinceEpoch(at));
+        if (d.compareTo(from) < 0) continue;
+        var units = 0;
+        for (final (_, u) in _deliveries(t)) {
+          units += u;
+        }
+        out.add(Done(t, d, at, 0, units * c));
+      }
+    }
+    return out
+      ..sort((a, b) {
+        final r = b.day.compareTo(a.day);
+        return r != 0 ? r : b.at.compareTo(a.at);
+      });
   }
 
   // ---- Terminées et archives ----
@@ -706,13 +806,15 @@ class Store extends ChangeNotifier {
     return all == 0 ? null : (100 * done / all).round();
   }
 
-  /// Résumé lu par le widget d'écran d'accueil Android : les tâches du sprint et
-  /// l'agenda des 14 prochains jours (le widget choisit la ligne du jour).
+  /// Résumé lu par le widget d'écran d'accueil Android : le To do (ce qui reste à faire
+  /// aujourd'hui, dans l'ordre de l'appli) et l'agenda des 14 prochains jours (le widget
+  /// choisit la ligne du jour).
   Future<void> _feedWidget() async {
     if (kIsWeb) return;
     String h(int m) => m % 60 == 0 ? '${m ~/ 60} h' : '${m ~/ 60} h ${(m % 60).toString().padLeft(2, '0')}';
-    // Seules les tâches en cours : le widget filtre ensuite les priorités choisies.
-    final q = [for (final t in queue) if (sectionOf(t) == 'doing') t];
+    // Ce qui reste à faire, comme sur l'ordre du jour : le widget filtre ensuite les
+    // priorités choisies.
+    final q = todayTasks();
     final now = DateTime.now();
     final days = <String, dynamic>{};
     for (var i = 0; i < 14; i++) {
@@ -737,7 +839,20 @@ class Store extends ChangeNotifier {
           'count': q.length,
           // Les points de la semaine : un chiffre, sans cible ni rythme.
           'pts': valueWeek,
-          'tasks': [for (final t in q.take(40)) {'p': t.priority, 't': t.title, 'c': t.cat, 'k': t.kindOf, 'call': t.call, 'ty': typeOf(t)}],
+          'tasks': [
+            for (final t in q.take(40))
+              {
+                'p': t.priority,
+                't': t.title,
+                'c': t.cat,
+                'k': t.kindOf,
+                'call': t.call,
+                'ty': typeOf(t),
+                // Le compte du jour d'une tâche qui compte : « 1/15 », « 2/4 ».
+                if (t.counts)
+                  'n': '${t.countOn(now)}${t.countGoal > 0 ? '/${t.countGoal}' : ''}',
+              }
+          ],
           'days': days,
         }));
     try {
@@ -1014,6 +1129,14 @@ class Store extends ChangeNotifier {
   }
 
   void toggleSub(Task t, Sub s) {
+    // Une tâche qui revient : la case vaut pour aujourd'hui, et le compte du jour la suit.
+    if (t.repeats) {
+      s.done = !t.subDoneOn(s, DateTime.now());
+      s.doneAt = s.done ? nowMs() : null;
+      _daySubs(t);
+      touch(t);
+      return;
+    }
     s.done = !s.done;
     s.doneAt = s.done ? nowMs() : null;
     t.meta.remove('doing'); // cocher une case reprend la main sur la section
@@ -1548,4 +1671,14 @@ class Store extends ChangeNotifier {
     _syncing = false;
     notifyListeners();
   }
+}
+
+/// Une ligne de l'historique : une tâche faite un jour donné.
+class Done {
+  final Task task;
+  final String day; // aaaa-mm-jj
+  final int at; // l'instant, pour ranger la journée
+  final int count; // ce qui a été compté ce jour-là, 0 si la tâche ne compte pas
+  final int points;
+  const Done(this.task, this.day, this.at, this.count, this.points);
 }

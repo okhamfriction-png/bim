@@ -40,10 +40,20 @@
       : 'Relié.';
     setTimeout(() => (notice = ''), 7000);
   }
-  let toast = $state('');
-  function said(msg) {
-    toast = msg;
-    setTimeout(() => (toast = ''), 3500);
+  // Le mot qui passe en bas. `undo` : de quoi revenir sur ce qui vient d'être fait (une tâche
+  // cochée quitte la liste, « Annuler » la remet).
+  let toast = $state(null);
+  let toastTimer;
+  function said(msg, undo = null) {
+    clearTimeout(toastTimer);
+    toast = { msg, undo };
+    toastTimer = setTimeout(() => (toast = null), undo ? 6000 : 3500);
+  }
+  function unsay() {
+    const undo = toast?.undo;
+    clearTimeout(toastTimer);
+    toast = null;
+    undo?.();
   }
 
   $effect(() => {
@@ -206,7 +216,12 @@
 {#if settings}<Settings close={() => (settings = false)} liaison={openLiaison} />{/if}
 {#if liaison}{#key liaison}<Liaison mode={liaison.mode} code={liaison.code} close={() => (liaison = null)} done={linked} />{/key}{/if}
 {#if notice}<div class="notice" role="status">{notice}</div>{/if}
-{#if toast}<div class="toast">{toast}</div>{/if}
+{#if toast}
+  <div class="toast" role="status">
+    <span>{toast.msg}</span>
+    {#if toast.undo}<button onclick={unsay}>Annuler</button>{/if}
+  </div>
+{/if}
 <Panier />
 
 <style>
@@ -251,7 +266,10 @@
   .toast {
     position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); z-index: 40; max-width: 80vw;
     background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-weight: 700;
+    display: flex; align-items: center; gap: 14px;
   }
+  .toast span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toast button { border: none; background: none; font: inherit; font-weight: 900; color: var(--accent); cursor: pointer; padding: 0; flex: none; }
   .closed { font-size: 13.5px; }
   .sync { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--sub); }
   .sync i { width: 9px; height: 9px; border-radius: 50%; background: var(--p4); }

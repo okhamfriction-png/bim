@@ -1,21 +1,30 @@
 <script>
   // Cocher une tâche qui compte : on ne dit pas « fait », on dit combien. Le nombre est gardé
   // jour par jour, et c'est lui que lisent les KPI.
-  import { countUnit, countGoal, countOn, setCount } from './store.svelte.js';
+  import { app, ymd, countUnit, countGoal, countOn, setCount, isDone } from './store.svelte.js';
   import { typeColor, typeOf } from './types.js';
 
-  let { task, day, close } = $props();
-  // Ouvert pour cocher : on part de 1, pas de zéro.
-  let n = $state(countOn(task, day) || 1);
+  // `done` : appelé quand ce compte vient de finir la tâche du jour (elle quitte le To do),
+  // avec le compte d'avant, pour pouvoir revenir dessus.
+  let { task, day, close, done = () => {} } = $props();
+  // Avec des sous-tâches (les vidéos du jour), le compte ne dépasse pas leur nombre : il dit
+  // combien on en coche. Sur un jour passé, leurs cases ne sont plus là : le compte est libre.
+  const limit = (task.subs ?? []).length && ymd(day) === ymd(new Date(app.now)) ? task.subs.length : 0;
+  // Ouvert pour cocher : on part de 1, pas de zéro, et d'une de plus si des sous-tâches le sont.
+  let n = $state(limit ? Math.min(limit, countOn(task, day) + 1) : countOn(task, day) || 1);
   const c = typeColor(typeOf(task));
   const goal = countGoal(task);
   // Les raccourcis : jusqu'à 50 pour le micro-trottoir, où l'on aborde beaucoup de monde ;
-  // jusqu'à 10 pour le reste.
-  const quick = [...new Set([...(typeOf(task) === 'micro' ? [1, 5, 10, 20, 50] : [1, 2, 5, 10]), ...(goal ? [goal] : [])])]
-    .sort((a, b) => a - b);
+  // jusqu'à 10 pour le reste ; de 1 au nombre de sous-tâches quand il y en a peu.
+  const base = limit && limit <= 6 ? Array.from({ length: limit }, (_, i) => i + 1)
+    : (typeOf(task) === 'micro' ? [1, 5, 10, 20, 50] : [1, 2, 5, 10]).filter((v) => !limit || v < limit);
+  const quick = [...new Set([...base, ...(goal ? [goal] : [])])].sort((a, b) => a - b);
 
   function save() {
+    const was = isDone(task, day);
+    const before = countOn(task, day);
     setCount(task, n, day);
+    if (!was && isDone(task, day) && ymd(day) === ymd(new Date(app.now))) done(task, before);
     close();
   }
 </script>
@@ -23,11 +32,11 @@
 <div class="veil" onclick={close} role="presentation"></div>
 <div class="panel" role="dialog" aria-label="Combien ?">
   <h3>{task.title}</h3>
-  <p class="muted">Combien de {countUnit(task)} ?{goal ? ` (objectif : ${goal})` : ''}</p>
+  <p class="muted">Combien de {countUnit(task)} ?{limit ? ` (sur ${limit})` : goal ? ` (objectif : ${goal})` : ''}</p>
   <div class="big" style="--c: {c}">
     <button onclick={() => (n = Math.max(0, n - 1))} aria-label="Un de moins">−</button>
     <b class:zero={n === 0}>{n}</b>
-    <button onclick={() => (n += 1)} aria-label="Un de plus">+</button>
+    <button onclick={() => (n = limit ? Math.min(limit, n + 1) : n + 1)} aria-label="Un de plus">+</button>
   </div>
   <div class="quick">
     {#each quick as v}

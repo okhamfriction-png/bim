@@ -11,7 +11,7 @@
     // Pas de panier pour des points arrivés par la synchro d'un autre appareil.
     const quiet = untrack(() => app.sync === 'sync');
     if (prev !== null && !quiet) {
-      if (v > prev) fire(`+${v - prev} pt${v - prev > 1 ? 's' : ''}`);
+      if (v > prev) fire(`+${v - prev}`); // le nombre seul : le ballon dit ce qu'on compte
       else if (hs > prevH) fire(`+${hs - prevH} Santé`);
     }
     prev = v;

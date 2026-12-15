@@ -3,7 +3,7 @@
   import {
     PRIO, CATS, iconOf, unitsLabel, dateOf, catOf, unitPoints, ownPoints, setOwnPoints, typePoints, pointsType,
     repeatOf, setRepeat, repeatLabel,
-    complete, reopen, toggleSub, addSub, removeSub, renameSub, duplicate, remove, touch, whole, setPrise, priseSummary, noted, kindOf, BLOCK_FIELDS, blockSummary, hasData, setSubField,
+    complete, reopen, toggleSub, subDoneOn, addSub, removeSub, renameSub, duplicate, remove, touch, whole, setPrise, priseSummary, noted, kindOf, BLOCK_FIELDS, blockSummary, hasData, setSubField,
   } from './store.svelte.js';
   import Note from './Note.svelte';
   import { TYPE_ORDER, typeOf, typeName, typeIcon } from './types.js';
@@ -162,8 +162,8 @@
       {#if t.subs?.length}
         <div class="subs">
           {#each t.subs as s, i}
-            <label class="sub" class:on={s.done}>
-              <input type="checkbox" checked={s.done} onchange={() => toggleSub(t, s)} />
+            <label class="sub" class:on={subDoneOn(t, s)}>
+              <input type="checkbox" checked={subDoneOn(t, s)} onchange={() => toggleSub(t, s)} />
               <input class="name" value={s.title} aria-label="Nom de la sous-tâche" title="Clique pour renommer"
                 onchange={(e) => { renameSub(t, s, e.currentTarget.value); e.currentTarget.value = s.title; }}
                 onkeydown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = s.title; e.currentTarget.blur(); } }} />

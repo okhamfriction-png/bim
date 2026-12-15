@@ -322,12 +322,78 @@ export function textsFrom(src, type, { note = '', others = false } = {}) {
 
 export const countUnit = (t) => t.meta?.compte ?? '';
 export const counts = (t) => countUnit(t).length > 0;
-export const countGoal = (t) => Number(t.meta?.cible ?? 0) || 0;
+/** Le singulier d'une unité écrite au pluriel (« approches » → « approche »). Les mots qui
+ * finissent par un « s » au singulier le gardent. */
+const SAME = ['fois', 'repas', 'cours', 'pas', 'mois', 'corps', 'temps', 'bras', 'colis', 'avis'];
+export const singular = (unit) =>
+  unit.split(' ').map((w) => (w.length > 2 && w.endsWith('s') && !SAME.includes(w.toLowerCase()) ? w.slice(0, -1) : w)).join(' ');
+/** « 1 maxime », « 6 maximes » : l'unité s'accorde avec le nombre. */
+export const countSay = (t, n) => `${n} ${n === 1 ? singular(countUnit(t)) : countUnit(t)}`;
+/** Ce qu'il vise chaque jour. Avec des sous-tâches (les vidéos du jour), la cible est leur
+ * nombre : quatre vidéos posées, quatre à sortir. */
+export const countGoal = (t) => (t.subs ?? []).length || Number(t.meta?.cible ?? 0) || 0;
 export const countOn = (t, d) => Number(t.meta?.nombres?.[ymd(d)] ?? 0) || 0;
 export const noteOn = (t, d) => t.meta?.journal?.[ymd(d)] ?? '';
 
+/** Une sous-tâche est-elle cochée ce jour-là ? Une tâche qui revient repart de zéro chaque
+ * jour : ce qui a été coché hier ne l'est plus aujourd'hui, sans rien réécrire. */
+export const subDoneOn = (t, s, d = new Date(app.now)) =>
+  !!s.done && (!repeats(t) || (s.doneAt != null && ymd(new Date(s.doneAt)) === ymd(d)));
+export const subsDoneOn = (t, d = new Date(app.now)) =>
+  (t.subs ?? []).filter((s) => subDoneOn(t, s, d)).length;
+
+/** Le jour d'une tâche qui revient se lit-il dans ses sous-tâches ? Oui pour aujourd'hui, si
+ * elle en a : les cases d'un jour passé ne sont pas gardées, seul son compte l'est. */
+const bySubs = (t, d) => repeats(t) && (t.subs ?? []).length > 0 && ymd(d) === ymd(new Date(app.now));
+
+/** Ce que disent les sous-tâches du jour : ce qui est coché est compté, et la journée est
+ * tenue dès la première si la tâche compte, quand tout est coché sinon. */
+function daySubs(t) {
+  const now = new Date(app.now);
+  const d = ymd(now);
+  const n = subsDoneOn(t, now);
+  const faits = doneDays(t).filter((x) => x !== d);
+  if (counts(t) ? n > 0 : n === t.subs.length) faits.push(d);
+  const meta = { ...(t.meta ?? {}), faits };
+  if (counts(t)) {
+    const m = { ...(meta.nombres ?? {}) };
+    if (n > 0) m[d] = n;
+    else delete m[d];
+    meta.nombres = m;
+  }
+  delete meta.doing;
+  t.meta = meta;
+  t.status = 'todo'; // une tâche qui revient n'est jamais close
+}
+
+/** Coche les `n` premières sous-tâches du jour, et pas les autres. Celles qui le sont déjà
+ * restent cochées d'abord : on ne déplace que ce qu'il faut. */
+function tickSubs(t, n) {
+  const now = new Date(app.now);
+  let left = Math.min(t.subs.length, Math.max(0, n)) - subsDoneOn(t, now);
+  for (const s of left > 0 ? t.subs : [...t.subs].reverse()) {
+    if (left === 0) break;
+    const on = subDoneOn(t, s, now);
+    if (left > 0 && !on) {
+      s.done = true;
+      s.doneAt = Date.now();
+      left--;
+    } else if (left < 0 && on) {
+      s.done = false;
+      delete s.doneAt;
+      left++;
+    }
+  }
+  daySubs(t);
+}
+
 /** Note combien il en a fait ce jour-là, et coche la journée si ce n'est pas zéro. */
 export function setCount(t, n, day = new Date(app.now), note = null) {
+  // Avec des sous-tâches, le compte du jour, ce sont elles : on en coche autant.
+  if (bySubs(t, day)) {
+    tickSubs(t, n);
+    return touch(t);
+  }
   const d = ymd(day);
   const m = { ...(t.meta?.nombres ?? {}) };
   if (n <= 0) delete m[d];
@@ -384,15 +450,16 @@ export function deadlineLabel(t) {
 /** Le To do. Deux sortes de tâches s'y côtoient : les éphémères, qui reviennent ce jour-là et
  *  repartent le soir (le micro-trottoir du jour), et les persistantes, qui restent tant
  *  qu'elles ne sont pas faites (la compta). Rien n'attend ailleurs : il n'y a pas de « plus
- *  tard ». Les appels passent devant, puis ce qui revient, puis ce qui a une date, par
- *  échéance, puis le reste ; le parking ferme la marche. */
+ *  tard ». Ce qui est fait s'en va aussitôt : on le retrouve dans l'historique. Les appels
+ *  passent devant, puis ce qui revient, puis ce qui a une date, par échéance, puis le reste ;
+ *  le parking ferme la marche. */
 export function todayTasks(day = new Date(app.now)) {
   const back = [];
   const rep = [];
   for (const t of app.doc.tasks) {
     if (t.deleted) continue;
     if (repeats(t)) {
-      if (dueOn(t, day)) rep.push(t);
+      if (dueOn(t, day) && !isDone(t, day)) rep.push(t);
       continue;
     }
     if (isOpen(t)) back.push(t);
@@ -406,12 +473,21 @@ export function todayTasks(day = new Date(app.now)) {
   return [...back.filter((t) => t.call), ...rep, ...back.filter((t) => !t.call)];
 }
 
+/** Faite ou pas pour ce jour-là. Une tâche qui revient se coche jour par jour ; si elle porte
+ * des sous-tâches (les vidéos du jour), elle est faite quand elles le sont toutes. */
 export const isDone = (t, day = new Date(app.now)) =>
-  repeats(t) ? doneDay(t, day) : t.status === 'done';
+  !repeats(t) ? t.status === 'done'
+    : bySubs(t, day) ? subsDoneOn(t, day) === t.subs.length
+      : doneDay(t, day);
 
 /** Cocher : une tâche simple se termine, une tâche qui revient marque son jour. */
 export function toggleDone(t, day = new Date(app.now)) {
   if (!repeats(t)) return isDone(t) ? reopen(t) : complete(t);
+  // Avec des sous-tâches : tout cocher d'un geste, ou tout décocher.
+  if (bySubs(t, day)) {
+    tickSubs(t, isDone(t, day) ? 0 : t.subs.length);
+    return touch(t);
+  }
   const d = ymd(day);
   const faits = doneDays(t).slice();
   const i = faits.indexOf(d);
@@ -525,6 +601,33 @@ export function deliveries(t) {
   // Cochée d'un coup, sans passer par ses sous-tâches : elle compte une fois.
   return ds.length || t.status !== 'done' ? ds : [[at, 1]];
 }
+/** L'historique : tout ce qui a été fait, le plus récent d'abord. Une tâche simple y entre le
+ * jour où elle est terminée ; une tâche qui revient, chaque jour où elle a été tenue, avec ce
+ * qu'il y a compté. C'est là que part ce qui quitte le To do.
+ * Chaque ligne : { task, day (aaaa-mm-jj), at, count (0 si elle ne compte pas), points }. */
+export function history(days = 90) {
+  const from = ymd(addDays(new Date(app.now), -days));
+  const out = [];
+  for (const t of app.doc.tasks) {
+    if (t.deleted) continue;
+    const c = unitPoints(t);
+    if (repeats(t) || counts(t)) {
+      const m = t.meta?.nombres ?? {};
+      for (const d of new Set([...Object.keys(m), ...doneDays(t)])) {
+        if (d.length !== 10 || d < from) continue;
+        const units = counts(t) ? (m[d] == null ? 1 : Number(m[d]) || 0) : 1;
+        if (units > 0) out.push({ task: t, day: d, at: noon(d), count: counts(t) ? units : 0, points: units * c });
+      }
+    } else if (t.status === 'done') {
+      const at = t.doneAt ?? t.updatedAt;
+      const d = ymd(new Date(at));
+      if (d < from) continue;
+      out.push({ task: t, day: d, at, count: 0, points: deliveries(t).reduce((a, [, u]) => a + u, 0) * c });
+    }
+  }
+  return out.sort((a, b) => (a.day === b.day ? b.at - a.at : a.day < b.day ? 1 : -1));
+}
+
 /** Points gagnés entre deux instants, par type de tâche. */
 export function pointsBetween(from, to) {
   const out = {};
@@ -862,6 +965,14 @@ function settle(t) {
   }
 }
 export function toggleSub(t, s) {
+  // Une tâche qui revient : la case vaut pour aujourd'hui, et le compte du jour la suit.
+  if (repeats(t)) {
+    s.done = !subDoneOn(t, s);
+    if (s.done) s.doneAt = Date.now();
+    else delete s.doneAt;
+    daySubs(t);
+    return touch(t);
+  }
   s.done = !s.done;
   if (s.done) s.doneAt = Date.now();
   else delete s.doneAt;

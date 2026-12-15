@@ -26,7 +26,7 @@ class _PanierOverlayState extends State<PanierOverlay> with SingleTickerProvider
     // Pas de panier pour des points arrivés par la synchro d'un autre appareil.
     if (prev != null && store.syncState != 'sync') {
       if (v > prev!) {
-        _fire('+${v - prev!} pt${v - prev! > 1 ? 's' : ''}');
+        _fire('+${v - prev!}'); // le nombre seul : le ballon dit ce qu'on compte
       } else if (h > prevH!) {
         _fire('+${h - prevH!} Santé');
       }
@@ -149,7 +149,7 @@ class _Shot extends CustomPainter {
           ..strokeWidth = 5
           ..color = orange);
 
-    // « +2 pts » : il saute quand le ballon rentre.
+    // « +2 » : il saute quand le ballon rentre.
     if (t > .5) {
       final k = ((t - .5) / .12).clamp(0.0, 1.0);
       final scale = k < 1 ? .3 + .95 * k : 1.25 - .25 * ((t - .62) / .08).clamp(0.0, 1.0);

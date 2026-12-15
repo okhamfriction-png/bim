@@ -4,11 +4,12 @@
   // repliée sur la journée. Même ordre et mêmes couleurs que sur le téléphone (lib/tout.dart).
   import {
     app, ymd, dateOf, hm, dayItems, remindersNow, saveReminder, toggleReminder, removeReminder,
-    todayTasks, doneThisWeek, isDone, toggleDone, repeats, repeatLabel, repeatSay,
-    toggleSub, addTask, counts, countUnit, countGoal, countOn, runs, deadlineLabel,
+    todayTasks, history, isDone, toggleDone, repeats, repeatLabel, repeatSay,
+    toggleSub, subDoneOn, subsDoneOn, addTask, counts, countSay, setCount, countGoal, countOn, runs, deadlineLabel,
     daysLeft, dueOn, doneDay, record, addDays, mondayOf, textsFrom, hasScript,
   } from './store.svelte.js';
   import Compte from './Compte.svelte';
+  import Historique from './Historique.svelte';
   import { TYPE_ORDER, TYPES, TYPE_FIELDS, GENRES, GENRE_ORDER, genreOf, typeOf, typeName, typeIcon, typeColor, filledFields } from './types.js';
   import { focusNow, reveal } from './focus.js';
   import Rythme from './Rythme.svelte';
@@ -102,17 +103,27 @@
   const DAYS7 = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
   // Cocher : d'un geste si la tâche dit juste oui ou non, par la fenêtre si elle compte.
+  // Ce qui est fait quitte la liste : on le dit, avec de quoi revenir dessus aussitôt.
   function tick(t) {
-    if (counts(t) && !isDone(t)) counting = t;
-    else toggleDone(t);
+    if (counts(t) && !isDone(t)) return (counting = t);
+    const was = isDone(t);
+    toggleDone(t);
+    if (!was && isDone(t)) said(`Fait : ${t.title}`, () => toggleDone(t));
+  }
+  // Une sous-tâche : la dernière cochée termine la tâche, qui part elle aussi.
+  function tickSub(t, s) {
+    const was = isDone(t);
+    toggleSub(t, s);
+    if (!was && isDone(t)) said(`Fait : ${t.title}`, () => toggleSub(t, s));
   }
 
-  // Le To do : les appels, ce qui revient aujourd'hui, puis tout ce qui reste à faire.
+  // Le To do : les appels, ce qui revient aujourd'hui, puis tout ce qui reste à faire. Ce
+  // qui est coché n'y est plus : c'est dans l'historique.
   const today = $derived(todayTasks(now));
-  const left = $derived(today.filter((t) => !isDone(t)).length);
-  const done = $derived(doneThisWeek().filter((t) => !today.includes(t)));
+  const left = $derived(today.length);
   const back = $derived(
-    (app.doc.tasks ?? []).filter((t) => !t.deleted && repeats(t) && !today.includes(t)));
+    (app.doc.tasks ?? []).filter((t) => !t.deleted && repeats(t) && !dueOn(t, now)));
+  let past = $state(false); // l'historique est-il ouvert ?
   let open = $state(null); // id de la tâche dépliée
   let legend = $state(false);
 
@@ -221,9 +232,13 @@
 
   <!-- 2. Le To do : les tâches, et rien que les tâches -->
   <section class="card">
-    <button class="top" onclick={() => (legend = !legend)}>
-      <b>✅ To do</b><span class="count">{left} 🎨</span>
-    </button>
+    <div class="top">
+      <button class="name" onclick={() => (legend = !legend)}><b>✅ To do</b></button>
+      <span class="count">{left}</span>
+      <!-- L'historique : tout ce qui a quitté la liste, jour par jour. -->
+      <button class="tool" onclick={() => (past = true)} title="Historique" aria-label="Historique">🕘</button>
+      <button class="tool" onclick={() => (legend = !legend)} title="Les types" aria-label="Les types">🎨</button>
+    </div>
     {#if legend}
       <div class="legend">
         {#each TYPE_ORDER as k}
@@ -232,9 +247,9 @@
       </div>
     {/if}
     {#if today.length === 0}
-      <p class="vide">Rien à faire. Pose une tâche juste en dessous.</p>
+      <p class="vide">{history(0).length ? "Tout est fait pour aujourd'hui." : 'Rien à faire. Pose une tâche juste en dessous.'}</p>
     {/if}
-    {#each [...today, ...done] as t (t.id)}
+    {#each today as t (t.id)}
       {@const k = typeOf(t)}
       {@const fini = isDone(t)}
       <div class="row task" class:fini>
@@ -251,7 +266,7 @@
           {/if}
           {#if counts(t)}<span class="when">{countOn(t, now)}{countGoal(t) ? `/${countGoal(t)}` : ''}</span>{/if}
           {#if repeats(t)}<span class="when" title="Elle revient {repeatLabel(t)}">↻</span>{/if}
-          {#if (t.subs ?? []).length && !counts(t)}<span class="when">{(t.subs ?? []).filter((s) => s.done).length}/{(t.subs ?? []).length}</span>{/if}
+          {#if (t.subs ?? []).length && !counts(t)}<span class="when">{subsDoneOn(t, now)}/{(t.subs ?? []).length}</span>{/if}
         </button>
       </div>
       {#if open === t.id && editing === t.id}
@@ -277,10 +292,12 @@
             {@const key = t.id + '|' + s.title}
             {@const x = textsFrom(s.parts, k, { note: s.note, others: true })}
             {@const shown = openSubs.has(key)}
+            <!-- Cochée aujourd'hui : la case d'une tâche qui revient repart de zéro chaque jour. -->
+            {@const ticked = subDoneOn(t, s, now)}
             <div class="subline">
-              <button class="tick" style="color: {s.done ? 'var(--ok)' : typeColor(k)}" onclick={() => toggleSub(t, s)}
-                aria-label={s.done ? 'Rouvrir' : 'Terminer'}>{s.done ? '●' : '○'}</button>
-              <button class="subname" class:done={s.done} onclick={() => (x.any ? flipSub(key) : toggleSub(t, s))}>
+              <button class="tick" style="color: {ticked ? 'var(--ok)' : typeColor(k)}" onclick={() => tickSub(t, s)}
+                aria-label="{ticked ? 'Rouvrir' : 'Terminer'} {s.title}">{ticked ? '●' : '○'}</button>
+              <button class="subname" class:done={ticked} onclick={() => (x.any ? flipSub(key) : tickSub(t, s))}>
                 <span class="names">
                   <b>{s.title}</b>
                   {#if !shown && x.hook}<small>{x.hook}</small>{/if}
@@ -319,12 +336,12 @@
             </div>
             <p class="held">
               {r.due === 0 ? "Rien d'attendu cette semaine." :
-                `Tenue ${r.held} jour${r.held > 1 ? 's' : ''} sur ${r.due} cette semaine${counts(t) && r.counted ? ` · ${r.counted} ${countUnit(t)}` : ''}`}
+                `Tenue ${r.held} jour${r.held > 1 ? 's' : ''} sur ${r.due} cette semaine${counts(t) && r.counted ? ` · ${countSay(t, r.counted)}` : ''}`}
             </p>
           {/if}
           {#if counts(t)}
             <button class="count" onclick={() => (counting = t)}>
-              <b># {countOn(t, now)} {countUnit(t)}{countGoal(t) ? ` sur ${countGoal(t)}` : ''} aujourd'hui</b> <u style="color: {typeColor(k)}">Modifier</u>
+              <b># {countSay(t, countOn(t, now))}{countGoal(t) ? ` sur ${countGoal(t)}` : ''} aujourd'hui</b> <u style="color: {typeColor(k)}">Modifier</u>
             </button>
           {/if}
           {#each t.links ?? [] as u}<a class="link" href={u} target="_blank" rel="noreferrer">{u}</a>{/each}
@@ -416,14 +433,21 @@
 </div>
 
 {#if counting}
-  <Compte task={counting} day={now} close={() => (counting = null)} />
+  <Compte task={counting} day={now} close={() => (counting = null)}
+    done={(t, before) => said(`Fait : ${t.title}`, () => setCount(t, before))} />
 {/if}
+{#if past}<Historique close={() => (past = false)} />{/if}
 
 <style>
   .scroll { overflow: auto; padding: 4px 10px 96px; display: flex; flex-direction: column; gap: 12px; }
   .card { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--card); flex: none; }
   .top { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px;
          padding: 10px 14px; background: var(--soft); text-align: left; border: none; font: inherit; }
+  div.top { padding: 6px 8px 6px 14px; gap: 4px; }
+  .top .name { flex: 1; text-align: left; border: none; background: none; font: inherit; padding: 4px 0; cursor: pointer; }
+  .top .tool { border: none; background: none; font-size: 16px; line-height: 1; padding: 6px 7px; border-radius: 8px; cursor: pointer; }
+  .top .tool:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+  div.top .count { margin-right: 4px; }
   .count { font-weight: 800; color: var(--sub); white-space: nowrap; }
   .vide { padding: 14px; color: var(--sub); margin: 0; }
   .row { display: flex; align-items: center; gap: 8px; padding: 4px 12px; border-top: 1px solid var(--line); }

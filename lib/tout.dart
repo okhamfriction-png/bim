@@ -72,6 +72,146 @@ void openLegend(BuildContext context) {
   );
 }
 
+/// Ce qui est fait quitte la liste : on le dit, et on peut revenir dessus aussitôt.
+void saidDone(ScaffoldMessengerState says, Task t, VoidCallback undo) {
+  says
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      duration: const Duration(seconds: 4),
+      content: Text('Fait : ${t.title}', maxLines: 1, overflow: TextOverflow.ellipsis),
+      action: SnackBarAction(label: 'Annuler', onPressed: undo),
+    ));
+}
+
+/// L'historique, à un appui de l'en-tête des tâches : tout ce qui a quitté le To do.
+Future<void> openHistory(BuildContext context) => showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Pal.of(context).card,
+      showDragHandle: true,
+      isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 640),
+      builder: (context) => const HistorySheet(),
+    );
+
+/// Ce qui a été fait, jour par jour, le plus récent en haut : la tâche, ce qu'il y a compté,
+/// et les points qu'elle a rapportés. Un appui sur la coche revient dessus : la tâche simple
+/// retourne dans le To do, celle qui compte rouvre son compte.
+class HistorySheet extends StatefulWidget {
+  const HistorySheet({super.key});
+  @override
+  State<HistorySheet> createState() => _HistorySheetState();
+}
+
+class _HistorySheetState extends State<HistorySheet> {
+  Future<void> undo(Done e) async {
+    HapticFeedback.selectionClick();
+    final t = e.task;
+    if (t.counts) {
+      await sheet<bool>(context, CountSheet(t, dateOf(e.day)));
+    } else if (t.repeats) {
+      store.toggleDone(t, dateOf(e.day));
+    } else {
+      store.reopen(t);
+    }
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    const g = Color(0xFF16A34A);
+    final n = DateTime.now();
+    final today = ymd(n);
+    final yesterday = ymd(DateTime(n.year, n.month, n.day - 1));
+    final days = <String, List<Done>>{};
+    for (final e in store.history()) {
+      days.putIfAbsent(e.day, () => []).add(e);
+    }
+    String say(String d) =>
+        d == today ? 'Aujourd\'hui' : (d == yesterday ? 'Hier' : cap(longDate(dateOf(d))));
+    Widget points(int pts, {double size = 13}) => Row(mainAxisSize: MainAxisSize.min, children: [
+          Text('$pts',
+              style: TextStyle(fontSize: size, fontWeight: FontWeight.w900, color: g)),
+          const SizedBox(width: 3),
+          Icon(Icons.sports_basketball_rounded, size: size + 1, color: const Color(0xFFF97316)),
+        ]);
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .8),
+        child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 6),
+                child: Text('Historique',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: p.ink)),
+              ),
+              if (days.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 6, 18, 22),
+                  child: Text('Ce que tu coches arrive ici.',
+                      style: TextStyle(fontSize: 14.5, color: p.sub)),
+                )
+              else
+                Flexible(
+                  child: ListView(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.fromLTRB(8, 0, 14, 18),
+                      children: [
+                        for (final d in days.keys) ...[
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(10, 12, 0, 4),
+                            child: Row(children: [
+                              Expanded(
+                                child: Text(say(d),
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w900,
+                                        color: p.sub)),
+                              ),
+                              points(days[d]!.fold(0, (a, e) => a + e.points)),
+                            ]),
+                          ),
+                          for (final e in days[d]!)
+                            Row(children: [
+                              IconButton(
+                                onPressed: () => undo(e),
+                                tooltip: e.task.counts ? 'Modifier le compte' : 'Remettre à faire',
+                                icon: const Icon(Icons.check_circle_rounded,
+                                    color: Color(0xFF22C55E), size: 24),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              TypeDot(typeOf(e.task), size: 28),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(e.task.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: p.ink)),
+                              ),
+                              if (e.count > 0)
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 8),
+                                  child: Text(e.task.countSay(e.count),
+                                      style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: p.sub)),
+                                ),
+                            ]),
+                        ],
+                      ]),
+                ),
+            ]),
+      ),
+    );
+  }
+}
+
 /// La pastille d'un type : l'icône dans un rond de sa couleur, jamais un fond plein.
 class TypeDot extends StatelessWidget {
   final String type;
@@ -505,10 +645,12 @@ class _JourneeState extends State<_Journee> {
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     final c = typeColor('rappel');
+    // Ce qui reste à faire. Ce qui est coché s'en va : on le retrouve dans l'historique.
     final today = store.todayTasks();
-    final back =
-        store.tasks.where((t) => !t.deleted && t.repeats && !today.contains(t)).toList();
-    final done = store.doneToday.where((t) => !today.contains(t)).toList();
+    final now = DateTime.now();
+    final back = store.tasks
+        .where((t) => !t.deleted && t.repeats && !t.dueOn(now, kids: store.kidsOn(now)))
+        .toList();
 
     // Le champ d'une saisie : encadré, pour qu'on voie où écrire. « + » pressé à vide : cadre
     // rouge et consigne à la place de l'indice.
@@ -554,7 +696,7 @@ class _JourneeState extends State<_Journee> {
       );
     }
 
-    final count = today.where((t) => !store.isDone(t)).length;
+    final count = today.length;
     return Panel(
       margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
       header: GestureDetector(
@@ -564,17 +706,34 @@ class _JourneeState extends State<_Journee> {
             icon: Icons.task_alt_rounded,
             color: p.accent,
             count: '$count',
-            trailing: Icon(Icons.palette_rounded, size: 19, color: p.sub)),
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              // L'historique : tout ce qui a quitté la liste, jour par jour.
+              IconButton(
+                onPressed: () async {
+                  await openHistory(context);
+                  if (mounted) setState(() {});
+                },
+                tooltip: 'Historique',
+                icon: Icon(Icons.history_rounded, size: 21, color: p.sub),
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 32),
+              ),
+              Icon(Icons.palette_rounded, size: 19, color: p.sub),
+            ])),
       ),
       children: [
         if (today.isEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-            child: Text('Rien à faire. Pose une tâche juste en dessous.',
+            child: Text(
+                store.history(days: 0).isEmpty
+                    ? 'Rien à faire. Pose une tâche juste en dessous.'
+                    : 'Tout est fait pour aujourd\'hui.',
                 style: TextStyle(fontSize: 14.5, height: 1.4, color: p.sub)),
           ),
-        for (final t in today) TaskLine(t, onDone: () => setState(() {})),
-        for (final t in done) TaskLine(t, onDone: () => setState(() {}), ghost: true),
+        for (final t in today)
+          TaskLine(t, key: ValueKey(t.id), onDone: () => setState(() {})),
         // Les deux boutons d'ajout, en bas : une tâche ou un rappel.
         Padding(
           key: addKey,
@@ -703,7 +862,8 @@ class _JourneeState extends State<_Journee> {
           fold('Reviennent un autre jour', back.length, rhythm,
               () => setState(() => rhythm = !rhythm)),
         if (rhythm)
-          for (final t in back) TaskLine(t, onDone: () => setState(() {})),
+          for (final t in back)
+            TaskLine(t, key: ValueKey(t.id), onDone: () => setState(() {})),
       ],
     );
   }
@@ -720,8 +880,17 @@ class CountSheet extends StatefulWidget {
 }
 
 class _CountSheetState extends State<CountSheet> {
-  // Ouvert pour cocher : on part de 1, pas de zéro.
-  late int n = widget.task.countOn(widget.day) > 0 ? widget.task.countOn(widget.day) : 1;
+  // Avec des sous-tâches (les vidéos du jour), le compte ne dépasse pas leur nombre : il dit
+  // combien on en coche. Sur un jour passé, leurs cases ne sont plus là : le compte est libre.
+  late final int? limit = widget.task.subs.isNotEmpty && ymd(widget.day) == ymd(DateTime.now())
+      ? widget.task.subs.length
+      : null;
+  // Ouvert pour cocher : on part de 1, pas de zéro, et d'une de plus si des sous-tâches le sont.
+  late int n = () {
+    final had = widget.task.countOn(widget.day);
+    if (limit != null) return (had + 1).clamp(1, limit!).toInt();
+    return had > 0 ? had : 1;
+  }();
 
   void done() {
     store.setCount(widget.task, n, day: widget.day);
@@ -735,14 +904,19 @@ class _CountSheetState extends State<CountSheet> {
     final c = typeColor(typeOf(t));
     final goal = t.countGoal;
     Widget step(int d, IconData icon) => IconButton(
-          onPressed: () => setState(() => n = (n + d).clamp(0, 999)),
+          onPressed: () => setState(() => n = (n + d).clamp(0, limit ?? 999).toInt()),
           icon: Icon(icon, size: 30, color: c),
         );
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(t.title,
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: p.ink)),
       const SizedBox(height: 2),
-      Text(goal > 0 ? 'Combien de ${t.countUnit} ? (objectif : $goal)' : 'Combien de ${t.countUnit} ?',
+      Text(
+          limit != null
+              ? 'Combien de ${t.countUnit} ? (sur $limit)'
+              : goal > 0
+                  ? 'Combien de ${t.countUnit} ? (objectif : $goal)'
+                  : 'Combien de ${t.countUnit} ?',
           style: TextStyle(fontSize: 14, color: p.sub)),
       const SizedBox(height: 16),
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -764,7 +938,11 @@ class _CountSheetState extends State<CountSheet> {
       // micro-trottoir, où l'on aborde beaucoup de monde ; jusqu'à 10 pour le reste.
       Wrap(spacing: 8, runSpacing: 8, children: [
         for (final v in {
-          ...(typeOf(t) == 'micro' ? const [1, 5, 10, 20, 50] : const [1, 2, 5, 10]),
+          if (limit != null && limit! <= 6)
+            for (var i = 1; i <= limit!; i++) i
+          else
+            ...(typeOf(t) == 'micro' ? const [1, 5, 10, 20, 50] : const [1, 2, 5, 10])
+                .where((v) => limit == null || v < limit!),
           if (goal > 0) goal,
         }.toList()
           ..sort())
@@ -861,7 +1039,7 @@ class WeekDots extends StatelessWidget {
           due == 0
               ? 'Rien d\'attendu cette semaine.'
               : 'Tenue $held jour${held > 1 ? 's' : ''} sur $due cette semaine'
-                  '${task.counts && counted > 0 ? '  ·  $counted ${task.countUnit}' : ''}',
+                  '${task.counts && counted > 0 ? '  ·  ${task.countSay(counted)}' : ''}',
           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: p.ink)),
     ]);
   }
@@ -903,8 +1081,7 @@ class DeadlineChip extends StatelessWidget {
 class TaskLine extends StatefulWidget {
   final Task task;
   final VoidCallback onDone;
-  final bool ghost;
-  const TaskLine(this.task, {required this.onDone, this.ghost = false, super.key});
+  const TaskLine(this.task, {required this.onDone, super.key});
   @override
   State<TaskLine> createState() => _TaskLineState();
 }
@@ -920,6 +1097,7 @@ class _TaskLineState extends State<TaskLine> {
     final k = typeOf(t);
     final c = typeColor(k);
     final done = store.isDone(t);
+    final now = DateTime.now();
     final fields = filledFields(t);
     final own = Texts.ofTask(t);
     // Ce qui s'écrit à la main : les textes de la tâche (le micro-trottoir, la maxime, la
@@ -945,9 +1123,20 @@ class _TaskLineState extends State<TaskLine> {
             IconButton(
               onPressed: () async {
                 HapticFeedback.mediumImpact();
+                // La ligne s'en va quand la tâche est faite : on garde de quoi le dire après.
+                final says = ScaffoldMessenger.of(context);
+                final refresh = widget.onDone;
+                final before = t.countOn(now);
                 await tickTask(context, t);
                 if (mounted) setState(() {});
-                widget.onDone();
+                refresh();
+                if (!done && store.isDone(t)) {
+                  // « Annuler » : la tâche qui compte retrouve son compte d'avant.
+                  saidDone(says, t, () {
+                    t.counts ? store.setCount(t, before) : store.toggleDone(t);
+                    refresh();
+                  });
+                }
               },
               icon: Icon(
                   done
@@ -968,7 +1157,7 @@ class _TaskLineState extends State<TaskLine> {
                       height: 1.25,
                       fontWeight: FontWeight.w700,
                       decoration: done ? TextDecoration.lineThrough : null,
-                      color: done || widget.ghost ? p.sub : p.ink)),
+                      color: done ? p.sub : p.ink)),
             ),
             if (t.runs) Padding(padding: const EdgeInsets.only(left: 6), child: DeadlineChip(t)),
             if (t.counts)
@@ -976,8 +1165,8 @@ class _TaskLineState extends State<TaskLine> {
                 padding: const EdgeInsets.only(left: 6),
                 child: Text(
                     t.countGoal > 0
-                        ? '${t.countOn(DateTime.now())}/${t.countGoal}'
-                        : '${t.countOn(DateTime.now())}',
+                        ? '${t.countOn(now)}/${t.countGoal}'
+                        : '${t.countOn(now)}',
                     style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w900,
@@ -991,7 +1180,8 @@ class _TaskLineState extends State<TaskLine> {
             if (t.subs.isNotEmpty && !t.counts)
               Padding(
                 padding: const EdgeInsets.only(left: 6),
-                child: Text(t.progress,
+                child: Text(
+                    t.repeats ? '${t.subsDoneOn(now)}/${t.subs.length}' : t.progress,
                     style: TextStyle(
                         fontSize: 12.5, fontWeight: FontWeight.w800, color: p.sub)),
               ),
@@ -1033,12 +1223,23 @@ class _TaskLineState extends State<TaskLine> {
               Builder(builder: (context) {
                 final x = Texts.ofSub(s, k);
                 final shown = openSubs.contains(s.title);
+                // Cochée aujourd'hui : la case d'une tâche qui revient repart de zéro chaque jour.
+                final ticked = t.subDoneOn(s, now);
                 void fold() => setState(
                     () => shown ? openSubs.remove(s.title) : openSubs.add(s.title));
                 void tick() {
                   HapticFeedback.selectionClick();
+                  final says = ScaffoldMessenger.of(context);
+                  final refresh = widget.onDone;
                   store.toggleSub(t, s);
-                  widget.onDone();
+                  refresh();
+                  // La dernière case cochée : la tâche est faite, elle quitte la liste.
+                  if (!done && store.isDone(t)) {
+                    saidDone(says, t, () {
+                      store.toggleSub(t, s);
+                      refresh();
+                    });
+                  }
                 }
 
                 return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1051,11 +1252,11 @@ class _TaskLineState extends State<TaskLine> {
                         child: Padding(
                           padding: const EdgeInsets.all(2),
                           child: Icon(
-                              s.done
+                              ticked
                                   ? Icons.check_circle_rounded
                                   : Icons.radio_button_unchecked_rounded,
                               size: 22,
-                              color: s.done ? const Color(0xFF22C55E) : c),
+                              color: ticked ? const Color(0xFF22C55E) : c),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -1072,8 +1273,8 @@ class _TaskLineState extends State<TaskLine> {
                                       style: TextStyle(
                                           fontSize: 15,
                                           fontWeight: FontWeight.w700,
-                                          color: s.done ? p.sub : p.ink,
-                                          decoration: s.done
+                                          color: ticked ? p.sub : p.ink,
+                                          decoration: ticked
                                               ? TextDecoration.lineThrough
                                               : null)),
                                   if (!shown && x.hook.isNotEmpty)
@@ -1154,7 +1355,7 @@ class _TaskLineState extends State<TaskLine> {
                     Icon(Icons.tag_rounded, size: 17, color: c),
                     const SizedBox(width: 7),
                     Text(
-                        '${t.countOn(DateTime.now())} ${t.countUnit}'
+                        '${t.countSay(t.countOn(DateTime.now()))}'
                         '${t.countGoal > 0 ? ' sur ${t.countGoal}' : ''} aujourd\'hui',
                         style: TextStyle(
                             fontSize: 14, fontWeight: FontWeight.w800, color: p.ink)),
