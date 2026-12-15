@@ -6,8 +6,7 @@
     app, ymd, dateOf, hm, dayItems, remindersNow, saveReminder, toggleReminder, removeReminder,
     todayTasks, waiting, doneThisWeek, isDone, toggleDone, toggleToday, repeats, repeatLabel,
     toggleSub, addTask, counts, countUnit, countGoal, countOn, noteOn, runs, deadlineLabel,
-    daysLeft, dueOn, doneDay, record, addDays, mondayOf, subHook, subDescription, subScript,
-    subScriptText, subExtras, subHasNote,
+    daysLeft, dueOn, doneDay, record, addDays, mondayOf, textsFrom,
   } from './store.svelte.js';
   import Compte from './Compte.svelte';
   import { TYPE_ORDER, TYPES, typeOf, typeName, typeIcon, typeColor, filledFields } from './types.js';
@@ -130,15 +129,26 @@
       </button>
     </div>
     {#if kind === 'script'}
-      {#each parts as [k, name, body]}
+      {#each parts as [k, name, body, mark]}
         <div class="part {k}">
-          <span class="pname">{k === 'accroche' ? '⚡' : k === 'chute' ? '🏁' : '☰'} {name}</span>
+          <span class="pname">{mark} {name}</span>
           {#each body.split('\n').filter((l) => l.trim()) as line}<p>{line.trim()}</p>{/each}
         </div>
       {/each}
     {:else}
       <div class="ctext" class:hook={kind === 'hook'}>{text}</div>
     {/if}
+  </div>
+{/snippet}
+
+<!-- Les cartes d'un jeu de textes, toujours dans le même ordre : Script, Hook, Description.
+     Les mêmes pour une vidéo, un micro-trottoir ou une maxime : on reconnaît la forme. -->
+{#snippet cards(key, x, color)}
+  <div class="cards" style="--c: {color}">
+    {#if x.script.length}{@render card(key + 'script', '🎙️', 'Script', x.scriptText, 'script', x.script)}{/if}
+    {#if x.hook}{@render card(key + 'hook', '🔤', 'Hook', x.hook, 'hook')}{/if}
+    {#if x.description}{@render card(key + 'desc', '📝', 'Description', x.description, 'text')}{/if}
+    {#each x.extras as [label, text]}{@render card(key + label, '🗒️', label, text, 'text')}{/each}
   </div>
 {/snippet}
 
@@ -215,33 +225,28 @@
             {#if repeats(t)}<span class="chip">↻ {repeatLabel(t)}</span>{/if}
             {#if t.source}<span class="chip">💬 {t.source}</span>{/if}
           </div>
-          <!-- Les sous-tâches d'abord : c'est le travail. Une vidéo montre son idée sous son
-               nom, et s'ouvre sur ses cartes : Script, Hook, Description, un Copier chacune. -->
+          <!-- Ce que la tâche porte elle-même : le script du jour, son hook, sa description. -->
+          {#if textsFrom(t.meta, k).any}
+            <div class="own">{@render cards(t.id + '|', textsFrom(t.meta, k), typeColor(k))}</div>
+          {/if}
+          <!-- Les sous-tâches : c'est le travail. Une vidéo montre son idée sous son nom,
+               et s'ouvre sur les mêmes cartes. -->
           {#each (t.subs ?? []) as s}
             {@const key = t.id + '|' + s.title}
-            {@const rich = subHasNote(s)}
+            {@const x = textsFrom(s.parts, k, { note: s.note, others: true })}
             {@const shown = openSubs.has(key)}
             <div class="subline">
               <button class="tick" style="color: {s.done ? 'var(--ok)' : typeColor(k)}" onclick={() => toggleSub(t, s)}
                 aria-label={s.done ? 'Rouvrir' : 'Terminer'}>{s.done ? '●' : '○'}</button>
-              <button class="subname" class:done={s.done} onclick={() => (rich ? flipSub(key) : toggleSub(t, s))}>
+              <button class="subname" class:done={s.done} onclick={() => (x.any ? flipSub(key) : toggleSub(t, s))}>
                 <span class="names">
                   <b>{s.title}</b>
-                  {#if !shown && subHook(s)}<small>{subHook(s)}</small>{/if}
+                  {#if !shown && x.hook}<small>{x.hook}</small>{/if}
                 </span>
-                {#if rich}<span class="chev">{shown ? '▴' : '▾'}</span>{/if}
+                {#if x.any}<span class="chev">{shown ? '▴' : '▾'}</span>{/if}
               </button>
             </div>
-            {#if rich && shown}
-              <div class="cards" style="--c: {typeColor(k)}">
-                {#if subScript(s).length}
-                  {@render card(key + 'script', '🎙️', 'Script', subScriptText(s), 'script', subScript(s))}
-                {/if}
-                {#if subHook(s)}{@render card(key + 'hook', '🔤', 'Hook', subHook(s), 'hook')}{/if}
-                {#if subDescription(s)}{@render card(key + 'desc', '📝', 'Description', subDescription(s), 'text')}{/if}
-                {#each subExtras(s) as [label, text]}{@render card(key + label, '🗒️', label, text, 'text')}{/each}
-              </div>
-            {/if}
+            {#if x.any && shown}{@render cards(key, x, typeColor(k))}{/if}
           {/each}
           {#each filledFields(t) as [key, label]}
             <h4>{label}</h4>
@@ -481,11 +486,13 @@
   .ccopy.ko { background: var(--p0); color: #fff; }
   .ctext { white-space: pre-wrap; font-size: 15px; line-height: 1.45; color: var(--ink); user-select: text; }
   .ctext.hook { font-size: 17px; font-weight: 800; line-height: 1.3; }
+  /* La couleur d'un temps : ambre pour ce qui ouvre, bleu pour le milieu, vert pour la fin. */
   .part { --pc: #3b82f6; border-left: 3px solid color-mix(in srgb, var(--pc) 70%, transparent);
           padding-left: 11px; margin-top: 14px; user-select: text; }
   .part:first-of-type { margin-top: 0; }
-  .part.accroche { --pc: #f59e0b; }
-  .part.chute { --pc: #10b981; }
+  .part.accroche, .part.question { --pc: #f59e0b; }
+  .part.chute, .part.conclusion { --pc: #10b981; }
+  .own .cards { margin-left: 0; margin-top: 2px; }
   .pname { font-size: 13px; font-weight: 900; color: var(--pc); }
   .part p { margin: 5px 0 0; font-size: 15.5px; line-height: 1.42; color: var(--ink); }
   .dead { font-size: 11.5px; font-weight: 900; white-space: nowrap; border-radius: 99px;

@@ -55,26 +55,13 @@ String typeOf(Task t) {
   return 'admin';
 }
 
-/// Ce qu'on écrit sur une tâche, par type : (clé dans `meta`, libellé, plusieurs lignes).
-/// Le descriptif libre (`note`) reste là pour tous les types ; pour une vidéo, c'est le script.
+/// Les champs simples d'une tâche, par type : (clé dans `meta`, libellé, plusieurs lignes).
+/// Vidéo, micro-trottoir et maxime n'en ont plus : leurs textes passent par `Texts`, en cartes.
 const typeFields = <String, List<(String, String, bool)>>{
-  'video': [('script', 'Script', true)],
-  'micro': [
-    ('question', 'Question posée', false),
-    ('relances', 'Relances', true),
-    ('objectif', 'Objectif (ex. 20 personnes)', false),
-  ],
-  'maxime': [
-    ('question', 'Question posée', false),
-    ('maxime', 'Maxime', true),
-    ('camera', 'Phrase caméra', true),
-  ],
-  'admin': [],
   'appel': [
     ('qui', 'Qui', false),
     ('pourquoi', 'Pourquoi', true),
   ],
-  'rappel': [],
 };
 
 /// Le texte du champ, vide si la tâche ne l'a pas.
@@ -84,3 +71,127 @@ String fieldOf(Task t, String key) => '${t.meta[key] ?? ''}'.trim();
 List<(String, String, bool)> filledFields(Task t) =>
     [for (final f in typeFields[typeOf(t)] ?? const <(String, String, bool)>[])
       if (fieldOf(t, f.$1).isNotEmpty) f];
+
+// ---- Ce qui se dit et ce qui se colle : le script, le hook, la description ----
+
+const _amber = Color(0xFFF59E0B), _blue = Color(0xFF3B82F6), _green = Color(0xFF10B981);
+
+/// Les temps d'un script, par type de tâche : (clé, libellé, icône, couleur). Le dessin est
+/// le même partout — un début, un milieu, une fin — seuls les mots changent.
+const scriptSchemes = <String, List<(String, String, IconData, Color)>>{
+  'video': [
+    ('accroche', 'Accroche', Icons.bolt_rounded, _amber),
+    ('corps', 'Corps', Icons.notes_rounded, _blue),
+    ('chute', 'Chute', Icons.flag_rounded, _green),
+  ],
+  'micro': [
+    ('question', 'Question', Icons.help_rounded, _amber),
+    ('relances', 'Relances', Icons.forum_rounded, _blue),
+  ],
+  'maxime': [
+    ('question', 'Question', Icons.help_rounded, _amber),
+    ('maxime', 'Maxime', Icons.format_quote_rounded, _blue),
+    ('conclusion', 'Conclusion', Icons.flag_rounded, _green),
+  ],
+};
+
+List<(String, String, IconData, Color)> schemeOf(String type) =>
+    scriptSchemes[type] ?? scriptSchemes['video']!;
+
+/// L'icône et la couleur d'un temps, par sa clé.
+(IconData, Color) scriptLook(String key) {
+  for (final scheme in scriptSchemes.values) {
+    for (final s in scheme) {
+      if (s.$1 == key) return (s.$3, s.$4);
+    }
+  }
+  return (Icons.notes_rounded, _blue);
+}
+
+/// Où va ce qui précède le premier titre d'un script écrit d'un bloc.
+const _scriptDefault = {'video': 'corps', 'micro': 'question', 'maxime': 'maxime'};
+
+/// D'autres noms pour un même temps.
+const _scriptAlias = {
+  'hook': 'accroche',
+  'relance': 'relances',
+  'camera': 'conclusion',
+  'caméra': 'conclusion',
+};
+
+/// Le temps que nomme une ligne de titre (« ACCROCHE », « Question : »), ou rien.
+String? _scriptHead(String line, String type) {
+  final w = line.trim().toLowerCase().replaceFirst(RegExp(r'\s*:$'), '');
+  final k = _scriptAlias[w] ?? w;
+  return schemeOf(type).any((s) => s.$1 == k) ? k : null;
+}
+
+/// Découpe un script écrit d'un bloc, avec ses titres seuls sur leur ligne, en ses temps.
+Map<String, String> splitScript(String text, String type) {
+  final out = <String, List<String>>{};
+  var at = _scriptDefault[type] ?? 'corps';
+  for (final line in text.split('\n')) {
+    final k = _scriptHead(line, type);
+    if (k != null) {
+      at = k;
+      continue;
+    }
+    (out[at] ??= []).add(line);
+  }
+  return {
+    for (final e in out.entries)
+      if (e.value.join('\n').trim().isNotEmpty) e.key: e.value.join('\n').trim(),
+  };
+}
+
+/// Les textes d'une tâche ou d'une de ses sous-tâches : ce qui se dit (le script, en ses
+/// temps), ce qui s'affiche à l'écran (le hook), ce qui se colle sous la vidéo (la description).
+class Texts {
+  final String hook, description;
+  final List<(String, String, String)> script; // (clé, libellé, texte)
+  final List<(String, String)> extras; // ce qu'une conversation aurait ajouté d'autre
+  const Texts(this.hook, this.description, this.script, this.extras);
+
+  factory Texts.from(Map<String, dynamic> src, String type,
+      {String note = '', bool others = false}) {
+    String at(String k) => '${src[k] ?? ''}'.trim();
+    final scheme = schemeOf(type);
+    final keys = [for (final s in scheme) s.$1];
+    var m = {for (final k in keys) k: at(k)};
+    if (keys.contains('conclusion') && m['conclusion']!.isEmpty) m['conclusion'] = at('camera');
+    final first = _scriptDefault[type] ?? 'corps';
+    final raw = at('script');
+    if (raw.isNotEmpty) {
+      // Écrit d'un seul bloc, avec ses titres.
+      m = {...m, ...splitScript(raw, type)};
+    } else if (m.entries.every((e) => e.key == first || e.value.isEmpty) &&
+        (m[first] ?? '').split('\n').any((l) => _scriptHead(l, type) != null)) {
+      // Un ancien texte unique qui contient tout.
+      m = splitScript(m[first]!, type);
+    }
+    const known = ['hook', 'description', 'script', 'camera'];
+    return Texts(at('hook'), at('description'), [
+      for (final s in scheme)
+        if ((m[s.$1] ?? '').isNotEmpty) (s.$1, s.$2, m[s.$1]!),
+    ], [
+      if (others)
+        for (final e in src.entries)
+          if (!known.contains(e.key) && !keys.contains(e.key) && '${e.value}'.trim().isNotEmpty)
+            (e.key, '${e.value}'.trim()),
+      if (note.trim().isNotEmpty) ('Notes', note.trim()),
+    ]);
+  }
+
+  /// Ceux d'une sous-tâche (une vidéo parmi trois), lus selon le type de sa tâche.
+  factory Texts.ofSub(Sub s, String type) =>
+      Texts.from(s.parts, type, note: s.note, others: true);
+
+  /// Ceux que la tâche porte elle-même (le micro-trottoir du jour, la maxime du jour).
+  factory Texts.ofTask(Task t) => Texts.from(t.meta, typeOf(t));
+
+  /// Le script d'un trait, tel qu'il se dit : c'est ce que prend le bouton Copier.
+  String get scriptText => script.map((x) => x.$3).join('\n\n');
+
+  bool get any =>
+      hook.isNotEmpty || description.isNotEmpty || script.isNotEmpty || extras.isNotEmpty;
+}

@@ -31,14 +31,10 @@ export const typeName = (k) => TYPES[k]?.name ?? 'Administratif';
 export const typeIcon = (k) => TYPES[k]?.icon ?? '📄';
 export const typeColor = (k) => TYPES[k]?.color ?? '#64748b';
 
-/** Ce qu'on écrit sur une tâche, par type : [clé dans meta, libellé]. */
+/** Les champs simples d'une tâche, par type : [clé dans meta, libellé]. Vidéo, micro-trottoir
+ * et maxime n'en ont plus : leurs textes passent par textsFrom (store), en cartes. */
 export const TYPE_FIELDS = {
-  video: [['script', 'Script']],
-  micro: [['question', 'Question posée'], ['relances', 'Relances'], ['objectif', 'Objectif']],
-  maxime: [['question', 'Question posée'], ['maxime', 'Maxime'], ['camera', 'Phrase caméra']],
-  admin: [],
   appel: [['qui', 'Qui'], ['pourquoi', 'Pourquoi']],
-  rappel: [],
 };
 
 export const filledFields = (t) =>

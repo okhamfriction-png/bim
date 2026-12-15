@@ -238,21 +238,34 @@ export function repeatLabel(t) {
   return '';
 }
 
-// ---- Ce que porte une vidéo ----
-// Son script, en trois temps qui se disent face caméra ; son hook, le texte affiché à
-// l'écran ; sa description, qui se colle sous la vidéo.
-export const SCRIPT_PARTS = [['accroche', 'Accroche'], ['corps', 'Corps'], ['chute', 'Chute']];
-const SCRIPT_HEAD = /^\s*(accroche|hook|corps|chute)\s*:?\s*$/i;
+// ---- Ce qui se dit et ce qui se colle : le script, le hook, la description ----
+// Les temps d'un script, par type de tâche : [clé, libellé, emoji]. Le dessin est le même
+// partout — un début, un milieu, une fin — seuls les mots changent.
+export const SCRIPT_SCHEMES = {
+  video: [['accroche', 'Accroche', '⚡'], ['corps', 'Corps', '☰'], ['chute', 'Chute', '🏁']],
+  micro: [['question', 'Question', '❓'], ['relances', 'Relances', '💬']],
+  maxime: [['question', 'Question', '❓'], ['maxime', 'Maxime', '❝'], ['conclusion', 'Conclusion', '🏁']],
+};
+export const schemeOf = (type) => SCRIPT_SCHEMES[type] ?? SCRIPT_SCHEMES.video;
+/** Où va ce qui précède le premier titre d'un script écrit d'un bloc. */
+const SCRIPT_DEFAULT = { video: 'corps', micro: 'question', maxime: 'maxime' };
+const SCRIPT_ALIAS = { hook: 'accroche', relance: 'relances', camera: 'conclusion', 'caméra': 'conclusion' };
 
-/** Un script écrit d'un bloc, avec ses titres seuls sur leur ligne, rendu en ses trois temps.
- * Ce qui précède le premier titre va au corps ; un titre HOOK dans un script, c'est l'accroche. */
-export function splitScript(text) {
+/** Le temps que nomme une ligne de titre (« ACCROCHE », « Question : »), ou rien. */
+function scriptHead(line, type) {
+  const w = String(line).trim().toLowerCase().replace(/\s*:$/, '');
+  const k = SCRIPT_ALIAS[w] ?? w;
+  return schemeOf(type).some(([x]) => x === k) ? k : null;
+}
+
+/** Un script écrit d'un bloc, avec ses titres seuls sur leur ligne, rendu en ses temps. */
+export function splitScript(text, type) {
   const out = {};
-  let at = 'corps';
+  let at = SCRIPT_DEFAULT[type] ?? 'corps';
   for (const line of String(text).split('\n')) {
-    const m = line.match(SCRIPT_HEAD);
-    if (m) {
-      at = m[1].toLowerCase() === 'hook' ? 'accroche' : m[1].toLowerCase();
+    const k = scriptHead(line, type);
+    if (k) {
+      at = k;
       continue;
     }
     (out[at] ??= []).push(line);
@@ -261,30 +274,35 @@ export function splitScript(text) {
     Object.entries(out).map(([k, v]) => [k, v.join('\n').trim()]).filter(([, v]) => v),
   );
 }
-const part = (s, k) => String(s.parts?.[k] ?? '').trim();
-export const subHook = (s) => part(s, 'hook');
-export const subDescription = (s) => part(s, 'description');
-/** Le script en ses temps : [clé, libellé, texte]. */
-export function subScript(s) {
-  let m = Object.fromEntries(SCRIPT_PARTS.map(([k]) => [k, part(s, k)]));
-  const raw = part(s, 'script');
-  if (raw) m = { ...m, ...splitScript(raw) };
-  else if (!m.accroche && !m.chute && m.corps.split('\n').some((l) => SCRIPT_HEAD.test(l))) m = splitScript(m.corps);
-  return SCRIPT_PARTS.filter(([k]) => m[k]).map(([k, label]) => [k, label, m[k]]);
+
+/** Les textes d'une tâche ou d'une sous-tâche : { hook, description, script: [clé, libellé,
+ * texte, emoji], scriptText, extras: [libellé, texte], any }. */
+export function textsFrom(src, type, { note = '', others = false } = {}) {
+  const at = (k) => String(src?.[k] ?? '').trim();
+  const scheme = schemeOf(type);
+  const keys = scheme.map(([k]) => k);
+  let m = Object.fromEntries(keys.map((k) => [k, at(k)]));
+  if (keys.includes('conclusion') && !m.conclusion) m.conclusion = at('camera');
+  const first = SCRIPT_DEFAULT[type] ?? 'corps';
+  const raw = at('script');
+  if (raw) m = { ...m, ...splitScript(raw, type) };
+  else if (keys.every((k) => k === first || !m[k]) && (m[first] ?? '').split('\n').some((l) => scriptHead(l, type)))
+    m = splitScript(m[first], type);
+  const script = scheme.filter(([k]) => m[k]).map(([k, label, icon]) => [k, label, m[k], icon]);
+  const known = ['hook', 'description', 'script', 'camera'];
+  const extras = others
+    ? Object.entries(src ?? {})
+        .filter(([k, v]) => !known.includes(k) && !keys.includes(k) && String(v ?? '').trim())
+        .map(([k, v]) => [k, String(v).trim()])
+    : [];
+  if (String(note ?? '').trim()) extras.push(['Notes', note.trim()]);
+  const hook = at('hook'), description = at('description');
+  return {
+    hook, description, script, extras,
+    scriptText: script.map((x) => x[2]).join('\n\n'),
+    any: !!(hook || description || script.length || extras.length),
+  };
 }
-/** Le script d'un trait, tel qu'il se dit : ce que prend le bouton Copier. */
-export const subScriptText = (s) => subScript(s).map((x) => x[2]).join('\n\n');
-/** Ce qu'une conversation aurait ajouté d'autre, et l'ancien texte unique. */
-export function subExtras(s) {
-  const known = ['hook', 'description', 'script', 'accroche', 'corps', 'chute'];
-  const out = Object.entries(s.parts ?? {})
-    .filter(([k, v]) => !known.includes(k) && String(v ?? '').trim())
-    .map(([k, v]) => [k, String(v).trim()]);
-  if ((s.note ?? '').trim()) out.push(['Notes', s.note.trim()]);
-  return out;
-}
-export const subHasNote = (s) =>
-  !!(subHook(s) || subDescription(s) || subScript(s).length || subExtras(s).length);
 
 // ---- Ce qu'on compte en cochant ----
 // Certaines tâches ne se cochent pas d'un simple oui : il faut dire combien.

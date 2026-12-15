@@ -758,6 +758,7 @@ class _TaskLineState extends State<TaskLine> {
     final c = typeColor(k);
     final done = store.isDone(t);
     final fields = filledFields(t);
+    final own = Texts.ofTask(t);
     return Column(children: [
       InkWell(
         onTap: () => setState(() => open = !open),
@@ -847,6 +848,8 @@ class _TaskLineState extends State<TaskLine> {
               if (t.source.isNotEmpty)
                 InfoChip(Icons.chat_bubble_outline_rounded, t.source, p.sub),
             ]),
+            // Ce que la tâche porte elle-même : le script du jour, son hook, sa description.
+            if (own.any) ...[const SizedBox(height: 2), TextCards(own, c)],
             for (final f in fields) ...[
               const SizedBox(height: 9),
               Text(f.$2.toUpperCase(),
@@ -862,6 +865,7 @@ class _TaskLineState extends State<TaskLine> {
             // montre son idée sous son nom, et se déplie pour tout lire et tout copier.
             for (final s in t.subs)
               Builder(builder: (context) {
+                final x = Texts.ofSub(s, k);
                 final shown = openSubs.contains(s.title);
                 void fold() => setState(
                     () => shown ? openSubs.remove(s.title) : openSubs.add(s.title));
@@ -892,7 +896,7 @@ class _TaskLineState extends State<TaskLine> {
                       Expanded(
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
-                          onTap: s.hasNote ? fold : tick,
+                          onTap: x.any ? fold : tick,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 3),
                             child: Column(
@@ -906,10 +910,10 @@ class _TaskLineState extends State<TaskLine> {
                                           decoration: s.done
                                               ? TextDecoration.lineThrough
                                               : null)),
-                                  if (!shown && s.hook.isNotEmpty)
+                                  if (!shown && x.hook.isNotEmpty)
                                     Padding(
                                       padding: const EdgeInsets.only(top: 1),
-                                      child: Text(s.hook,
+                                      child: Text(x.hook,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(fontSize: 13, color: p.sub)),
@@ -918,7 +922,7 @@ class _TaskLineState extends State<TaskLine> {
                           ),
                         ),
                       ),
-                      if (s.hasNote)
+                      if (x.any)
                         IconButton(
                           onPressed: fold,
                           icon: Icon(
@@ -934,32 +938,10 @@ class _TaskLineState extends State<TaskLine> {
                         ),
                     ]),
                   ),
-                  if (s.hasNote && shown)
+                  if (x.any && shown)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: Column(children: [
-                        if (s.script.isNotEmpty)
-                          CopyCard(Icons.mic_rounded, 'Script', s.scriptText, c,
-                              child: ScriptView(s.script)),
-                        if (s.hook.isNotEmpty)
-                          CopyCard(Icons.title_rounded, 'Hook', s.hook, c,
-                              child: SelectableText(s.hook,
-                                  style: TextStyle(
-                                      fontSize: 17,
-                                      height: 1.3,
-                                      fontWeight: FontWeight.w800,
-                                      color: p.ink))),
-                        if (s.description.isNotEmpty)
-                          CopyCard(Icons.edit_note_rounded, 'Description', s.description, c,
-                              child: SelectableText(s.description,
-                                  style:
-                                      TextStyle(fontSize: 15, height: 1.45, color: p.ink))),
-                        for (final (label, text) in s.extras)
-                          CopyCard(Icons.sticky_note_2_outlined, label, text, c,
-                              child: SelectableText(text,
-                                  style:
-                                      TextStyle(fontSize: 15, height: 1.45, color: p.ink))),
-                      ]),
+                      child: TextCards(x, c),
                     ),
                 ]);
               }),
@@ -1168,14 +1150,36 @@ class _CopyCardState extends State<CopyCard> {
   }
 }
 
-/// Les trois temps d'un script, chacun avec son repère : l'éclair de l'accroche, les lignes
-/// du corps, le drapeau de la chute. Un filet de couleur les tient à gauche.
-const _scriptLooks = <String, (IconData, Color)>{
-  'accroche': (Icons.bolt_rounded, Color(0xFFF59E0B)),
-  'corps': (Icons.notes_rounded, Color(0xFF3B82F6)),
-  'chute': (Icons.flag_rounded, Color(0xFF10B981)),
-};
+/// Les cartes d'un jeu de textes, toujours dans le même ordre : Script, Hook, Description.
+/// Les mêmes pour une vidéo, un micro-trottoir ou une maxime : on reconnaît la forme.
+class TextCards extends StatelessWidget {
+  final Texts x;
+  final Color color;
+  const TextCards(this.x, this.color, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final plain = TextStyle(fontSize: 15, height: 1.45, color: p.ink);
+    return Column(children: [
+      if (x.script.isNotEmpty)
+        CopyCard(Icons.mic_rounded, 'Script', x.scriptText, color, child: ScriptView(x.script)),
+      if (x.hook.isNotEmpty)
+        CopyCard(Icons.title_rounded, 'Hook', x.hook, color,
+            child: SelectableText(x.hook,
+                style: TextStyle(
+                    fontSize: 17, height: 1.3, fontWeight: FontWeight.w800, color: p.ink))),
+      if (x.description.isNotEmpty)
+        CopyCard(Icons.edit_note_rounded, 'Description', x.description, color,
+            child: SelectableText(x.description, style: plain)),
+      for (final (label, text) in x.extras)
+        CopyCard(Icons.sticky_note_2_outlined, label, text, color,
+            child: SelectableText(text, style: plain)),
+    ]);
+  }
+}
 
+/// Les temps d'un script, chacun avec son repère (l'éclair de l'accroche, le point
+/// d'interrogation de la question, le drapeau de la fin). Un filet de couleur les tient à gauche.
 class ScriptView extends StatelessWidget {
   final List<(String, String, String)> parts; // (clé, libellé, texte)
   const ScriptView(this.parts, {super.key});
@@ -1190,19 +1194,15 @@ class ScriptView extends StatelessWidget {
           padding: const EdgeInsets.only(left: 11),
           decoration: BoxDecoration(
             border: Border(
-                left: BorderSide(
-                    color: (_scriptLooks[k]?.$2 ?? p.sub).withValues(alpha: .7), width: 3)),
+                left: BorderSide(color: scriptLook(k).$2.withValues(alpha: .7), width: 3)),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Icon(_scriptLooks[k]?.$1 ?? Icons.notes_rounded,
-                  size: 15, color: _scriptLooks[k]?.$2 ?? p.sub),
+              Icon(scriptLook(k).$1, size: 15, color: scriptLook(k).$2),
               const SizedBox(width: 5),
               Text(label,
                   style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w900,
-                      color: _scriptLooks[k]?.$2 ?? p.sub)),
+                      fontSize: 13, fontWeight: FontWeight.w900, color: scriptLook(k).$2)),
             ]),
             // Une phrase par ligne, avec un peu d'air entre deux : ça se lit en tournant.
             for (final line in text.split('\n').where((l) => l.trim().isNotEmpty))
