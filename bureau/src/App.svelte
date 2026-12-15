@@ -1,12 +1,11 @@
 <script>
   import {
     app, sync, ymd, dateOf, addDays, weekStart, valueWeek, valueToday,
-    healthTotal, HEALTH, bonus, BONUS_EVERY, saveUi, valueBetween, targetOf,
+    healthTotal, HEALTH, bonus, BONUS_EVERY, saveUi, valueBetween,
   } from './lib/store.svelte.js';
   import Kpi from './lib/Kpi.svelte';
   import Sante from './lib/Sante.svelte';
   import Panier from './lib/Panier.svelte';
-  import Dictee from './lib/Dictee.svelte';
   import Jour from './lib/Jour.svelte';
   import Agenda from './lib/Agenda.svelte';
   import Settings from './lib/Settings.svelte';
@@ -40,7 +39,6 @@
       : 'Relié.';
     setTimeout(() => (notice = ''), 7000);
   }
-  let dictating = $state(false);
   let toast = $state('');
   function said(msg) {
     toast = msg;
@@ -68,20 +66,18 @@
     kpiBack === 0 ? valueWeek() : valueBetween(mon.getTime(), addDays(mon, 7).getTime()));
   const sante = $derived(healthTotal(ymd(mon)));
   const tokens = $derived(bonus());
-  // Tout en haut : où en est la semaine. Les points gagnés depuis lundi face à la cible.
-  const target = $derived(targetOf(ymd(weekStart())));
+  // Tout en haut : où en est la semaine, en un chiffre.
   const weekPts = $derived(valueWeek());
   const todayPts = $derived(valueToday());
-  const dow = $derived((now.getDay() + 6) % 7);
   const fmtDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const fmtShort = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
   const semaine = $derived(`${fmtShort.format(mon)} – ${fmtShort.format(addDays(mon, 6))}`);
   // Les points de la semaine passée, pour situer celle-ci.
   const before = $derived(valueBetween(addDays(mon, -7).getTime(), mon.getTime()));
-  // Onglets : un bloc seul, ou « Tout » pour ceux cochés dans les réglages.
+  // Une vue à la fois, choisie par les quatre icônes du bas.
   const TABS = [['jour', 'Tout'], ['agenda', 'Agenda'], ['notes', 'Notes'], ['kpi', 'KPI']];
-  const show = (k) => (app.ui.focus ? app.ui.focus === k : app.ui.blocks[k]);
-  const cols = $derived(TABS.filter(([k]) => show(k)).length);
+  const view = $derived(TABS.some(([k]) => k === app.ui.focus) ? app.ui.focus : 'jour');
+  const show = (k) => view === k;
   function focus(k) {
     app.ui.focus = k;
     saveUi();
@@ -102,19 +98,21 @@
     <button class="logo" class:spin={refreshing} onclick={refresh} disabled={refreshing}
       title="Synchroniser puis recharger toute la page" aria-label="Rafraîchir Bim">bim <i>↻</i></button>
     <span class="date">{fmtDate.format(now)}</span>
-    <nav class="tabs" aria-label="Blocs affichés">
-      <button class:on={!app.ui.focus} onclick={() => focus('')} title="Les blocs cochés dans les réglages">Mes blocs</button>
-      {#each TABS as [k, name]}
-        <button class:on={app.ui.focus === k} onclick={() => focus(k)}>{name}</button>
-      {/each}
-    </nav>
+    <button class="pts" onclick={() => focus('kpi')}
+      title="Points gagnés depuis lundi · +{todayPts} aujourd'hui · {tokens.left > 0 ? `${tokens.left} jeton${tokens.left > 1 ? 's' : ''} bonus à dépenser` : `jeton bonus : ${tokens.progress} / ${BONUS_EVERY} pts de rue`}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" /></svg>
+      <b>{weekPts}</b> pts <small>cette semaine</small>
+    </button>
     <span class="grow"></span>
     <button class="sync {app.sync}" onclick={sync} title={app.sync === 'error' ? app.error : 'Synchroniser'}>
-      <i></i>{app.sync === 'ok' ? 'Synchronisé' : app.sync === 'sync' ? 'Synchro…' : app.sync === 'error' ? 'Erreur de synchro' : 'Non relié'}
+      <i></i><span>{app.sync === 'ok' ? 'Synchronisé' : app.sync === 'sync' ? 'Synchro…' : app.sync === 'error' ? 'Erreur de synchro' : 'Non relié'}</span>
     </button>
-    <a class="btn" href="../?mobile=1" title="L'appli complète, au format téléphone">Version mobile</a>
-    <button class="btn" onclick={() => (dictating = true)} title="Dicter une note, une tâche, des courses">🎤 Dicter</button>
-    <button class="btn" onclick={() => (settings = true)}>Réglages</button>
+    <a class="ico" href="../?mobile=1" title="L'appli complète, au format téléphone" aria-label="Version mobile">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" /><path d="M11 18h2" /></svg>
+    </a>
+    <button class="ico" onclick={() => (settings = true)} title="Réglages" aria-label="Réglages">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>
+    </button>
   </header>
 
   <!-- Pas relié : rien de ce qui est rangé ailleurs ne peut s'afficher. On le dit en haut, en
@@ -132,26 +130,7 @@
     </div>
   {/if}
 
-  <!-- Tout en haut : où en est la semaine. La barre est posée sur les sept jours — si elle
-       dépasse le jour en cours, la semaine est en avance. -->
-  <div class="points" title="Points gagnés depuis lundi, face à la cible de la semaine">
-    <div class="pnum">
-      <span class="star">★</span><b>{weekPts}</b><span class="of">{target > 0 ? `/ ${target} pts` : 'pts'}</span>
-      <small>cette semaine</small>
-    </div>
-    <div class="pbar">
-      <div class="ptrack"><i style="width: {target > 0 ? Math.min(100, (weekPts / target) * 100) : 0}%"></i></div>
-      <div class="pdays">{#each ['L', 'M', 'M', 'J', 'V', 'S', 'D'] as l, i}<span class:now={i === dow}>{l}</span>{/each}</div>
-    </div>
-    <div class="pside">
-      <b class:up={todayPts > 0}>+{todayPts} aujourd'hui</b>
-      <span class="bonus" class:has={tokens.left > 0} title="Un jeton tous les {BONUS_EVERY} points d'abordage de rue ; il se dépense dans l'appli du téléphone">
-        🎟️ {tokens.left > 0 ? `${tokens.left} jeton${tokens.left > 1 ? 's' : ''} bonus à dépenser` : `Jeton bonus : ${tokens.progress} / ${BONUS_EVERY} pts de rue`}
-      </span>
-    </div>
-  </div>
-
-  <main style="grid-template-columns: repeat({cols}, minmax(0, 1fr))">
+  <main>
     {#if show('jour')}
       <section class="block">
         <Jour />
@@ -200,10 +179,25 @@
   </main>
 </div>
 
+<!-- Les quatre vues, en icônes qui flottent tout en bas, comme sur le téléphone. -->
+<nav class="dock" aria-label="Vue affichée">
+  <button class:on={view === 'jour'} onclick={() => focus('jour')} title="Tout : l'agenda du jour, ce qu'il y a à faire, la santé">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" /></svg><small>Tout</small>
+  </button>
+  <button class:on={view === 'agenda'} onclick={() => focus('agenda')} title="Agenda">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2.5" /><path d="M16 2v4M8 2v4M3 10h18" /></svg><small>Agenda</small>
+  </button>
+  <button class:on={view === 'notes'} onclick={() => focus('notes')} title="Notes">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2.5" /><path d="M8 8h8M8 12h8M8 16h5" /></svg><small>Notes</small>
+  </button>
+  <button class:on={view === 'kpi'} onclick={() => focus('kpi')} title="KPI : la semaine et les chiffres">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 7l-8.5 8.5-5-5L2 17" /><path d="M16 7h6v6" /></svg><small>KPI</small>
+  </button>
+</nav>
+
 {#if settings}<Settings close={() => (settings = false)} liaison={openLiaison} />{/if}
 {#if liaison}{#key liaison}<Liaison mode={liaison.mode} code={liaison.code} close={() => (liaison = null)} done={linked} />{/key}{/if}
 {#if notice}<div class="notice" role="status">{notice}</div>{/if}
-{#if dictating}<Dictee close={() => (dictating = false)} done={said} />{/if}
 {#if toast}<div class="toast">{toast}</div>{/if}
 <Panier />
 
@@ -221,36 +215,35 @@
   .logo.spin i { animation: turn .7s linear infinite; }
   @keyframes turn { to { transform: rotate(360deg); } }
   .date { font-weight: 800; font-size: 16px; text-transform: capitalize; }
-  .points { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin: 0 20px 14px;
-            padding: 11px 16px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
-  .pnum { display: flex; align-items: baseline; gap: 7px; white-space: nowrap; }
-  .pnum .star { color: var(--ok); font-size: 20px; }
-  .pnum b { font-size: 32px; line-height: 1; font-weight: 900; color: var(--ok); }
-  .pnum .of { font-size: 16px; font-weight: 800; }
-  .pnum small { font-size: 12.5px; font-weight: 700; color: var(--sub); }
-  .pbar { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 4px; }
-  .ptrack { height: 9px; border-radius: 99px; background: var(--line); overflow: hidden; }
-  .ptrack i { display: block; height: 100%; background: var(--ok); border-radius: 99px; transition: width .3s; }
-  .pdays { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center;
-           font-size: 11px; font-weight: 700; color: var(--sub); }
-  .pdays .now { color: var(--ink); font-weight: 900; }
-  .pside { display: flex; flex-direction: column; gap: 2px; align-items: flex-end; font-size: 13.5px; }
-  .pside b { font-weight: 800; color: var(--sub); }
-  .pside b.up { color: var(--ok); }
-  .bonus { color: var(--sub); font-size: 12.5px; }
-  .bonus.has { color: #d97706; font-weight: 800; }
-  .bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
-  .bar i { display: block; height: 100%; background: var(--ok); border-radius: 99px; transition: width .3s; }
+  /* Les points de la semaine : une étoile, un chiffre. */
+  .pts { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px 5px 9px; border-radius: 99px;
+         background: color-mix(in srgb, var(--ok) 13%, var(--card)); font-size: 14px; font-weight: 800;
+         color: var(--ink); white-space: nowrap; }
+  .pts svg { width: 17px; height: 17px; fill: var(--ok); }
+  .pts b { font-size: 18px; font-weight: 900; color: var(--ok); line-height: 1; }
+  .pts small { font-size: 12.5px; font-weight: 700; color: var(--sub); }
+  /* Les boutons à icône seule : version mobile, réglages. */
+  .ico { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 11px;
+         border: 1px solid var(--line); background: var(--card); color: var(--ink); flex: none; }
+  .ico:hover { border-color: var(--sub); }
+  .ico svg, .dock svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2;
+                        stroke-linecap: round; stroke-linejoin: round; }
+  /* Les quatre vues : une pastille qui flotte en bas de l'écran. */
+  .dock { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5;
+          display: flex; gap: 4px; padding: 6px; border-radius: 22px; border: 1px solid var(--line);
+          background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(14px);
+          -webkit-backdrop-filter: blur(14px); box-shadow: 0 8px 28px rgba(0, 0, 0, .16); }
+  .dock button { width: 68px; padding: 7px 0 5px; border-radius: 16px; display: flex; flex-direction: column;
+                 align-items: center; gap: 2px; color: var(--sub); }
+  .dock button:hover { color: var(--ink); }
+  .dock button.on { background: var(--accent); color: var(--on-accent); }
+  .dock small { font-size: 10.5px; font-weight: 800; }
   .grow { flex: 1; }
   .toast {
-    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 40; max-width: 80vw;
+    position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); z-index: 40; max-width: 80vw;
     background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-weight: 700;
   }
-  .tabs { display: flex; gap: 2px; padding: 3px; background: var(--line); border-radius: 11px; }
-  .tabs button { padding: 6px 13px; border-radius: 8px; font-size: 13.5px; font-weight: 800; color: var(--sub); }
-  .tabs button.on { background: var(--card); color: var(--ink); }
   .closed { font-size: 13.5px; }
-  a.btn { text-decoration: none; color: inherit; }
   .sync { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--sub); }
   .sync i { width: 9px; height: 9px; border-radius: 50%; background: var(--p4); }
   .sync.ok i { background: var(--ok); }
@@ -264,7 +257,8 @@
   .utext { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 3px; }
   .utext b { font-size: 16.5px; font-weight: 800; }
   .utext span { font-size: 14px; line-height: 1.4; color: var(--ink); }
-  main { flex: 1; min-height: 0; display: grid; gap: 16px; padding: 0 20px 20px; }
+  /* Le bas de page garde la place des icônes flottantes. */
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 0 20px 92px; }
   .block {
     background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
     display: flex; flex-direction: column; min-height: 0; box-shadow: var(--shadow);
@@ -303,12 +297,27 @@
     font-weight: 700; font-size: 13px; color: var(--sub); background: var(--soft);
   }
   .notice {
-    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30;
+    position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 30;
     background: var(--ink); color: var(--card); padding: 12px 18px; border-radius: 12px;
     font-weight: 700; box-shadow: var(--shadow);
   }
   @media (max-width: 900px) {
-    main { grid-template-columns: 1fr !important; overflow: auto; }
+    main { overflow: auto; }
     .block { min-height: 70vh; }
+  }
+  /* Écran étroit : l'en-tête tient en deux lignes nettes — le logo et les icônes, puis la date
+     face aux points. Le point de synchro reste seul, sans son libellé. */
+  @media (max-width: 760px) {
+    header { gap: 9px; padding: 10px 12px; flex-wrap: wrap; }
+    .logo { order: 1; }
+    .grow { order: 2; }
+    .sync { order: 3; }
+    .ico { order: 4; }
+    .date { order: 5; flex: 1 1 calc(100% - 130px); font-size: 15px; }
+    .pts { order: 6; }
+    .sync span, .pts small { display: none; }
+    .unlinked { margin: 0 12px 12px; }
+    main { padding: 0 12px 92px; }
+    .score { flex-wrap: wrap; }
   }
 </style>

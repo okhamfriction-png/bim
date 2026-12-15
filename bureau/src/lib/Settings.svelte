@@ -6,18 +6,6 @@
   let repo = $state(app.repo || 'okhamfriction-png/bim-data');
   let token = $state(app.token);
 
-  const BLOCKS = [
-    ['jour', 'Tout', "Agenda du jour, rappels, tâches et santé : l'accueil"],
-    ['agenda', 'Agenda', 'Les blocs fixes et les dates de la semaine'],
-    ['notes', 'Notes', 'La liste de courses et le coffre chiffré : codes, mots de passe'],
-    ['kpi', 'Tableau de bord', 'La semaine en cours ou passée, les chiffres et les courbes'],
-  ];
-  function toggle(k) {
-    const b = app.ui.blocks;
-    if (b[k] && Object.values(b).filter(Boolean).length === 1) return; // toujours au moins un bloc
-    b[k] = !b[k];
-    saveUi();
-  }
   function theme(v) {
     app.ui.theme = v;
     saveUi();
@@ -30,14 +18,6 @@
     <h2>Réglages</h2>
     <button class="btn" onclick={close}>Fermer</button>
   </div>
-
-  <h3>Blocs affichés</h3>
-  {#each BLOCKS as [k, name, hint]}
-    <label class="line">
-      <input type="checkbox" checked={app.ui.blocks[k]} onchange={() => toggle(k)} />
-      <span><b>{name}</b><small>{hint}</small></span>
-    </label>
-  {/each}
 
   <h3>Apparence</h3>
   <div class="seg">
@@ -84,10 +64,6 @@
   .top { display: flex; justify-content: space-between; align-items: center; }
   h2 { margin: 0; font-size: 20px; }
   h3 { margin: 18px 0 2px; font-size: 12px; letter-spacing: .5px; text-transform: uppercase; color: var(--sub); }
-  .line { display: flex; gap: 10px; align-items: center; padding: 6px 0; cursor: pointer; }
-  .line input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
-  .line span { display: flex; flex-direction: column; }
-  .line small { color: var(--sub); }
   .seg { display: flex; background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 2px; }
   .seg button { flex: 1; padding: 7px; border-radius: 8px; font-weight: 700; color: var(--sub); }
   .seg button.on { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }

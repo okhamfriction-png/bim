@@ -98,7 +98,6 @@ class ToutScreen extends StatelessWidget {
         padding: const EdgeInsets.only(top: 2, bottom: 28),
         children: const [
           _NotLinked(),
-          _Points(),
           _CutQuestion(),
           _Agenda(),
           _Journee(),
@@ -107,75 +106,56 @@ class ToutScreen extends StatelessWidget {
       );
 }
 
-/// Tout en haut : où en est la semaine. Les points gagnés depuis lundi face à la cible, et
-/// la barre posée sur les sept jours — si elle dépasse le jour en cours, la semaine est en avance.
-class _Points extends StatelessWidget {
-  const _Points();
+/// Tout en haut, dans la barre de l'appli : où en est la semaine, en un chiffre. Une étoile,
+/// les points gagnés depuis lundi, rien d'autre.
+class WeekPoints extends StatelessWidget {
+  final VoidCallback? onTap;
+  const WeekPoints({this.onTap, super.key});
   @override
   Widget build(BuildContext context) => ListenableBuilder(
       listenable: store,
       builder: (context, _) {
         final p = Pal.of(context);
         const g = Color(0xFF16A34A);
-        final dow = DateTime.now().weekday - 1;
-        final pts = store.valueWeek, today = store.valueToday;
-        final target = store.targetOf(ymd(store.weekStart));
-        return Panel(margin: const EdgeInsets.fromLTRB(14, 4, 14, 8), children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 11),
-            child: Column(children: [
-              Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                const Icon(Icons.stars_rounded, size: 24, color: g),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Text.rich(
-                      TextSpan(children: [
-                        TextSpan(
-                            text: '$pts',
-                            style: const TextStyle(
-                                fontSize: 34, height: 1, fontWeight: FontWeight.w900, color: g)),
-                        TextSpan(text: target > 0 ? '  / $target pts' : '  pts'),
+        return Tooltip(
+          message: 'Points gagnés depuis lundi · +${store.valueToday} aujourd\'hui',
+          child: Material(
+            color: Color.alphaBlend(g.withValues(alpha: .13), p.card),
+            borderRadius: BorderRadius.circular(99),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(99),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(9, 5, 12, 5),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.star_rounded, size: 19, color: g),
+                  const SizedBox(width: 5),
+                  Text('${store.valueWeek}',
+                      style: const TextStyle(
+                          fontSize: 18, height: 1.1, fontWeight: FontWeight.w900, color: g)),
+                  const SizedBox(width: 5),
+                  Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('pts',
+                            style: TextStyle(
+                                fontSize: 12.5,
+                                height: 1.05,
+                                fontWeight: FontWeight.w800,
+                                color: p.ink)),
+                        Text('cette semaine',
+                            style: TextStyle(
+                                fontSize: 10,
+                                height: 1.1,
+                                fontWeight: FontWeight.w700,
+                                color: p.sub)),
                       ]),
-                      style: TextStyle(
-                          fontSize: 16.5, fontWeight: FontWeight.w800, color: p.ink)),
-                ),
-                Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Text('cette semaine',
-                      style: TextStyle(
-                          fontSize: 12.5, fontWeight: FontWeight.w700, color: p.sub)),
-                  const SizedBox(height: 2),
-                  Text('+$today aujourd\'hui',
-                      style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: today > 0 ? g : p.sub)),
                 ]),
-              ]),
-              const SizedBox(height: 11),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(99),
-                child: LinearProgressIndicator(
-                  value: target > 0 ? (pts / target).clamp(0.0, 1.0) : 0,
-                  minHeight: 9,
-                  backgroundColor: p.line,
-                  color: g,
-                ),
               ),
-              const SizedBox(height: 5),
-              Row(children: [
-                for (var i = 0; i < 7; i++)
-                  Expanded(
-                    child: Text(dayLetters[i],
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: i == dow ? FontWeight.w900 : FontWeight.w700,
-                            color: i == dow ? p.ink : p.sub)),
-                  ),
-              ]),
-            ]),
+            ),
           ),
-        ]);
+        );
       });
 }
 

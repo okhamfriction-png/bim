@@ -45,7 +45,6 @@ dependencies:
   wakelock_plus: ^1.7.0
   qr: ^3.0.2
   share_plus: ^13.0.0
-  speech_to_text: ^7.4.0
   # Rappels : notifications à l'heure dite sur Android, même appli fermée.
   flutter_local_notifications: ^19.4.2
   timezone: ^0.10.1

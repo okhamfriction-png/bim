@@ -46,15 +46,12 @@ export const app = $state({
     theme: 'system', // system | light | dark | auto (selon l'heure)
     darkFrom: 19, // en mode horaire : heure de passage en sombre
     lightFrom: 7, // et de retour en clair
-    blocks: { jour: true, agenda: true },
-    focus: '', // bloc affiché seul (jour | agenda | notes | kpi), vide = ceux des réglages
+    focus: 'jour', // la vue affichée : jour | agenda | notes | kpi
     agendaView: 'semaine', // jour | semaine
     kpiPeriod: 'now', // la période du tableau de bord : now | last | 4 | 12
     ...read('bim.ui', {}),
   },
 });
-// Un bloc ajouté depuis (les notes) s'affiche même si les réglages enregistrés ne le connaissent pas.
-app.ui.blocks = { jour: true, notes: true, ...app.ui.blocks };
 
 setInterval(() => (app.now = Date.now()), 60000);
 

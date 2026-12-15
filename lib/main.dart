@@ -4,7 +4,6 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'consignes.dart';
 import 'courses.dart';
-import 'dictee.dart';
 import 'kpi.dart';
 import 'panier.dart';
 import 'liaison.dart';
@@ -138,13 +137,6 @@ class _ShellState extends State<Shell> {
         if (mounted) sheet(context, ReceiveLinkSheet(code: code));
       });
     }
-    // Ouvert par l'icône « Bim dictée » : le micro s'ouvre tout de suite.
-    DictationLaunch.listen(() {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) openDictation(context);
-      });
-      WidgetsBinding.instance.scheduleFrame();
-    });
     _life = AppLifecycleListener(onResume: () {
       store.loadWidgetConfig();
       store.sync();
@@ -215,12 +207,10 @@ class _ShellState extends State<Shell> {
                         ),
                       ),
                     ),
+                    const SizedBox(width: 10),
+                    // Où en est la semaine, en un chiffre ; un appui mène au détail.
+                    WeekPoints(onTap: () => setState(() => tab = 3)),
                     const Spacer(),
-                    IconButton(
-                      tooltip: 'Dicter une note, une tâche, des courses',
-                      onPressed: () => openDictation(context),
-                      icon: Icon(Icons.mic_rounded, color: p.ink),
-                    ),
                     if (consignes.all.isNotEmpty)
                       IconButton(
                         tooltip: 'Consignes à l\'agent',
@@ -264,19 +254,84 @@ class _ShellState extends State<Shell> {
           const Positioned.fill(child: PanierOverlay()),
           ]),
         ),
-        bottomNavigationBar: DecoratedBox(
-          decoration: BoxDecoration(border: Border(top: BorderSide(color: p.line))),
-          child: NavigationBar(
-          selectedIndex: tab,
-          onDestinationSelected: (i) => setState(() => tab = i),
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.bolt_rounded), label: 'Tout'),
-            NavigationDestination(icon: Icon(Icons.calendar_month_rounded), label: 'Agenda'),
-            NavigationDestination(icon: Icon(Icons.sticky_note_2_rounded), label: 'Notes'),
-            NavigationDestination(icon: Icon(Icons.insights_rounded), label: 'KPI'),
-          ],
-        )),
+        // Les quatre vues : une pastille qui flotte en bas, la même qu'au bureau.
+        bottomNavigationBar: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+            child: Center(
+              heightFactor: 1,
+              child: _Dock(index: tab, onTap: (i) => setState(() => tab = i)),
+            ),
+          ),
+        ),
       ),
+    );
+  }
+}
+
+/// Les quatre vues de l'appli, en icônes dans une pastille flottante.
+class _Dock extends StatelessWidget {
+  final int index;
+  final ValueChanged<int> onTap;
+  const _Dock({required this.index, required this.onTap});
+
+  static const _items = [
+    (Icons.bolt_rounded, 'Tout'),
+    (Icons.calendar_month_rounded, 'Agenda'),
+    (Icons.sticky_note_2_rounded, 'Notes'),
+    (Icons.insights_rounded, 'KPI'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    return Container(
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: p.card,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: p.line),
+        boxShadow: const [
+          BoxShadow(color: Color(0x29000000), blurRadius: 24, offset: Offset(0, 8)),
+        ],
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        for (final (i, (icon, label)) in _items.indexed)
+          Padding(
+            padding: EdgeInsets.only(left: i == 0 ? 0 : 4),
+            child: Semantics(
+              button: true,
+              selected: i == index,
+              child: Material(
+                color: i == index ? p.accent : Colors.transparent,
+                borderRadius: BorderRadius.circular(18),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(18),
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    onTap(i);
+                  },
+                  child: SizedBox(
+                    width: 72,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(0, 8, 0, 6),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(icon, size: 24, color: i == index ? p.onAccent : p.sub),
+                        const SizedBox(height: 2),
+                        Text(label,
+                            style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: i == index ? p.onAccent : p.sub)),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ]),
     );
   }
 }
