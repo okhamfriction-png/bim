@@ -53,7 +53,7 @@ void openLegend(BuildContext context) {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Les six types',
+          Text('Les types',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: p.ink)),
           const SizedBox(height: 10),
           for (final k in typeOrder)
@@ -578,6 +578,7 @@ class _JourneeState extends State<_Journee> {
       'video': 'Contenu',
       'micro': 'Contenu',
       'maxime': 'Contenu',
+      'drague': 'Personnel',
       'admin': 'Mission',
       'appel': 'Mission',
       'rappel': 'Personnel',
@@ -587,7 +588,7 @@ class _JourneeState extends State<_Journee> {
       domain: homes[type] ?? 'Personnel',
       call: type == 'appel',
       source: 'Bim',
-      meta: {'type': type},
+      meta: {'type': type, if (typeUnits[type] != null) 'compte': typeUnits[type]},
     ));
     task.clear();
     setState(() {});
@@ -913,10 +914,10 @@ class _CountSheetState extends State<CountSheet> {
       const SizedBox(height: 2),
       Text(
           limit != null
-              ? 'Combien de ${t.countUnit} ? (sur $limit)'
+              ? '${t.countAsk} ? (sur $limit)'
               : goal > 0
-                  ? 'Combien de ${t.countUnit} ? (objectif : $goal)'
-                  : 'Combien de ${t.countUnit} ?',
+                  ? '${t.countAsk} ? (objectif : $goal)'
+                  : '${t.countAsk} ?',
           style: TextStyle(fontSize: 14, color: p.sub)),
       const SizedBox(height: 16),
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [

@@ -1,27 +1,33 @@
-// Les six types de tâche de l'ordre du jour : une icône, une couleur, et ce qu'on voit quand on
+// Les types de tâche de l'ordre du jour : une icône, une couleur, et ce qu'on voit quand on
 // déplie la tâche. Les types de points (`kinds`, dans models.dart) servent au score du sprint
 // et vivent à part : ici on ne décrit que ce qui se lit d'un coup d'œil.
 import 'package:flutter/material.dart';
 
 import 'models.dart';
 
-/// (libellé, icône, couleur). Six couleurs bien distinctes, les mêmes partout dans l'appli.
+/// (libellé, icône, couleur). Des couleurs bien distinctes, les mêmes partout dans l'appli.
 const taskTypes = <String, (String, IconData, Color)>{
   'video': ('Vidéo', Icons.movie_creation_rounded, Color(0xFF8B5CF6)),
   'micro': ('Micro-trottoir', Icons.record_voice_over_rounded, Color(0xFF0EA5E9)),
   'maxime': ('Maxime de rue', Icons.signpost_rounded, Color(0xFFF59E0B)),
+  'drague': ('Drague de rue', Icons.favorite_rounded, Color(0xFFEC4899)),
   'admin': ('Administratif', Icons.description_rounded, Color(0xFF64748B)),
   'appel': ('Appel', Icons.call_rounded, Color(0xFFEF4444)),
   'rappel': ('Rappel', Icons.notifications_active_rounded, Color(0xFF10B981)),
 };
 
-const typeOrder = ['appel', 'video', 'micro', 'maxime', 'admin', 'rappel'];
+const typeOrder = ['appel', 'video', 'micro', 'maxime', 'drague', 'admin', 'rappel'];
 
-/// Nom court, pour les six pastilles côte à côte sous le champ d'ajout.
+/// Ce qu'une tâche compte d'office quand on lui donne ce type : la drague de rue se note en
+/// approches, une par personne abordée. Les autres ne comptent que si on le leur demande.
+const typeUnits = <String, String>{'drague': 'approches'};
+
+/// Nom court, pour les pastilles côte à côte sous le champ d'ajout.
 const typeShorts = <String, String>{
   'video': 'Vidéo',
   'micro': 'Micro',
   'maxime': 'Maxime',
+  'drague': 'Drague',
   'admin': 'Admin',
   'appel': 'Appel',
   'rappel': 'Rappel',

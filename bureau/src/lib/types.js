@@ -1,17 +1,19 @@
-// Les six types de tâche de l'ordre du jour : mêmes icônes, mêmes couleurs que sur le téléphone.
+// Les types de tâche de l'ordre du jour : mêmes icônes, mêmes couleurs que sur le téléphone.
 // Les types de points (KINDS) vivent à part : ils servent au score de la semaine.
 import { kindOf, catOf } from './store.svelte.js';
 
+// `unit` : ce qu'une tâche de ce type compte d'office (la drague de rue se note en approches).
 export const TYPES = {
   appel: { name: 'Appel', short: 'Appel', icon: '📞', color: '#ef4444' },
   video: { name: 'Vidéo', short: 'Vidéo', icon: '🎬', color: '#8b5cf6' },
   micro: { name: 'Micro-trottoir', short: 'Micro', icon: '🎤', color: '#0ea5e9' },
   maxime: { name: 'Maxime de rue', short: 'Maxime', icon: '🪧', color: '#f59e0b' },
+  drague: { name: 'Drague de rue', short: 'Drague', icon: '💘', color: '#ec4899', unit: 'approches' },
   admin: { name: 'Administratif', short: 'Admin', icon: '📄', color: '#64748b' },
   rappel: { name: 'Rappel', short: 'Rappel', icon: '🔔', color: '#10b981' },
 };
 
-export const TYPE_ORDER = ['appel', 'video', 'micro', 'maxime', 'admin', 'rappel'];
+export const TYPE_ORDER = ['appel', 'video', 'micro', 'maxime', 'drague', 'admin', 'rappel'];
 
 /** Les genres de rappel : de quoi il s'agit, d'un coup d'œil. « perso » est celui d'un rappel
  *  qui n'en porte pas. Mêmes clés et mêmes couleurs que sur le téléphone (lib/types.dart). */

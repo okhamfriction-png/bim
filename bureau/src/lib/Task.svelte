@@ -6,7 +6,7 @@
     complete, reopen, toggleSub, subDoneOn, addSub, removeSub, renameSub, duplicate, remove, touch, whole, setPrise, priseSummary, noted, kindOf, BLOCK_FIELDS, blockSummary, hasData, setSubField,
   } from './store.svelte.js';
   import Note from './Note.svelte';
-  import { TYPE_ORDER, typeOf, typeName, typeIcon } from './types.js';
+  import { TYPE_ORDER, TYPES, typeOf, typeName, typeIcon } from './types.js';
 
   // `bare` : la fiche seule, sans sa ligne, posée sous une tâche dépliée de l'ordre du jour.
   let { t, drag = true, bare = false, onclose = null } = $props();
@@ -112,6 +112,14 @@
     else m[key] = value;
     t.meta = m;
     touch(t);
+  }
+
+  /** Change de type. L'unité que le type compte d'office (les approches d'une drague) suit,
+   *  sauf si une autre a été écrite à la main. */
+  function setType(t, k) {
+    const u = t.meta?.compte ?? '';
+    if (!u || u === TYPES[typeOf(t)].unit) setMeta(t, 'compte', TYPES[k].unit ?? '');
+    setMeta(t, 'type', k);
   }
 
   function submitSub(e) {
@@ -229,7 +237,7 @@
           {/if}
         </div>
         <label>Type
-          <select value={typeOf(t)} onchange={(e) => setMeta(t, 'type', e.currentTarget.value)}>
+          <select value={typeOf(t)} onchange={(e) => setType(t, e.currentTarget.value)}>
             {#each TYPE_ORDER as k}<option value={k}>{typeIcon(k)} {typeName(k)}</option>{/each}
           </select>
         </label>

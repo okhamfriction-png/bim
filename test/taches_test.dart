@@ -1,5 +1,8 @@
 import 'package:bim/models.dart';
+import 'package:bim/store.dart';
+import 'package:bim/types.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Task videos({required int? tickedAt}) => Task.fromJson({
       'id': 'v',
@@ -50,5 +53,43 @@ void main() {
       ],
     });
     expect(t.subsDoneOn(now), 1);
+  });
+
+  Task drague(Map<String, dynamic> meta) => Task.fromJson({
+        'id': 'd',
+        'title': 'Drague de rue',
+        'domain': 'Personnel',
+        'meta': {'type': 'drague', 'compte': typeUnits['drague'], ...meta},
+      });
+
+  test('la drague de rue est un type à part, à un point par approche', () {
+    final t = drague({});
+    expect(typeOf(t), 'drague');
+    expect(t.pointsType, 'drague');
+    expect(pointTypes['drague']!.$3, 1);
+    expect(t.countAsk, 'Combien d\'approches');
+    expect(t.countSay(1), '1 approche');
+    expect(typeOrder.toSet(), taskTypes.keys.toSet());
+    expect(typeShorts.keys.toSet(), taskTypes.keys.toSet());
+  });
+
+  test('une tâche qui compte sans revenir est faite une fois son compte noté', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    await store.load(); // des préférences vides : aucun appareil relié, rien ne part
+    final t = drague({});
+    store.tasks.add(t);
+    store.setCount(t, 3, day: yesterday);
+    expect(t.status, 'done');
+    expect(store.todayTasks(), isNot(contains(t)));
+    expect(store.valueOn(yesterday), 3);
+    final e = store.history().single;
+    expect((e.day, e.count, e.points), (ymd(yesterday), 3, 3));
+    // Remise à zéro : elle revient dans le To do, sans ses points.
+    store.setCount(t, 0, day: yesterday);
+    expect(t.status, 'todo');
+    expect(store.todayTasks(), contains(t));
+    expect(store.valueOn(yesterday), 0);
+    store.tasks.remove(t);
   });
 }

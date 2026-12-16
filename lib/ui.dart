@@ -444,6 +444,14 @@ class _TaskSheetState extends State<TaskSheet> {
       : '';
   String get _shownType => type.isNotEmpty ? type : (widget.task != null ? typeOf(widget.task!) : '');
 
+  /// Change de type. L'unité que le type compte d'office (les approches d'une drague) suit,
+  /// sauf si une autre a été écrite à la main.
+  void _pickType(String k) {
+    final u = unit.text.trim();
+    if (u.isEmpty || u == typeUnits[_shownType]) unit.text = typeUnits[k] ?? '';
+    type = k;
+  }
+
   /// Points par unité réglés sur cette tâche ; null : ceux de son type.
   late int? points = widget.task?.ownPoints;
   // Quand la tâche revient : '' (une seule fois), 'jours', 'mois', 'an' ou 'dates'.
@@ -552,7 +560,7 @@ class _TaskSheetState extends State<TaskSheet> {
       _label(context, 'TYPE'),
       Wrap(spacing: 8, runSpacing: 8, children: [
         for (final k in typeOrder)
-          Pick(typeShort(k), _shownType == k, () => setState(() => type = k),
+          Pick(typeShort(k), _shownType == k, () => setState(() => _pickType(k)),
               color: typeColor(k), icon: typeIcon(k)),
       ]),
       _label(context, 'CATÉGORIE'),

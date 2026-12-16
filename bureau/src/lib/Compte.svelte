@@ -1,7 +1,7 @@
 <script>
   // Cocher une tâche qui compte : on ne dit pas « fait », on dit combien. Le nombre est gardé
   // jour par jour, et c'est lui que lisent les KPI.
-  import { app, ymd, countUnit, countGoal, countOn, setCount, isDone } from './store.svelte.js';
+  import { app, ymd, countAsk, countGoal, countOn, setCount, isDone } from './store.svelte.js';
   import { typeColor, typeOf } from './types.js';
 
   // `done` : appelé quand ce compte vient de finir la tâche du jour (elle quitte le To do),
@@ -32,7 +32,7 @@
 <div class="veil" onclick={close} role="presentation"></div>
 <div class="panel" role="dialog" aria-label="Combien ?">
   <h3>{task.title}</h3>
-  <p class="muted">Combien de {countUnit(task)} ?{limit ? ` (sur ${limit})` : goal ? ` (objectif : ${goal})` : ''}</p>
+  <p class="muted">{countAsk(task)} ?{limit ? ` (sur ${limit})` : goal ? ` (objectif : ${goal})` : ''}</p>
   <div class="big" style="--c: {c}">
     <button onclick={() => (n = Math.max(0, n - 1))} aria-label="Un de moins">−</button>
     <b class:zero={n === 0}>{n}</b>

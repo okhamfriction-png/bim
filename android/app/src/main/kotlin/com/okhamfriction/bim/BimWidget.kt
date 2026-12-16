@@ -33,18 +33,19 @@ class BimWidget : AppWidgetProvider() {
         private val taskIds = intArrayOf(
             R.id.t1, R.id.t2, R.id.t3, R.id.t4, R.id.t5, R.id.t6, R.id.t7, R.id.t8, R.id.t9
         )
-        /** Les six types de l'écran Tout : icône et couleur, les mêmes que dans l'appli. */
+        /** Les types de l'écran Tout : icône et couleur, les mêmes que dans l'appli. */
         private fun typeLook(ty: String): Pair<String, Int> = when (ty) {
             "appel" -> Pair("📞", 0xFFEF4444.toInt())
             "video" -> Pair("🎬", 0xFF8B5CF6.toInt())
             "micro" -> Pair("🎤", 0xFF0EA5E9.toInt())
             "maxime" -> Pair("🪧", 0xFFF59E0B.toInt())
+            "drague" -> Pair("💘", 0xFFEC4899.toInt())
             "rappel" -> Pair("🔔", 0xFF10B981.toInt())
             else -> Pair("📄", 0xFF94A3B8.toInt())
         }
         private val typeNames = mapOf(
             "appel" to "Appel", "video" to "Vidéo", "micro" to "Micro",
-            "maxime" to "Maxime", "rappel" to "Rappel", "admin" to "Admin"
+            "maxime" to "Maxime", "drague" to "Drague", "rappel" to "Rappel", "admin" to "Admin"
         )
         private val agendaIds = intArrayOf(R.id.a1, R.id.a2, R.id.a3)
         fun refresh(context: Context) {

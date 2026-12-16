@@ -129,14 +129,14 @@
 
   let text = $state('');
   let type = $state('video');
-  const HOMES = { video: 'Contenu', micro: 'Contenu', maxime: 'Contenu', admin: 'Mission', appel: 'Mission', rappel: 'Personnel' };
+  const HOMES = { video: 'Contenu', micro: 'Contenu', maxime: 'Contenu', drague: 'Personnel', admin: 'Mission', appel: 'Mission', rappel: 'Personnel' };
   function addIt() {
     const title = cap(text.trim());
     if (!title) return nudge('tache');
     addTask(title, {
       domain: HOMES[type] ?? 'Personnel',
       pickedOn: ymd(now),
-      meta: { type },
+      meta: { type, ...(TYPES[type].unit ? { compte: TYPES[type].unit } : {}) },
       call: type === 'appel',
     });
     text = '';

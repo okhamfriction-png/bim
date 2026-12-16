@@ -284,7 +284,7 @@ TYPE_NAMES = {"video": "Vidéo", "micro": "Micro-trottoir", "maxime": "Maxime de
 def type_of(t):
     """Le type d'une tâche, comme l'appli le lit : celui qu'elle porte, sinon deviné."""
     k = (t.get("meta") or {}).get("type")
-    if k in ("video", "micro", "maxime", "admin", "appel", "rappel"):
+    if k in ("video", "micro", "maxime", "drague", "admin", "appel", "rappel"):
         return k
     if t.get("call"):
         return "appel"

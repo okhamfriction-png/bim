@@ -100,6 +100,7 @@ const pointTypes = <String, (String, String, int)>{
   'video': ('Vidéo', 'Par vidéo', 1),
   'micro': ('Micro-trottoir', 'Par personne interrogée', 1),
   'maxime': ('Maxime de rue', 'Par maxime', 2),
+  'drague': ('Drague de rue', 'Par approche', 1),
   'admin': ('Administratif', 'Par tâche ou sous-tâche', 2),
   'appel': ('Appel', 'Par appel', 1),
   'rappel': ('Rappel', 'Par rappel', 1),
@@ -439,6 +440,10 @@ class Task {
 
   /// « 1 maxime », « 6 maximes » : l'unité s'accorde avec le nombre.
   String countSay(int n) => '$n ${n == 1 ? singular(countUnit) : countUnit}';
+
+  /// « Combien de maximes », « Combien d'approches » : la question posée en cochant.
+  String get countAsk =>
+      'Combien ${RegExp('^[aeiouyhâàéèêëîïôûü]', caseSensitive: false).hasMatch(countUnit) ? 'd\'' : 'de '}$countUnit';
 
   /// Ce qu'il vise chaque jour, 0 si elle n'a pas de cible. Avec des sous-tâches (les vidéos
   /// du jour), la cible est leur nombre : quatre vidéos posées, quatre à sortir.

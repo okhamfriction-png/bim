@@ -332,6 +332,9 @@ export const singular = (unit) =>
   unit.split(' ').map((w) => (w.length > 2 && w.endsWith('s') && !SAME.includes(w.toLowerCase()) ? w.slice(0, -1) : w)).join(' ');
 /** « 1 maxime », « 6 maximes » : l'unité s'accorde avec le nombre. */
 export const countSay = (t, n) => `${n} ${n === 1 ? singular(countUnit(t)) : countUnit(t)}`;
+/** « Combien de maximes », « Combien d'approches » : la question posée en cochant. */
+export const countAsk = (t) =>
+  `Combien ${/^[aeiouyhâàéèêëîïôûü]/i.test(countUnit(t)) ? "d'" : 'de '}${countUnit(t)}`;
 /** Ce qu'il vise chaque jour. Avec des sous-tâches (les vidéos du jour), la cible est leur
  * nombre : quatre vidéos posées, quatre à sortir. */
 export const countGoal = (t) => (t.subs ?? []).length || Number(t.meta?.cible ?? 0) || 0;
@@ -411,7 +414,12 @@ export function setCount(t, n, day = new Date(app.now), note = null) {
   const days = doneDays(t).filter((x) => x !== d);
   if (n > 0) days.push(d);
   t.meta = { ...t.meta, faits: days };
-  t.status = 'todo';
+  if (!repeats(t) && !(t.subs ?? []).length) {
+    // Elle ne revient pas : le compte noté, elle est faite et quitte le To do. Remis à zéro,
+    // elle y retourne.
+    t.status = days.length ? 'done' : 'todo';
+    t.doneAt = !days.length ? null : d === ymd(new Date(app.now)) ? Date.now() : noon(d);
+  } else t.status = 'todo';
   touch(t);
 }
 
@@ -550,6 +558,7 @@ export const POINT_TYPES = {
   video: ['Vidéo', 'Par vidéo', 1],
   micro: ['Micro-trottoir', 'Par personne interrogée', 1],
   maxime: ['Maxime de rue', 'Par maxime', 2],
+  drague: ['Drague de rue', 'Par approche', 1],
   admin: ['Administratif', 'Par tâche ou sous-tâche', 2],
   appel: ['Appel', 'Par appel', 1],
   rappel: ['Rappel', 'Par rappel', 1],
@@ -656,12 +665,12 @@ export function firstPointAt() {
   }
   return first;
 }
-/** Jetons bonus : un tous les 30 points gagnés dans la rue (micro-trottoirs et maximes)
+/** Jetons bonus : un tous les 30 points gagnés dans la rue (micro-trottoirs, maximes et drague)
  * depuis le début, moins ceux dépensés. */
 export const BONUS_EVERY = 30;
 export const bonus = () => {
   const all = pointsBetween(0, Number.MAX_SAFE_INTEGER);
-  const rue = (all.micro ?? 0) + (all.maxime ?? 0);
+  const rue = (all.micro ?? 0) + (all.maxime ?? 0) + (all.drague ?? 0);
   const spent = sched().points?.spent?.length ?? 0;
   return { left: Math.max(0, Math.floor(rue / BONUS_EVERY) - spent), progress: rue % BONUS_EVERY };
 };

@@ -607,7 +607,14 @@ class Store extends ChangeNotifier {
     if (n > 0 && !days.contains(d)) days.add(d);
     if (n <= 0) days.remove(d);
     t.meta['faits'] = days;
-    t.status = 'todo';
+    if (!t.repeats && t.subs.isEmpty) {
+      // Elle ne revient pas : le compte noté, elle est faite et quitte le To do. Remis à
+      // zéro, elle y retourne.
+      t.status = days.isEmpty ? 'todo' : 'done';
+      t.doneAt = days.isEmpty ? null : (d == ymd(DateTime.now()) ? nowMs() : _noon(d));
+    } else {
+      t.status = 'todo';
+    }
     touch(t);
   }
 
@@ -1066,10 +1073,10 @@ class Store extends ChangeNotifier {
   int p0In(String sprint) =>
       tasks.where((t) => !t.deleted && t.sprint == sprint && t.priority == 0).length;
 
-  /// Points gagnés dans la rue depuis le début : micro-trottoirs et maximes.
+  /// Points gagnés dans la rue depuis le début : micro-trottoirs, maximes et drague.
   int get rueTotal {
     final all = pointsBetween(0, 9007199254740991);
-    return (all['micro'] ?? 0) + (all['maxime'] ?? 0);
+    return (all['micro'] ?? 0) + (all['maxime'] ?? 0) + (all['drague'] ?? 0);
   }
 
   int get bonusEarned => rueTotal ~/ bonusEvery;
