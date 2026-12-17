@@ -5,12 +5,14 @@
   } from './store.svelte.js';
   import Rappel from './Rappel.svelte';
   import Evenement from './Evenement.svelte';
-  import { googleOn, colorOf } from './google.svelte.js';
+  import Edition from './Edition.svelte';
+  import { googleOn, colorOf, writable } from './google.svelte.js';
   import { genreOf } from './types.js';
 
   let { said = () => {} } = $props();
   let editing = $state(null); // { event } ou { day } : la fiche de rappel ouverte
   let shown = $state(null); // l'événement Google dont on lit le détail
+  let making = $state(null); // { day } : le nouvel événement qu'on écrit
   const due = $derived(remindersNow());
   const fmtDue = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'numeric' });
   const overdue = (e) => !e.done && (e.date < ymd(today) || e.start <= today.getHours() * 60 + today.getMinutes());
@@ -55,6 +57,9 @@
   <button class="btn" onclick={() => offset++} aria-label="Suivant">›</button>
   {#if offset !== 0}<button class="btn" onclick={() => (offset = 0)}>Aujourd'hui</button>{/if}
   <span class="grow"></span>
+  {#if writable().length}
+    <button class="btn bell" onclick={() => (making = { day: week ? null : first })}>📅 Événement</button>
+  {/if}
   <button class="btn bell" onclick={() => (editing = { day: week ? null : first })}>🔔 Rappel</button>
   <div class="seg">
     <button class:on={!week} onclick={() => view('jour')}>Jour</button>
@@ -138,7 +143,8 @@
 </div>
 
 {#if editing}{#key editing}<Rappel event={editing.event} day={editing.day} close={() => (editing = null)} done={said} />{/key}{/if}
-{#if shown}<Evenement event={shown} close={() => (shown = null)} />{/if}
+{#if shown}<Evenement event={shown} close={() => (shown = null)} {said} />{/if}
+{#if making}<Edition day={making.day} close={() => (making = null)} {said} />{/if}
 
 <style>
   .bell { font-weight: 800; }

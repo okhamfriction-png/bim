@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'ajout.dart';
+import 'evenement.dart';
 import 'google.dart';
 import 'jours.dart';
 import 'liaison.dart';
@@ -437,7 +438,7 @@ class ToutScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListView(
         // La fin de la liste passe au-dessus des icônes qui flottent, celles d'ajout comprises.
-        padding: const EdgeInsets.only(top: 2, bottom: dockSpace + addSpace),
+        padding: EdgeInsets.only(top: 2, bottom: dockSpace + addSpace),
         children: const [
           _NotLinked(),
           _CutQuestion(),
@@ -593,6 +594,8 @@ class _Agenda extends StatelessWidget {
             child: Text('Rien de prévu aujourd\'hui.',
                 style: TextStyle(fontSize: 14.5, color: p.sub)),
           ),
+        // Un changement que Google a refusé : dit une fois, il le ferme quand il l'a lu.
+        for (final (id, r) in agendas.refusals) RefusalLine(id, r),
         for (final l in lines)
           Builder(builder: (context) {
             final g = l.$5;

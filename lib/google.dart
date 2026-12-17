@@ -1,6 +1,7 @@
-// Les agendas Google : plusieurs comptes, en lecture seule. Il colle une adresse par agenda dans
-// les réglages (`agendas.json`, comme la liste de courses) ; le Mac les lit toutes les cinq
-// minutes (mcp/agent/agendas.py) et dépose les événements dans `google.json`, que l'appli lit.
+// Les agendas Google : plusieurs comptes, dans les deux sens. Il colle une adresse par agenda dans
+// les réglages (`agendas.json`, comme la liste de courses) ; le Mac les lit chaque minute
+// (mcp/agent/agendas.py) et dépose les événements dans `google.json`, que l'appli lit. Ce qu'il
+// change ici part dans `gestes.json` : le Mac le fait dans Google, puis répond dans `google.json`.
 // Un navigateur n'a pas le droit de lire ces adresses lui-même, d'où le passage par le Mac.
 import 'dart:async';
 import 'dart:convert';
@@ -10,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'gestes.dart';
 import 'models.dart';
 import 'store.dart';
 import 'ui.dart';
@@ -30,12 +32,30 @@ class Agendas extends ChangeNotifier {
   List<Map<String, dynamic>> raw = [];
 
   /// Ce que le Mac a lu. Un événement : {a: agenda, d: jour, s: début, e: fin, t: titre,
-  /// j: journée entière, l: lieu, v: lien de la visio}.
-  List<Map<String, dynamic>> events = [];
-  Map<String, dynamic> states = {}; // par agenda : {ok, nom, erreur}
+  /// j: journée entière, l: lieu, v: lien de la visio, u: son identifiant, o: quel passage d'une
+  /// série, i: des invités (1) ou un autre organisateur (2), w: son début et sa fin entiers}.
+  List<Map<String, dynamic>> _read = [];
+  Map<String, dynamic> states = {}; // par agenda : {ok, nom, erreur, ecrit}
+  Map<String, dynamic> answers = {}; // par geste, ce que le Mac a répondu : {ok, erreur, t, op, le}
+
+  /// Ce qu'il a changé ici et que le Mac n'a pas encore confirmé.
+  List<Map<String, dynamic>> pending = [];
+  Set<String> _hushed = {}; // les refus déjà lus
+  String lastAgenda = ''; // l'agenda du dernier événement ajouté
+
+  /// Les événements, ses derniers changements déjà faits.
+  List<Map<String, dynamic>> get events =>
+      _shown ??= pending.fold<List<Map<String, dynamic>>>(_read, applyGesture);
+  @visibleForTesting
+  set events(List<Map<String, dynamic>> l) {
+    _read = l;
+    _shown = null;
+  }
+
+  List<Map<String, dynamic>>? _shown;
   String error = '';
   SharedPreferences? _prefs;
-  Timer? _debounce;
+  Timer? _debounce, _soon;
   bool _syncing = false;
 
   List<Map<String, dynamic>> get all => [for (final a in raw) if (a['deleted'] != true) a];
@@ -47,6 +67,56 @@ class Agendas extends ChangeNotifier {
 
   String nameOf(String id) =>
       '${all.where((a) => a['id'] == id).firstOrNull?['nom'] ?? 'Google'}';
+
+  /// Le Mac a-t-il le droit d'écrire dans cet agenda ?
+  bool writes(String id) => states[id] is Map && states[id]['ecrit'] == true;
+  List<Map<String, dynamic>> get writable => [for (final a in all) if (writes('${a['id']}')) a];
+
+  /// Cet événement attend-il le Mac ?
+  bool waits(Map<String, dynamic> e) =>
+      pending.any((g) => e['u'] == 'geste-${g['id']}' || (e['u'] == g['u'] && e['a'] == g['a']));
+
+  /// Les changements que Google a refusés ces deux derniers jours, tant qu'il ne les a pas lus.
+  List<(String, Map<String, dynamic>)> get refusals => [
+        for (final e in answers.entries)
+          if (e.value is Map &&
+              e.value['ok'] != true &&
+              !_hushed.contains(e.key) &&
+              nowMs() - ((e.value['le'] ?? 0) as num) < 2 * 86400000)
+            (e.key, Map<String, dynamic>.from(e.value as Map))
+      ];
+  void hush(String id) {
+    _hushed.add(id);
+    _prefs?.setStringList('gestesVus', _hushed.toList());
+    notifyListeners();
+  }
+
+  void _gesture(Map<String, dynamic> g) {
+    pending.add({'id': newId(), 'at': nowMs(), ...g});
+    _shown = null;
+    _changed();
+    store.feedWidget();
+  }
+
+  /// Un événement dans Google : `ev` = {t, l, j, d, s, f, e}.
+  void create(String agenda, Map<String, dynamic> ev) {
+    lastAgenda = agenda;
+    _prefs?.setString('agendaDernier', agenda);
+    _gesture({'op': 'ajout', 'a': agenda, 'ev': ev});
+  }
+
+  Map<String, dynamic> _on(Map<String, dynamic> e, bool rest) => {
+        'a': e['a'],
+        'u': e['u'],
+        if (e['o'] != null) ...{'o': e['o'], 'q': rest ? 'suite' : 'seul'},
+        'd': whole(e)['d'],
+      };
+
+  /// `rest` : dans une série, ce passage et tous les suivants.
+  void edit(Map<String, dynamic> e, Map<String, dynamic> ev, {bool rest = false}) =>
+      _gesture({'op': 'modif', ..._on(e, rest), 'ev': ev});
+  void delete(Map<String, dynamic> e, {bool rest = false}) =>
+      _gesture({'op': 'suppr', ..._on(e, rest), 't': e['t']});
 
   static String _same(String name, num start) => '${name.trim().toLowerCase()}|${start.toInt()}';
 
@@ -76,7 +146,10 @@ class Agendas extends ChangeNotifier {
     try {
       final j = jsonDecode(_prefs!.getString('google') ?? '{}') as Map<String, dynamic>;
       _adopt(j['agendas'], j['google']);
+      pending = _maps(j['gestes']);
     } catch (_) {}
+    _hushed = (_prefs!.getStringList('gestesVus') ?? []).toSet();
+    lastAgenda = _prefs!.getString('agendaDernier') ?? '';
     Timer.periodic(const Duration(seconds: 90), (_) => sync());
     sync();
   }
@@ -87,16 +160,24 @@ class Agendas extends ChangeNotifier {
   void _adopt(dynamic agendas, dynamic google) {
     if (agendas is Map) raw = _maps(agendas['items']);
     if (google is Map) {
-      events = _maps(google['items']);
+      _read = _maps(google['items']);
       states = Map<String, dynamic>.from(google['agendas'] as Map? ?? {});
+      answers = Map<String, dynamic>.from(google['gestes'] as Map? ?? {});
+      pending.removeWhere((g) => answers.containsKey(g['id']));
     }
+    _shown = null;
   }
 
   Map<String, dynamic> get _file =>
       {'v': 1, 'items': [...raw]..sort((a, b) => '${a['id']}'.compareTo('${b['id']}'))};
 
   void _keep() => _prefs?.setString(
-      'google', jsonEncode({'agendas': {'items': raw}, 'google': {'items': events, 'agendas': states}}));
+      'google',
+      jsonEncode({
+        'agendas': {'items': raw},
+        'google': {'items': _read, 'agendas': states, 'gestes': answers},
+        'gestes': pending,
+      }));
 
   void _changed() {
     notifyListeners();
@@ -143,11 +224,11 @@ class Agendas extends ChangeNotifier {
   /// Où en est un agenda, en clair.
   String stateOf(Map<String, dynamic> a) {
     final s = states[a['id']];
-    if (s is! Map) return 'Ses événements arrivent dans quelques minutes';
+    if (s is! Map) return 'Ses événements arrivent dans une minute';
     if (s['ok'] != true) return '${s['erreur'] ?? 'Agenda illisible pour l\'instant'}';
     final d = ymd(DateTime.now());
     final n = events.where((e) => e['a'] == a['id'] && '${e['d']}'.compareTo(d) >= 0).length;
-    return n == 0 ? 'Rien à venir' : '$n à venir';
+    return '${n == 0 ? 'Rien à venir' : '$n à venir'}${s['ecrit'] == true ? '' : ' · lecture seule'}';
   }
 
   bool failed(Map<String, dynamic> a) => states[a['id']] is Map && states[a['id']]['ok'] != true;
@@ -187,31 +268,54 @@ class Agendas extends ChangeNotifier {
       );
     }
 
-    try {
+    /// Lit un fichier, le fait changer, le réécrit ; recommence si un autre appareil est passé avant.
+    Future<void> change(
+        String file, String message, Map<String, dynamic>? Function(Map<String, dynamic>?) to) async {
       for (var n = 0; n < 3; n++) {
-        final (sha, theirs) = await get('agendas.json');
-        if (theirs != null) _merge(jsonDecode(theirs) as Map<String, dynamic>);
-        final mine = const JsonEncoder.withIndent(' ').convert(_file);
+        final (sha, theirs) = await get(file);
+        final was = theirs == null ? null : jsonDecode(theirs) as Map<String, dynamic>;
+        final now = to(was);
         // Écrit seulement si ce qui est dit a changé, pas la façon de l'écrire.
-        if (raw.isEmpty || (theirs != null && jsonEncode(jsonDecode(theirs)) == jsonEncode(_file))) {
-          break;
-        }
+        if (now == null || (was != null && jsonEncode(was) == jsonEncode(now))) return;
         final p = await http
-            .put(Uri.parse('$base/agendas.json'),
+            .put(Uri.parse('$base/$file'),
                 headers: headers,
                 body: jsonEncode({
-                  'message': 'bim : agendas',
-                  'content': base64.encode(utf8.encode(mine)),
+                  'message': message,
+                  'content': base64.encode(utf8.encode(const JsonEncoder.withIndent(' ').convert(now))),
                   'sha': ?sha,
                 }))
             .timeout(wait);
-        if (p.statusCode == 200 || p.statusCode == 201) break;
+        if (p.statusCode == 200 || p.statusCode == 201) return;
         if (p.statusCode != 409 && p.statusCode != 422) {
           throw 'GitHub a refusé l\'écriture (${p.statusCode})';
         }
       }
+      throw 'GitHub est occupé, nouvel essai bientôt';
+    }
+
+    try {
+      await change('agendas.json', 'bim : agendas', (was) {
+        if (was != null) _merge(was);
+        return raw.isEmpty ? null : _file;
+      });
       final (_, read) = await get('google.json');
       if (read != null) _adopt(null, jsonDecode(read));
+      if (pending.isNotEmpty) {
+        await change('gestes.json', 'bim : agenda', (was) {
+          final theirs = _maps(was?['items']);
+          final known = {for (final g in theirs) g['id']};
+          final old = nowMs() - 8 * 86400000;
+          return {
+            'v': 1,
+            'items': [
+              for (final g in theirs)
+                if (!answers.containsKey(g['id']) && ((g['at'] ?? 0) as num) > old) g,
+              for (final g in pending) if (!known.contains(g['id'])) g,
+            ]
+          };
+        });
+      }
       error = '';
       _keep();
       store.feedWidget(); // le widget montre aussi ces événements
@@ -219,54 +323,14 @@ class Agendas extends ChangeNotifier {
       error = e is TimeoutException ? 'GitHub ne répond pas.' : '$e';
     }
     _syncing = false;
+    // Le Mac répond dans la minute : on guette sa réponse de plus près.
+    _soon?.cancel();
+    if (pending.isNotEmpty) _soon = Timer(const Duration(seconds: 12), sync);
     notifyListeners();
   }
 }
 
 final agendas = Agendas();
-
-/// Un événement Google, à un appui : quand, où, quel compte, et de quoi rejoindre la visio.
-void openGoogle(BuildContext context, Map<String, dynamic> e) {
-  final p = Pal.of(context);
-  final c = agendas.colorOf('${e['a']}');
-  Widget line(IconData icon, String text) => Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, size: 20, color: p.sub),
-          const SizedBox(width: 12),
-          Expanded(
-              child: SelectableText(text, style: TextStyle(fontSize: 15, height: 1.3, color: p.ink))),
-        ]),
-      );
-  final s = (e['s'] as num).toInt(), end = (e['e'] as num).toInt();
-  sheet(
-      context,
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-        Row(children: [
-          Icon(Icons.event_rounded, color: c, size: 26),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text('${e['t']}',
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: p.ink)),
-          ),
-        ]),
-        line(
-            Icons.schedule_rounded,
-            '${longDate(dateOf('${e['d']}'))}, '
-            '${e['j'] == true ? 'toute la journée' : (end > s ? 'de ${hm(s)} à ${hm(end)}' : 'à ${hm(s)}')}'),
-        if ('${e['l'] ?? ''}'.isNotEmpty) line(Icons.place_rounded, '${e['l']}'),
-        line(Icons.account_circle_rounded, agendas.nameOf('${e['a']}')),
-        if ('${e['v'] ?? ''}'.startsWith('https://')) ...[
-          const SizedBox(height: 18),
-          FilledButton.icon(
-              onPressed: () =>
-                  launchUrl(Uri.parse('${e['v']}'), mode: LaunchMode.externalApplication),
-              icon: const Icon(Icons.videocam_rounded),
-              style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
-              label: const Text('Rejoindre la visio', style: TextStyle(fontWeight: FontWeight.w800))),
-        ],
-      ]));
-}
 
 /// Dans les réglages : les agendas suivis, et de quoi en ajouter un.
 class GoogleSection extends StatelessWidget {
@@ -277,8 +341,8 @@ class GoogleSection extends StatelessWidget {
       builder: (context, _) {
         final p = Pal.of(context);
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('Tes réunions et tes entretiens apparaissent tout seuls dans ton agenda. Bim les lit, '
-              'sans jamais rien changer dans Google.',
+          Text('Tes réunions et tes entretiens apparaissent tout seuls dans ton agenda. Ce que tu '
+              'ajoutes, modifies ou supprimes ici part aussi dans Google.',
               style: TextStyle(color: p.sub)),
           const SizedBox(height: 6),
           for (final a in agendas.all)

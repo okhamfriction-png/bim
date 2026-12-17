@@ -187,7 +187,8 @@ class _ShellState extends State<Shell> {
                                 HapticFeedback.mediumImpact();
                                 setState(() => refreshing = true);
                                 try {
-                                  await store.sync();
+                                  await Future.wait(
+                                      [store.sync(), agendas.sync(), notes.sync(), courses.sync()]);
                                 } catch (_) {}
                                 reloadPage();
                                 if (mounted) setState(() => refreshing = false);

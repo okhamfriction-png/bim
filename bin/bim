@@ -88,6 +88,7 @@ EMPTY = {
     "courses.json": lambda: {"v": 1, "items": []},
     "agendas.json": lambda: {"v": 1, "items": []},
     "google.json": lambda: {"v": 1, "agendas": {}, "items": []},
+    "gestes.json": lambda: {"v": 1, "items": []},
 }
 
 

@@ -28,9 +28,18 @@ le code court se tape à la main.
 
 Réglages → Agendas Google : on colle l'« adresse secrète au format iCal » de chaque agenda, autant de
 comptes qu'on veut. Elles vivent dans `agendas.json` du dépôt privé. Un navigateur n'a pas le droit de
-les lire : c'est un Mac qui le fait (`mcp/agent/agendas.py`, toutes les 5 minutes, installé par
-`mcp/agent/installer-agendas.sh`) et qui dépose les événements dans `google.json`. Lecture seule, rien
-n'est écrit dans Google. Essais : `/usr/bin/python3 mcp/essais/agendas_test.py`.
+les lire : c'est un Mac qui le fait (`mcp/agent/agendas.py`, chaque minute, installé par
+`mcp/agent/installer-agendas.sh`) et qui dépose les événements dans `google.json`.
+
+Dans l'autre sens, ce qu'on ajoute, modifie ou supprime dans Bim part dans `gestes.json`. Le Mac le fait
+par son Calendrier (« Bim Agenda », `mcp/agent/bim-agenda.swift`), qui le passe à Google, et répond dans
+`google.json`. Il faut pour cela que les comptes Google soient dans le Calendrier de ce Mac (Réglages
+Système → Comptes Internet) et une autorisation, une fois : `mcp/agent/installer-agendas.sh autoriser`.
+Changer `bim-agenda.swift` la redemande. Un agenda que le Mac ne peut pas modifier reste en lecture seule.
+
+La règle d'affichage d'un geste en attente existe en trois langages (`agendas.py`, `lib/gestes.dart`,
+`bureau/src/lib/gestes.js`) et passe les mêmes cas, `mcp/essais/gestes.json` :
+`/usr/bin/python3 mcp/essais/agendas_test.py`, `node mcp/essais/gestes_test.mjs`, `flutter test`.
 
 ## Installer sur Android
 

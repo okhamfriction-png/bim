@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'evenement.dart';
 import 'google.dart';
 import 'models.dart';
 import 'rappels.dart';
@@ -712,6 +713,11 @@ class _AgendaScreenState extends State<AgendaScreen> {
         if (planned > 0 && grid)
           Pill('Blocs tenus  $held / $planned', _statusColors['tenu']!,
               icon: Icons.check_circle_rounded),
+        if (agendas.writable.isNotEmpty)
+          IconButton(
+              tooltip: 'Ajouter un événement',
+              onPressed: () => openEvent(context, day: view == 'jour' ? cursor : null),
+              icon: Icon(Icons.edit_calendar_rounded, color: p.accent)),
         IconButton(
             tooltip: 'Ajouter un rappel',
             onPressed: () => openReminder(context, day: view == 'jour' ? cursor : null),

@@ -1,8 +1,11 @@
-// Ajouter : deux icônes qui flottent en bas à droite de l'ordre du jour, une pour une tâche, une
-// pour un rappel. Pas de mot dessus. Chacune ouvre sa saisie.
+// Ajouter : les icônes qui flottent en bas à droite de l'ordre du jour, une pour une tâche, une pour
+// un rappel, et une pour un événement Google quand le Mac a le droit d'en écrire. Pas de mot
+// dessus. Chacune ouvre sa saisie.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'evenement.dart';
+import 'google.dart';
 import 'models.dart';
 import 'rappels.dart';
 import 'store.dart';
@@ -10,8 +13,8 @@ import 'tout.dart';
 import 'types.dart';
 import 'ui.dart';
 
-/// La hauteur que prennent les deux icônes au-dessus de celles du bas.
-const addSpace = 112.0;
+/// La hauteur que prennent ces icônes au-dessus de celles du bas.
+double get addSpace => agendas.writable.isEmpty ? 112 : 170;
 
 class AddButtons extends StatelessWidget {
   const AddButtons({super.key});
@@ -44,6 +47,11 @@ class AddButtons extends StatelessWidget {
       // Juste au-dessus des quatre vues, sous le pouce.
       bottom: MediaQuery.paddingOf(context).bottom + 4,
       child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (agendas.writable.isNotEmpty) ...[
+          round('Nouvel événement', Icons.edit_calendar_rounded,
+              agendas.colorOf('${agendas.writable.first['id']}'), () => openEvent(context)),
+          const SizedBox(height: 10),
+        ],
         round('Nouveau rappel', Icons.add_alert_rounded, typeColor('rappel'),
             () => openReminder(context)),
         const SizedBox(height: 10),

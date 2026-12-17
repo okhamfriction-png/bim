@@ -17,12 +17,15 @@ json.dump(m.read("backlog.json"), open('build/essai/_essai.json','w'), ensure_as
 J=datetime.date.today(); d=lambda n:(J+datetime.timedelta(days=n)).isoformat()
 ag=[{"id":"aaaa1111","nom":"Exemple : compte perso","url":"https://calendar.google.com/calendar/ical/exemple/private-0/basic.ics","updatedAt":1},
     {"id":"bbbb2222","nom":"Exemple : compte pro","url":"https://calendar.google.com/calendar/ical/exemple2/private-0/basic.ics","updatedAt":1}]
-ev=[{"a":"bbbb2222","d":d(0),"s":870,"e":915,"t":"Exemple · Entretien ESN","l":"12 rue de l'Exemple, Paris","v":"https://meet.google.com/"},
-    {"a":"aaaa1111","d":d(0),"s":1140,"e":1200,"t":"Exemple · Réunion troupe"},
-    {"a":"bbbb2222","d":d(1),"s":600,"e":630,"t":"Exemple · Point recruteur"},
-    {"a":"aaaa1111","d":d(1),"s":0,"e":1440,"t":"Exemple · Journée entière","j":True},
-    {"a":"aaaa1111","d":d(4),"s":990,"e":1050,"t":"Exemple · Rendez-vous"}]
-json.dump({"agendas":{"items":ag},"google":{"items":ev,"agendas":{"aaaa1111":{"ok":True,"nom":"x"},"bbbb2222":{"ok":True,"nom":"x"}}}}, open('build/essai/_google.json','w'), ensure_ascii=False)
+S=lambda n,h:f"{d(n)}T{h:02d}:00:00+00:00"
+ev=[{"a":"bbbb2222","u":"1","d":d(0),"s":870,"e":915,"t":"Exemple · Entretien ESN","l":"12 rue de l'Exemple, Paris","v":"https://meet.google.com/","i":2},
+    {"a":"aaaa1111","u":"2","d":d(0),"s":1140,"e":1200,"t":"Exemple · Réunion troupe"},
+    {"a":"bbbb2222","u":"3","d":d(1),"s":600,"e":630,"t":"Exemple · Point recruteur","i":1},
+    {"a":"aaaa1111","u":"4","d":d(1),"s":0,"e":1440,"t":"Exemple · Journée entière","j":True},
+    *({"a":"aaaa1111","u":"5","o":S(n,15),"d":d(n),"s":990,"e":1050,"t":"Exemple · Muscu"} for n in range(0,60,2))]
+et={"aaaa1111":{"ok":True,"nom":"x","ecrit":True},"bbbb2222":{"ok":True,"nom":"x","ecrit":True}}
+ge={"refus":{"ok":False,"erreur":"Introuvable dans le Calendrier du Mac","op":"modif","t":"Exemple · Dentiste","le":int(time.time()*1000)}}
+json.dump({"agendas":{"items":ag},"google":{"items":ev,"agendas":et,"gestes":ge}}, open('build/essai/_google.json','w'), ensure_ascii=False)
 v=str(int(time.time()))
 for p,base in (('build/essai/index.html','./'),('build/essai/bureau/index.html','../')):
     s=open(p).read()

@@ -16,7 +16,8 @@ et [Build an MCP server](https://modelcontextprotocol.io/docs/2026-07-28/develop
 | `passerelle/` | Cœur commun à toutes les applis : serveur, OAuth (enregistrement dynamique, PKCE S256, jetons tournants), écran de connexion, journal des appels |
 | `apps/bim.py` | Les 14 outils de Bim. Écrit uniquement par `change` de `bin/bim` |
 | `agent/` | Sur le Mac : exécute les consignes (`consignes.py`), installé par `installer.sh` |
-| `agent/agendas.py` | Sur le Mac : lit les agendas Google toutes les 5 minutes, installé par `installer-agendas.sh` |
+| `agent/agendas.py` | Sur le Mac : lit les agendas Google chaque minute et y porte les changements faits dans Bim, installé par `installer-agendas.sh` |
+| `agent/bim-agenda.swift` | Sur le Mac : l'outil qui écrit dans le Calendrier, donc dans Google |
 | `Dockerfile`, `compose.yaml`, `.env.exemple` | Hébergement sur le NAS |
 
 ## Outils

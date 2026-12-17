@@ -18,8 +18,8 @@
   }
 </script>
 
-<p class="muted">Tes réunions et tes entretiens apparaissent tout seuls dans ton agenda. Bim les lit, sans jamais
-  rien changer dans Google.</p>
+<p class="muted">Tes réunions et tes entretiens apparaissent tout seuls dans ton agenda. Ce que tu ajoutes,
+  modifies ou supprimes ici part aussi dans Google.</p>
 {#each agendas() as a (a.id)}
   <div class="one">
     <i style="background: {colorOf(a.id)}"></i>

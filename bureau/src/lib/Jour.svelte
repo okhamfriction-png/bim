@@ -12,7 +12,7 @@
   import Compte from './Compte.svelte';
   import Historique from './Historique.svelte';
   import Evenement from './Evenement.svelte';
-  import { googleOn, colorOf } from './google.svelte.js';
+  import { googleOn, colorOf, refusals, hush } from './google.svelte.js';
   import { TYPE_ORDER, TYPE_FIELDS, genreOf, typeOf, typeName, typeIcon, typeColor, filledFields } from './types.js';
   import Textes from './Textes.svelte';
   import Task from './Task.svelte';
@@ -112,6 +112,11 @@
   <section class="card">
     <div class="top"><b>🕒 Agenda du jour</b><span class="count">{lines.length} créneau{lines.length > 1 ? 'x' : ''}{reminders.length ? ` · ${reminders.length} rappel${reminders.length > 1 ? 's' : ''}` : ''}</span></div>
     {#if !lines.length && !reminders.length}<p class="vide">Rien de prévu aujourd'hui.</p>{/if}
+    <!-- Un changement que Google a refusé : dit une fois, il le ferme quand il l'a lu. -->
+    {#each refusals() as r (r.id)}
+      <p class="refus">⚠️ <span>« {r.t} » n'a pas été {r.op === 'ajout' ? 'ajouté' : r.op === 'suppr' ? 'supprimé' : 'modifié'} dans
+        Google. {r.erreur}.</span><button onclick={() => hush(r.id)} title="J'ai lu" aria-label="J'ai lu">×</button></p>
+    {/each}
     {#each lines as l}
       {@const [icon, color] = l.google ? ['', colorOf(l.google.a)] : look(l.label)}
       {@const on = l.start >= 0 && l.start <= minutes && minutes < l.end}
@@ -288,9 +293,12 @@
     done={(t, before) => said(`Fait : ${t.title}`, () => setCount(t, before))} />
 {/if}
 {#if past}<Historique close={() => (past = false)} />{/if}
-{#if shown}<Evenement event={shown} close={() => (shown = null)} />{/if}
+{#if shown}<Evenement event={shown} close={() => (shown = null)} {said} />{/if}
 
 <style>
+  .refus { display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 14px; font-size: 13.5px; border-top: 1px solid var(--line); }
+  .refus span { flex: 1; }
+  .refus button { font-size: 18px; color: var(--sub); padding: 0 8px; }
   .scroll { overflow: auto; padding: 4px 10px 150px; display: flex; flex-direction: column; gap: 12px; }
   .card { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--card); flex: none;
           padding: 10px 10px 13px 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, .04); }
