@@ -482,7 +482,8 @@ class Store extends ChangeNotifier {
         if (t.dueOn(d, kids: kidsOn(d)) && !isDone(t, d)) rep.add(t);
         continue;
       }
-      if (!t.open) continue;
+      // Le backlog attend à part, dans le récap : il n'est ni dans Today ni dans To do.
+      if (!t.open || t.shelved) continue;
       back.add(t);
     }
     int rank(Task t) => t.call ? 0 : (t.parked ? 3 : (t.runs ? 1 : 2));
@@ -538,10 +539,33 @@ class Store extends ChangeNotifier {
     touch(t);
   }
 
-  /// Met une tâche dans la journée, ou l'en retire.
+  /// Met une tâche dans la journée, ou l'en retire. Mise dans la journée, elle quitte le backlog.
   void toggleToday(Task t) {
     final today = ymd(DateTime.now());
     t.pickedOn = t.pickedOn == today ? null : today;
+    if (t.pickedOn != null) t.meta.remove('backlog');
+    touch(t);
+  }
+
+  /// La met au backlog (elle sort de Today et de To do), ou l'en sort : elle revient dans To do.
+  void shelve(Task t, bool on) {
+    if (on) {
+      t.meta['backlog'] = true;
+      t.pickedOn = null;
+    } else {
+      t.meta.remove('backlog');
+    }
+    touch(t);
+  }
+
+  /// Une tâche faite un jour passé, notée après coup depuis l'historique : faite ce jour-là, avec
+  /// ce qu'elle a compté si elle compte (`n`).
+  void addDone(Task t, DateTime day, [int n = 1]) {
+    add(t);
+    if (t.counts) return setCount(t, n < 1 ? 1 : n, day: day);
+    final d = ymd(day);
+    t.status = 'done';
+    t.doneAt = d == ymd(DateTime.now()) ? nowMs() : _noon(d);
     touch(t);
   }
 
@@ -761,6 +785,7 @@ class Store extends ChangeNotifier {
       t.meta.remove('dates');
     } else {
       t.meta['repete'] = mode;
+      t.meta.remove('backlog'); // elle revient : c'est une éphémère
       t.meta['depuis'] = '${t.meta['depuis'] ?? ymd(DateTime.now())}';
       if (days != null) t.meta['jours'] = days;
       if (dates != null) t.meta['dates'] = dates;
@@ -782,7 +807,7 @@ class Store extends ChangeNotifier {
   /// tâche simple y entre le jour où elle est terminée ; une tâche qui revient, chaque jour où
   /// elle a été tenue, avec ce qu'il y a compté. Et ce qui ne l'a pas été : les tâches
   /// attendues un jour passé et restées sans coche (`kept` faux), en tête de leur journée avec
-  /// ce qui n'est fait qu'en partie (`part` : deux vidéos sur quatre). Aujourd'hui n'en compte
+  /// ce qui n'est fait qu'en partie (`part` : deux vidéos sur trois). Aujourd'hui n'en compte
   /// pas : la journée n'est pas finie, elles sont dans le To do.
   List<Done> history({DateTime? from, DateTime? to}) {
     final n = DateTime.now();

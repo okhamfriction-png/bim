@@ -3,7 +3,7 @@
 Backlog personnel : une tâche à la fois, et dès qu'elle est finie, bim, la suivante.
 
 - **Ordre du jour** : l'agenda du jour, puis deux boîtes qui se referment. **Today** : ce qui revient ce jour-là, les appels, les échéances du jour, et ce qu'on y met soi-même. **To do** : tout le reste, à faire à terme. Deux icônes en bas à droite ajoutent une tâche ou un rappel ; l'historique garde les journées passées.
-- **Récap** : le bouton en haut montre tout ce qui est programmé, en deux onglets, les éphémères (leurs jours se changent d'un appui) et les persistantes (avec leur date limite).
+- **Récap** : le bouton en haut montre tout ce qui est programmé, en trois onglets : les éphémères (leurs jours se changent d'un appui), les persistantes (avec leur date limite) et le backlog, des tâches qui ne sont ni dans Today ni dans To do, en attendant d'être placées.
 - **Agenda** : vues Jour, Semaine, Mois et Année, semaines avec et sans enfants en couleurs, blocs fixes, dates ponctuelles, compte blocs tenus / prévus. Un bloc ne se supprime pas : il se déplace dans la semaine pour un entretien.
 - **Widget Android** : sur l'écran d'accueil, les points de la semaine en pastille verte (le nombre, puis le ballon) et le To do à gauche (4/6) — ce qui reste à faire aujourd'hui, comme sur l'ordre du jour —, l'agenda du jour à droite (2/6). Il se met à jour quand l'appli s'ouvre ou change, et toutes les 30 minutes.
 - **Revue** : le dimanche, blocs tenus, tâches faites, et pour chaque tâche non touchée depuis 7 jours : garder, parking ou supprimer.

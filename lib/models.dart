@@ -316,6 +316,10 @@ class Task {
   bool get parked => cat == 'Parking';
   bool get open => !deleted && status == 'todo';
 
+  /// Au backlog : ni dans Today ni dans To do, elle attend qu'il la place (`meta.backlog`).
+  /// Une tâche qui revient n'y est jamais : elle est éphémère.
+  bool get shelved => meta['backlog'] == true && !repeats;
+
   /// Terminée pour de bon : cochée, et toutes ses sous-tâches aussi.
   bool get complete => status == 'done' && subs.every((s) => s.done);
 
@@ -446,7 +450,7 @@ class Task {
       'Combien ${RegExp('^[aeiouyhâàéèêëîïôûü]', caseSensitive: false).hasMatch(countUnit) ? 'd\'' : 'de '}$countUnit';
 
   /// Ce qu'il vise chaque jour, 0 si elle n'a pas de cible. Avec des sous-tâches (les vidéos
-  /// du jour), la cible est leur nombre : quatre vidéos posées, quatre à sortir.
+  /// du jour), la cible est leur nombre : trois vidéos posées, trois à sortir.
   int get countGoal =>
       subs.isNotEmpty ? subs.length : (meta['cible'] as num?)?.toInt() ?? 0;
 

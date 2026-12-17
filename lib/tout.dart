@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'ajout.dart';
 import 'evenement.dart';
 import 'google.dart';
 import 'jours.dart';
@@ -98,7 +99,8 @@ Future<void> openHistory(BuildContext context) => showModalBottomSheet<void>(
 /// Une journée passée, la veille à l'ouverture : d'abord ce qui est resté sans coche, puis ce
 /// qui a été fait, avec son compte. Les flèches passent d'un jour à l'autre, les pastilles
 /// élargissent à la semaine, au mois, à tout. Un appui sur une ligne montre ce qu'elle portait
-/// ce jour-là (les vidéos, la maxime) ; un appui sur la coche la coche ou revient dessus.
+/// ce jour-là (les vidéos, la maxime) ; un appui sur la coche la coche ou revient dessus. Le
+/// « + » sous la journée note ce qui a été fait sans être coché à temps.
 class HistorySheet extends StatefulWidget {
   const HistorySheet({super.key});
   @override
@@ -137,6 +139,26 @@ class _HistorySheetState extends State<HistorySheet> {
     }
     if (mounted) setState(() {});
   }
+
+  /// Le « + » sous une journée : une tâche faite ce jour-là, notée après coup.
+  Widget addPast(Pal p) => Padding(
+        padding: const EdgeInsets.only(top: 10, bottom: 6),
+        child: Center(
+          child: IconButton(
+            tooltip: 'Ajouter ce qui a été fait ce jour-là',
+            onPressed: () async {
+              HapticFeedback.selectionClick();
+              await sheet(context, AddTaskSheet(doneOn: day));
+              if (mounted) setState(() {});
+            },
+            style: IconButton.styleFrom(
+                fixedSize: const Size(44, 44),
+                side: BorderSide(color: p.accent, width: 2),
+                foregroundColor: p.accent),
+            icon: const Icon(Icons.add_rounded, size: 24),
+          ),
+        ),
+      );
 
   String say(DateTime d) => d == today
       ? 'Aujourd\'hui'
@@ -216,14 +238,15 @@ class _HistorySheetState extends State<HistorySheet> {
                     points(sum(all), size: 15),
                   ]),
                 ),
-              if (all.isEmpty)
+              if (all.isEmpty) ...[
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 26),
+                  padding: EdgeInsets.fromLTRB(18, 12, 18, span == null ? 0 : 26),
                   child: Text(
                       span == null ? 'Rien ce jour-là.' : 'Ce que tu coches arrive ici.',
                       style: TextStyle(fontSize: 14.5, color: p.sub)),
-                )
-              else
+                ),
+                if (span == null) addPast(p),
+              ] else
                 Flexible(
                   child: ListView(
                       shrinkWrap: true,
@@ -246,6 +269,7 @@ class _HistorySheetState extends State<HistorySheet> {
                             ),
                           for (final e in days[d]!) line(p, e),
                         ],
+                        if (span == null) addPast(p),
                       ]),
                 ),
             ]),

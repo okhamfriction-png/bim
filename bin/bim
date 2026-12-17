@@ -335,7 +335,7 @@ def new_day(t):
         return
     past = dict(meta.get("passe") or {})
     if kind == "video" and (t.get("subs") or meta.get("vides") is not None):
-        n = int(meta.get("vides") or 4)
+        n = int(meta.get("vides") or 3)
         day = []
         for s in t.get("subs") or []:
             at = s.get("doneAt")
@@ -360,7 +360,7 @@ def new_day(t):
 
 def cmd_script(a):
     """Pose les textes d'une tâche ou d'une de ses sous-tâches : le script en ses temps, le hook,
-    la description. Avec un numéro, c'est la sous-tâche (une vidéo parmi quatre) ; sans, c'est la
+    la description. Avec un numéro, c'est la sous-tâche (une vidéo parmi trois) ; sans, c'est la
     tâche elle-même (le micro-trottoir du jour, la maxime du jour)."""
     key = a.key.strip().lower()
     times = {k: _text(getattr(a, k), None) for k in

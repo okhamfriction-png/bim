@@ -2,7 +2,8 @@
   // L'historique : une journée passée, la veille à l'ouverture. D'abord ce qui est resté sans
   // coche, puis ce qui a été fait, avec son compte. Les flèches passent d'un jour à l'autre, les
   // pastilles élargissent à la semaine, au mois, à tout. Un clic sur une ligne montre ce qu'elle
-  // portait ce jour-là ; un clic sur la coche la coche ou revient dessus.
+  // portait ce jour-là ; un clic sur la coche la coche ou revient dessus. Le plus sous la journée note
+  // ce qui a été fait sans être coché à temps.
   // Même fenêtre que sur le téléphone (HistorySheet, lib/tout.dart).
   import { app, ymd, dateOf, addDays, history, counts, countSay, repeats, toggleDone, reopen,
     toggleSub, togglePastSub, subDoneOn, noteOn, textsFrom } from './store.svelte.js';
@@ -11,9 +12,11 @@
   import Cartes from './Cartes.svelte';
   import Compte from './Compte.svelte';
   import Note from './Note.svelte';
+  import Saisie from './Saisie.svelte';
 
   let { close } = $props();
   let counting = $state(null); // { task, day } : le compte d'un jour qu'on corrige
+  let adding = $state(false); // le plus sous la journée : une tâche faite ce jour-là
 
   const now = $derived(new Date(app.now));
   const today = $derived(ymd(now));
@@ -76,8 +79,15 @@
     {:else}<b>Total</b>{/if}
     <span class="pts">{sum(rows)} <i aria-hidden="true">🏀</i></span>
   </div>
+  {#snippet plus()}
+    <button class="plus" onclick={() => (adding = true)} title="Ajouter ce qui a été fait ce jour-là"
+      aria-label="Ajouter ce qui a été fait ce jour-là">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+    </button>
+  {/snippet}
   {#if !rows.length}
     <p class="vide">{span === null ? 'Rien ce jour-là.' : 'Ce que tu coches arrive ici.'}</p>
+    {#if span === null}{@render plus()}{/if}
   {:else}
     <div class="list">
       {#each days as [d, list] (d)}
@@ -142,6 +152,7 @@
           {/if}
         {/each}
       {/each}
+      {#if span === null}{@render plus()}{/if}
     </div>
   {/if}
 </div>
@@ -149,6 +160,7 @@
 {#if counting}
   <Compte task={counting.task} day={counting.day} close={() => (counting = null)} />
 {/if}
+{#if adding}<Saisie doneOn={day} close={() => (adding = false)} />{/if}
 
 <style>
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 8; }
@@ -172,6 +184,10 @@
   .arrow:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 8%, transparent); }
   .arrow:disabled { opacity: .2; cursor: default; }
   .vide { color: var(--sub); margin: 6px 4px 12px; }
+  .plus { display: grid; place-items: center; width: 40px; height: 40px; margin: 10px auto 6px; border-radius: 50%;
+          border: 2px solid var(--accent); background: none; color: var(--accent); cursor: pointer; flex: none; }
+  .plus:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .plus svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
   .list { overflow: auto; }
   .day { display: flex; justify-content: space-between; align-items: center; padding: 14px 6px 4px;
          font-size: 13px; color: var(--sub); }

@@ -289,7 +289,7 @@ class Segmented extends StatelessWidget {
         onTap: () => onChanged(e.key),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          padding: EdgeInsets.symmetric(horizontal: expand ? 6 : 14, vertical: 8),
           decoration: BoxDecoration(
             color: on ? p.card : Colors.transparent,
             borderRadius: BorderRadius.circular(9),
@@ -297,10 +297,15 @@ class Segmented extends StatelessWidget {
                 ? [BoxShadow(color: Colors.black.withValues(alpha: .10), blurRadius: 4, offset: const Offset(0, 1))]
                 : null,
           ),
-          child: Text(e.value,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                  fontSize: 13.5, fontWeight: FontWeight.w800, color: on ? p.ink : p.sub)),
+          // Étiré sur toute la largeur, le libellé tient sur une ligne : il rapetisse plutôt.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(e.value,
+                maxLines: 1,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    fontSize: 13.5, fontWeight: FontWeight.w800, color: on ? p.ink : p.sub)),
+          ),
         ),
       );
     }

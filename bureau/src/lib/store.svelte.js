@@ -109,6 +109,9 @@ export const catOf = (t) =>
   CATS.includes(t.domain) ? t.domain : t.domain === 'Travail' ? 'Mission' : 'Personnel';
 export const parked = (t) => catOf(t) === 'Parking';
 export const isOpen = (t) => !t.deleted && t.status === 'todo';
+/** Au backlog : ni dans Today ni dans To do, elle attend qu'il la place (`meta.backlog`). Une tâche
+ *  qui revient n'y est jamais : elle est éphémère. */
+export const shelved = (t) => t.meta?.backlog === true && !repeats(t);
 
 /** Type de points : celui choisi, sinon celui annoncé au début du titre. */
 export function kindOf(t) {
@@ -366,7 +369,7 @@ export const countSay = (t, n) => `${n} ${n === 1 ? singular(countUnit(t)) : cou
 export const countAsk = (t) =>
   `Combien ${/^[aeiouyhâàéèêëîïôûü]/i.test(countUnit(t)) ? "d'" : 'de '}${countUnit(t)}`;
 /** Ce qu'il vise chaque jour. Avec des sous-tâches (les vidéos du jour), la cible est leur
- * nombre : quatre vidéos posées, quatre à sortir. */
+ * nombre : trois vidéos posées, trois à sortir. */
 export const countGoal = (t) => (t.subs ?? []).length || Number(t.meta?.cible ?? 0) || 0;
 export const countOn = (t, d) => Number(t.meta?.nombres?.[ymd(d)] ?? 0) || 0;
 export const noteOn = (t, d) => t.meta?.journal?.[ymd(d)] ?? '';
@@ -516,7 +519,8 @@ export function todayTasks(day = new Date(app.now)) {
       if (dueOn(t, day) && !isDone(t, day)) rep.push(t);
       continue;
     }
-    if (isOpen(t)) back.push(t);
+    // Le backlog attend à part, dans le récap : il n'est ni dans Today ni dans To do.
+    if (isOpen(t) && !shelved(t)) back.push(t);
   }
   const rank = (t) => (t.call ? 0 : parked(t) ? 3 : runs(t) ? 1 : 2);
   back.sort((a, b) =>
@@ -612,11 +616,38 @@ export function toggleDone(t, day = new Date(app.now)) {
   touch(t);
 }
 
-/** Met une tâche dans la journée, ou l'en retire. */
+/** Met une tâche dans la journée, ou l'en retire. Mise dans la journée, elle quitte le backlog. */
 export function toggleToday(t) {
   const today = ymd(new Date(app.now));
   t.pickedOn = t.pickedOn === today ? null : today;
+  if (t.pickedOn && t.meta?.backlog) {
+    const { backlog: _, ...meta } = t.meta;
+    t.meta = meta;
+  }
   touch(t);
+}
+
+/** La met au backlog (elle sort de Today et de To do), ou l'en sort : elle revient dans To do. */
+export function shelve(t, on) {
+  const { backlog: _, ...meta } = t.meta ?? {};
+  t.meta = on ? { ...meta, backlog: true } : meta;
+  if (on) t.pickedOn = null;
+  touch(t);
+}
+
+/** Une tâche faite un jour passé, notée après coup depuis l'historique : faite ce jour-là, avec ce
+ *  qu'elle a compté si elle compte (`n`). `title` et `opts` : ce que prend addTask. */
+export function addDone(title, opts, day, n = 1) {
+  const t = addTask(title, opts);
+  if (!t) return;
+  if (counts(t)) setCount(t, Math.max(1, n), dateOf(day));
+  else {
+    const d = ymd(dateOf(day));
+    t.status = 'done';
+    t.doneAt = d === ymd(new Date(app.now)) ? Date.now() : noon(d);
+    touch(t);
+  }
+  return t;
 }
 
 /** Règle le retour d'une tâche ('' = une seule fois). */
@@ -627,6 +658,7 @@ export function setRepeat(t, mode, { days = null, dates = null } = {}) {
   delete meta.dates;
   if (mode) {
     meta.repete = mode;
+    delete meta.backlog; // elle revient : c'est une éphémère
     meta.depuis = meta.depuis ?? ymd(new Date(app.now));
     if (mode === 'jours') meta.jours = (days ?? []).slice().sort();
     if (mode === 'dates') meta.dates = (dates ?? []).slice().sort();
@@ -713,7 +745,7 @@ export function deliveries(t) {
  * simple y entre le jour où elle est terminée ; une tâche qui revient, chaque jour où elle a été
  * tenue, avec ce qu'il y a compté. Et ce qui ne l'a pas été : les tâches attendues un jour passé
  * et restées sans coche (`kept` faux), en tête de leur journée avec ce qui n'est fait qu'en partie
- * (`part` : deux vidéos sur quatre). Aujourd'hui n'en compte pas : la journée n'est pas finie,
+ * (`part` : deux vidéos sur trois). Aujourd'hui n'en compte pas : la journée n'est pas finie,
  * elles sont dans le To do.
  * Chaque ligne : { task, day (aaaa-mm-jj), at, count (0 si elle ne compte pas), points, kept, part }. */
 export function history(from = null, to = null) {

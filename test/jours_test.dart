@@ -48,10 +48,10 @@ void main() {
         },
       });
 
-  test('au changement de jour, les vidéos sont rangées et quatre vides les remplacent', () {
+  test('au changement de jour, les vidéos sont rangées et trois vides les remplacent', () {
     final t = videos(lot: ymd(ago(1)), ticked: ago(1));
     expect(t.rollTo(now), isTrue);
-    expect([for (final s in t.subs) s.title], ['Vidéo 1', 'Vidéo 2', 'Vidéo 3', 'Vidéo 4']);
+    expect([for (final s in t.subs) s.title], ['Vidéo 1', 'Vidéo 2', 'Vidéo 3']);
     expect(t.subs.every((s) => !s.done && s.parts.isEmpty), isTrue);
     final past = t.subsOn(ago(1));
     expect(past.length, 3);
@@ -67,7 +67,7 @@ void main() {
     t.rollTo(now);
     expect(t.passe.keys, [ymd(ago(3)), ymd(ago(2)), ymd(ago(1))]);
     expect(t.subsOn(ago(4)).every((s) => s.parts.isEmpty), isTrue);
-    expect(t.subs.length, 4);
+    expect(t.subs.length, 3);
   });
 
   test('première fois, remplies ce matin : elles restent', () {
@@ -88,10 +88,10 @@ void main() {
 
   test('des vidéos jamais remplies ne prennent pas de place', () {
     final t = videos(lot: ymd(ago(2)));
-    t.subs = blankVideos(4);
+    t.subs = blankVideos(3);
     t.rollTo(now);
     expect(t.passe, isEmpty);
-    expect(t.subsOn(ago(2)).length, 4);
+    expect(t.subsOn(ago(2)).length, 3);
   });
 
   test('la maxime reste, et chaque jour retrouve la sienne', () {

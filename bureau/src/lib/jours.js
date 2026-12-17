@@ -11,7 +11,7 @@ import { ymd, dateOf, addDays, repeats, subDoneOn, countOn, hasScript, schemeOf,
 import { typeOf } from './types.js';
 
 /** Les vidéos vides qui attendent chaque matin. */
-export const VIDEOS_PER_DAY = 4;
+export const VIDEOS_PER_DAY = 3;
 /** Au-delà, une journée ne garde que ses titres et ses cases : le fichier partagé doit rester
  *  sous 1 Mo, la limite de lecture de GitHub. */
 const TEXTS_KEPT_DAYS = 60;

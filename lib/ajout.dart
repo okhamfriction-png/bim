@@ -209,8 +209,10 @@ class _Rise extends StatelessWidget {
 /// Ouverte par le petit plus du récap, elle sait déjà ce qu'on ajoute (`into`) : une éphémère
 /// choisit ses jours, une persistante sa boîte.
 class AddTaskSheet extends StatefulWidget {
-  final String into; // 'e' : éphémère, 'p' : persistante, '' : depuis l'ordre du jour
-  const AddTaskSheet({this.into = '', super.key});
+  final String into; // 'e' : éphémère, 'p' : persistante, 'b' : backlog, '' : depuis l'ordre du jour
+  /// Un jour passé, depuis l'historique : la tâche est notée faite ce jour-là, avec son compte.
+  final DateTime? doneOn;
+  const AddTaskSheet({this.into = '', this.doneOn, super.key});
   @override
   State<AddTaskSheet> createState() => _AddTaskSheetState();
 }
@@ -222,7 +224,28 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
   String type = 'video';
   String box = 'todo'; // 'today' | 'todo'
   List<int> days = [DateTime.now().weekday]; // les jours où une éphémère revient
+  int n = 1; // ce qu'elle a compté, pour une tâche faite un jour passé
   bool get repeats => widget.into == 'e';
+  bool get shelf => widget.into == 'b';
+  bool get past => widget.doneOn != null;
+
+  /// Ce qu'on compte en notant après coup ce qui a été fait : les approches d'une sortie dans
+  /// la rue, les maximes, les vidéos. Sinon, ce que le type compte d'office.
+  static const pastUnits = {
+    'drague': 'approches',
+    'micro': 'approches',
+    'maxime': 'maximes',
+    'video': 'vidéos',
+  };
+  String? get unit => past ? pastUnits[type] ?? typeUnits[type] : typeUnits[type];
+
+  /// « hier », « le 14 déc. » : le jour où c'est noté fait.
+  String get pastDay {
+    final d = widget.doneOn!, t = DateTime.now();
+    if (ymd(d) == ymd(DateTime(t.year, t.month, t.day - 1))) return 'hier';
+    if (ymd(d) == ymd(t)) return 'aujourd\'hui';
+    return 'le ${d.day} ${shortMonths[d.month - 1]}';
+  }
 
   /// La catégorie d'une tâche posée d'ici, d'après son type.
   static const homes = {
@@ -251,8 +274,9 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
       return;
     }
     HapticFeedback.mediumImpact();
-    final today = box == 'today' && !repeats;
-    store.add(Task(
+    final today = box == 'today' && !repeats && !shelf && !past;
+    final u = unit;
+    final t = Task(
       title: title,
       domain: homes[type] ?? 'Personnel',
       // Un appel du jour passe devant tout ; un appel à passer un jour attend dans To do.
@@ -261,12 +285,14 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
       source: 'Bim',
       meta: {
         'type': type,
-        if (typeUnits[type] != null) 'compte': typeUnits[type],
+        'compte': ?u,
         if (repeats) ...{'repete': 'jours', 'depuis': ymd(DateTime.now()), 'jours': days},
+        if (shelf) 'backlog': true,
       },
-    ));
-    // Depuis le récap, la ligne apparaît sous les yeux : rien à annoncer.
-    if (widget.into.isNotEmpty) return Navigator.pop(context);
+    );
+    past ? store.addDone(t, widget.doneOn!, n) : store.add(t);
+    // Depuis le récap ou l'historique, la ligne apparaît sous les yeux : rien à annoncer.
+    if (widget.into.isNotEmpty || past) return Navigator.pop(context);
     final says = ScaffoldMessenger.of(context);
     Navigator.pop(context);
     says
@@ -303,14 +329,18 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Row(children: [
-            Icon(Icons.add_task_rounded, color: p.accent, size: 26),
+            Icon(past ? Icons.event_available_rounded : Icons.add_task_rounded,
+                color: p.accent, size: 26),
             const SizedBox(width: 10),
             Text(
-                switch (widget.into) {
-                  'e' => 'Nouvelle éphémère',
-                  'p' => 'Nouvelle persistante',
-                  _ => 'Nouvelle tâche',
-                },
+                past
+                    ? 'Fait $pastDay'
+                    : switch (widget.into) {
+                        'e' => 'Nouvelle éphémère',
+                        'p' => 'Nouvelle persistante',
+                        'b' => 'Nouvelle au backlog',
+                        _ => 'Nouvelle tâche',
+                      },
                 style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
           ]),
           const SizedBox(height: 12),
@@ -336,11 +366,11 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
               final l = days.contains(d) ? (days.toList()..remove(d)) : (days.toList()..add(d));
               if (l.isNotEmpty) setState(() => days = l..sort());
             }, indent: false)
-          else
+          else if (!shelf && !past)
             Segmented(const {'today': 'Today', 'todo': 'To do'}, box,
                 (v) => setState(() => box = v),
                 expand: true),
-          const SizedBox(height: 14),
+          if (repeats || (!shelf && !past)) const SizedBox(height: 14),
           Row(children: [
             for (final k in typeOrder)
               Expanded(
@@ -364,12 +394,22 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                 ),
               ),
           ]),
+          if (past && unit != null) ...[
+            const SizedBox(height: 16),
+            _Count(
+                ask: 'Combien ${RegExp('^[aeiouyhâàéèêëîïôûü]').hasMatch(unit!) ? 'd\'' : 'de '}$unit',
+                n: n,
+                color: typeColor(type),
+                onChanged: (v) => setState(() => n = v)),
+          ],
           const SizedBox(height: 18),
           Row(children: [
-            TextButton.icon(
-                onPressed: more,
-                icon: Icon(Icons.tune_rounded, size: 19, color: p.sub),
-                label: const Text('Tous les réglages')),
+            // Une tâche du backlog ou faite un jour passé se règle ensuite depuis sa ligne.
+            if (!shelf && !past)
+              TextButton.icon(
+                  onPressed: more,
+                  icon: Icon(Icons.tune_rounded, size: 19, color: p.sub),
+                  label: const Text('Tous les réglages')),
             const Spacer(),
             FilledButton(
                 onPressed: add,
@@ -379,5 +419,39 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                     style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
           ]),
         ]);
+  }
+}
+
+/// Combien, pour une tâche notée faite après coup : moins, le nombre, plus.
+class _Count extends StatelessWidget {
+  final String ask;
+  final int n;
+  final Color color;
+  final ValueChanged<int> onChanged;
+  const _Count(
+      {required this.ask, required this.n, required this.color, required this.onChanged});
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    return Row(children: [
+      Expanded(
+        child: Text('$ask ?',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: p.sub)),
+      ),
+      IconButton(
+          onPressed: n > 1 ? () => onChanged(n - 1) : null,
+          tooltip: 'Un de moins',
+          icon: Icon(Icons.remove_circle_outline_rounded, size: 28, color: n > 1 ? color : p.line)),
+      SizedBox(
+        width: 48,
+        child: Text('$n',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: color)),
+      ),
+      IconButton(
+          onPressed: () => onChanged(n + 1),
+          tooltip: 'Un de plus',
+          icon: Icon(Icons.add_circle_outline_rounded, size: 28, color: color)),
+    ]);
   }
 }

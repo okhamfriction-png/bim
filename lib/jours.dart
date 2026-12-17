@@ -14,7 +14,7 @@ import 'models.dart';
 import 'types.dart';
 
 /// Les vidéos vides qui attendent chaque matin.
-const videosPerDay = 4;
+const videosPerDay = 3;
 
 /// Au-delà, les textes d'une journée s'allègent : il reste ses titres et ses cases. Le fichier
 /// partagé doit rester sous 1 Mo, la limite de lecture de GitHub.

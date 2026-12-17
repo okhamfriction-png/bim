@@ -1,6 +1,7 @@
-// Le récap : tout ce qui est programmé, à un appui du bouton en haut à droite. Deux onglets : ce
-// qui revient (les éphémères, une ligne chacune, avec ses jours qu'on change d'un appui) et ce
-// qui reste tant que ce n'est pas fait (les persistantes, avec leur date limite).
+// Le récap : tout ce qui est programmé, à un appui du bouton en haut à droite. Trois onglets : ce
+// qui revient (les éphémères, une ligne chacune, avec ses jours qu'on change d'un appui), ce qui
+// reste tant que ce n'est pas fait (les persistantes, avec leur date limite), et le backlog : ce
+// qui n'est nulle part, en attendant qu'il le place.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -27,7 +28,7 @@ class RecapSheet extends StatefulWidget {
 }
 
 class _RecapSheetState extends State<RecapSheet> {
-  String tab = 'e'; // 'e' : éphémères, 'p' : persistantes
+  String tab = 'e'; // 'e' : éphémères, 'p' : persistantes, 'b' : backlog
   // L'ordre à l'ouverture : changer un jour ne fait pas sauter la ligne sous le doigt.
   List<String>? order;
 
@@ -65,6 +66,7 @@ class _RecapSheetState extends State<RecapSheet> {
           ..sort((a, b) => a.deadline.compareTo(b.deadline));
         final free = stay.where((t) => !t.runs && !t.parked).toList();
         final parked = stay.where((t) => !t.runs && t.parked).toList();
+        final shelf = store.backlog.where((t) => t.shelved).toList();
         return SafeArea(
           child: SizedBox(
             height: MediaQuery.of(context).size.height * .8,
@@ -79,19 +81,25 @@ class _RecapSheetState extends State<RecapSheet> {
                 child: Segmented({
                   'e': 'Éphémères · ${back.length}',
                   'p': 'Persistantes · ${stay.length}',
+                  'b': 'Backlog · ${shelf.length}',
                 }, tab, (v) => setState(() => tab = v), expand: true),
               ),
               Expanded(
                 child: ListView(
                   key: ValueKey(tab),
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-                  children: tab == 'e'
-                      ? [
-                          if (back.isEmpty) _none(p, 'Aucune tâche ne revient.'),
-                          for (final (t, d) in back) _back(p, t, d),
-                          _plus(p, 'Nouvelle éphémère', true),
-                        ]
-                      : [
+                  children: switch (tab) {
+                    'e' => [
+                        if (back.isEmpty) _none(p, 'Aucune tâche ne revient.'),
+                        for (final (t, d) in back) _back(p, t, d),
+                        _plus(p, 'Nouvelle éphémère', 'e'),
+                      ],
+                    'b' => [
+                        if (shelf.isEmpty) _none(p, 'Rien au backlog.'),
+                        for (final t in shelf) _shelf(p, t),
+                        _plus(p, 'Nouvelle au backlog', 'b'),
+                      ],
+                    _ => [
                           if (stay.isEmpty) _none(p, 'Rien en attente.'),
                           if (dated.isNotEmpty) _head(p, 'Avec une date'),
                           for (final t in dated) _stay(p, t),
@@ -99,8 +107,9 @@ class _RecapSheetState extends State<RecapSheet> {
                           for (final t in free) _stay(p, t),
                           if (parked.isNotEmpty) _head(p, 'Parking'),
                           for (final t in parked) _stay(p, t),
-                          _plus(p, 'Nouvelle persistante', false),
+                          _plus(p, 'Nouvelle persistante', 'p'),
                         ],
+                  },
                 ),
               ),
             ]),
@@ -113,14 +122,14 @@ class _RecapSheetState extends State<RecapSheet> {
       child: Text(s, style: TextStyle(fontSize: 14.5, color: p.sub)));
 
   /// Le petit plus, sous la dernière ligne : il ajoute une tâche de l'onglet qu'on regarde.
-  Widget _plus(Pal p, String tip, bool repeats) => Padding(
+  Widget _plus(Pal p, String tip, String into) => Padding(
         padding: const EdgeInsets.only(top: 10),
         child: Center(
           child: IconButton(
             tooltip: tip,
             onPressed: () {
               HapticFeedback.selectionClick();
-              sheet(context, AddTaskSheet(into: repeats ? 'e' : 'p'));
+              sheet(context, AddTaskSheet(into: into));
             },
             style: IconButton.styleFrom(
                 fixedSize: const Size(44, 44),
@@ -236,9 +245,42 @@ class _RecapSheetState extends State<RecapSheet> {
             visualDensity: VisualDensity.compact,
             icon: Icon(today ? Icons.wb_sunny_rounded : Icons.wb_sunny_outlined,
                 size: 21, color: today ? p.accent : p.sub)),
+        IconButton(
+            onPressed: () {
+              HapticFeedback.selectionClick();
+              store.shelve(t, true);
+            },
+            tooltip: 'Mettre au backlog',
+            visualDensity: VisualDensity.compact,
+            icon: Icon(Icons.archive_outlined, size: 21, color: p.sub)),
       ]),
     ]);
   }
+
+  /// Une tâche du backlog : elle n'est nulle part. Un appui la place dans To do, le soleil
+  /// directement dans Today ; sa fiche la rend éphémère.
+  Widget _shelf(Pal p, Task t) => _card(p, [
+        Row(children: [
+          _name(p, t),
+          if (t.runs) ...[const SizedBox(width: 6), DeadlineChip(t)],
+          IconButton(
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                store.toggleToday(t);
+              },
+              tooltip: 'Mettre dans Today',
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.wb_sunny_outlined, size: 21, color: p.sub)),
+          IconButton(
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                store.shelve(t, false);
+              },
+              tooltip: 'Mettre dans To do',
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.unarchive_outlined, size: 21, color: p.accent)),
+        ]),
+      ]);
 
   Future<void> _pickDate(Task t) async {
     final now = DateTime.now();

@@ -1,18 +1,37 @@
 <script>
   // La saisie rapide d'une tâche : ce qu'il y a à faire, son type, et où elle va. Ouverte par le petit
   // plus du récap, elle sait déjà ce qu'on ajoute (`into`) : une éphémère ('e') choisit ses jours, une
-  // persistante ('p') sa boîte. Comme sur le téléphone (AddTaskSheet, lib/ajout.dart).
-  import { app, ymd, addTask } from './store.svelte.js';
+  // persistante ('p') sa boîte, une tâche du backlog ('b') rien de plus. Ouverte par le plus de
+  // l'historique (`doneOn`, un jour aaaa-mm-jj), elle note une tâche faite ce jour-là, avec son compte.
+  // Comme sur le téléphone (AddTaskSheet, lib/ajout.dart).
+  import { app, ymd, dateOf, addDays, addTask, addDone } from './store.svelte.js';
   import { TYPE_ORDER, TYPES, typeColor } from './types.js';
   import { focusNow } from './focus.js';
 
-  let { into = '', close, said = () => {}, edit = () => {} } = $props();
+  let { into = '', doneOn = null, close, said = () => {}, edit = () => {} } = $props();
   let text = $state('');
   let type = $state('video');
   let box = $state('todo'); // 'today' | 'todo'
   let days = $state([new Date(app.now).getDay() || 7]); // les jours où une éphémère revient
   let need = $state(false); // « Ajouter » pressé alors que rien n'est écrit
   let field = $state(null);
+  let n = $state(1); // ce qu'elle a compté, pour une tâche faite un jour passé
+  const shelf = into === 'b';
+  const past = !!doneOn;
+
+  // Ce qu'on compte en notant après coup ce qui a été fait : les approches d'une sortie dans la rue,
+  // les maximes, les vidéos. Sinon, ce que le type compte d'office.
+  const PAST_UNITS = { drague: 'approches', micro: 'approches', maxime: 'maximes', video: 'vidéos' };
+  const unit = $derived(past ? PAST_UNITS[type] ?? TYPES[type].unit : TYPES[type].unit);
+  const ask = $derived(unit ? `Combien ${/^[aeiouyhâàéèêëîïôûü]/i.test(unit) ? "d'" : 'de '}${unit} ?` : '');
+  // « hier », « le 14 déc. » : le jour où c'est noté fait.
+  const pastDay = $derived.by(() => {
+    if (!past) return '';
+    const now = new Date(app.now);
+    if (doneOn === ymd(addDays(now, -1))) return 'hier';
+    if (doneOn === ymd(now)) return "aujourd'hui";
+    return 'le ' + dateOf(doneOn).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  });
 
   const LETTERS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
   const NAMES = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
@@ -34,19 +53,26 @@
     }
     const title = s[0].toUpperCase() + s.slice(1);
     const back = into === 'e';
-    const today = box === 'today' && !back;
+    const today = box === 'today' && !back && !shelf && !past;
     const day = ymd(new Date(app.now));
-    const t = addTask(title, {
+    const opts = {
       domain: HOMES[type] ?? 'Personnel',
       pickedOn: today ? day : null,
       // Un appel du jour passe devant tout ; un appel à passer un jour attend dans To do.
       call: type === 'appel' && today,
       meta: {
         type,
-        ...(TYPES[type].unit ? { compte: TYPES[type].unit } : {}),
+        ...(unit ? { compte: unit } : {}),
         ...(back ? { repete: 'jours', depuis: day, jours: [...days] } : {}),
+        ...(shelf ? { backlog: true } : {}),
       },
-    });
+    };
+    // Depuis l'historique, la ligne apparaît sous les yeux : rien à annoncer.
+    if (past) {
+      addDone(title, opts, doneOn, n);
+      return close();
+    }
+    const t = addTask(title, opts);
     close();
     if (all) edit(t);
     else said(`${today ? 'Today' : 'To do'} : ${title}`);
@@ -56,7 +82,8 @@
 <svelte:window onkeydown={(e) => e.key === 'Escape' && close()} />
 <div class="veil" onclick={close} role="presentation"></div>
 <form class="card" onsubmit={(e) => { e.preventDefault(); add(false); }}>
-  <h3>✅ {into === 'e' ? 'Nouvelle éphémère' : into === 'p' ? 'Nouvelle persistante' : 'Nouvelle tâche'}</h3>
+  <h3>{past ? `📅 Fait ${pastDay}`
+    : `✅ ${into === 'e' ? 'Nouvelle éphémère' : into === 'p' ? 'Nouvelle persistante' : shelf ? 'Nouvelle au backlog' : 'Nouvelle tâche'}`}</h3>
   <input class="text" class:need bind:this={field} use:focusNow bind:value={text} oninput={() => (need = false)}
     placeholder={need ? "Écris d'abord ta tâche ici" : 'Écris ta tâche ici'} />
   {#if into === 'e'}
@@ -66,7 +93,7 @@
           aria-label={NAMES[i]} title={NAMES[i]}>{l}</button>
       {/each}
     </div>
-  {:else}
+  {:else if !shelf && !past}
     <div class="seg">
       <button type="button" class:on={box === 'today'} onclick={() => (box = 'today')}>Today</button>
       <button type="button" class:on={box === 'todo'} onclick={() => (box = 'todo')}>To do</button>
@@ -79,8 +106,19 @@
       </button>
     {/each}
   </div>
+  {#if past && unit}
+    <div class="count" style="--c: {typeColor(type)}">
+      <span>{ask}</span>
+      <button type="button" disabled={n <= 1} onclick={() => (n = Math.max(1, n - 1))} aria-label="Un de moins" title="Un de moins">−</button>
+      <b>{n}</b>
+      <button type="button" onclick={() => n++} aria-label="Un de plus" title="Un de plus">+</button>
+    </div>
+  {/if}
   <div class="actions">
-    <button type="button" class="btn" onclick={() => add(true)} title="L'ajouter et ouvrir sa fiche">⚙️ Tous les réglages</button>
+    <!-- Une tâche du backlog ou faite un jour passé se règle ensuite depuis sa ligne. -->
+    {#if !shelf && !past}
+      <button type="button" class="btn" onclick={() => add(true)} title="L'ajouter et ouvrir sa fiche">⚙️ Tous les réglages</button>
+    {/if}
     <span class="grow"></span>
     <button type="button" class="btn" onclick={close}>Annuler</button>
     <button class="btn primary">Ajouter</button>
@@ -111,5 +149,11 @@
   .dot { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--c); display: grid; place-items: center;
          font-size: 14px; background: color-mix(in srgb, var(--c) 10%, transparent); }
   .actions { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
+  .count { display: flex; align-items: center; gap: 8px; }
+  .count span { flex: 1; font-weight: 700; color: var(--sub); }
+  .count button { width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--c); color: var(--c);
+                  font-size: 20px; font-weight: 900; line-height: 1; }
+  .count button:disabled { border-color: var(--line); color: var(--line); cursor: default; }
+  .count b { min-width: 44px; text-align: center; font-size: 26px; font-weight: 900; color: var(--c); }
   .grow { flex: 1; }
 </style>
