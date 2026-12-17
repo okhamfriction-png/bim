@@ -5,11 +5,14 @@
   import { app, ymd, addDays, todayTasks, repeats, repeatOf, repeatLabel, repeatDays, repeatKidDays, splitsOnKids,
     nextDue, flipDay, setDeadline, deadlineOf, runs, parked, stays, pressing, toggleToday } from './store.svelte.js';
   import { typeOf, typeIcon, typeColor } from './types.js';
+  import Saisie from './Saisie.svelte';
   import Task from './Task.svelte';
 
   let { close, first = null } = $props(); // `first` : la tâche dont la fiche s'ouvre d'emblée
   let tab = $state(first && !repeats(first) ? 'p' : 'e');
   let editing = $state(first?.id ?? null); // la tâche dont la fiche est ouverte
+
+  let adding = $state(false); // le petit plus, sous la dernière ligne
 
   const now = $derived(new Date(app.now));
   const coming = () => (app.doc.tasks ?? []).filter((t) => !t.deleted && repeats(t))
@@ -35,7 +38,7 @@
   const flip = (t) => (editing = editing === t.id ? null : t.id);
 </script>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && close()} />
+<svelte:window onkeydown={(e) => e.key === 'Escape' && !adding && close()} />
 <div class="veil" onclick={close} role="presentation"></div>
 <div class="panel" role="dialog" aria-label="Récap">
   <div class="head">
@@ -101,8 +104,13 @@
         <p class="vide">Rien en attente.</p>
       {/each}
     {/if}
+    <button class="plus" onclick={() => (adding = true)} title={tab === 'e' ? 'Nouvelle éphémère' : 'Nouvelle persistante'}
+      aria-label={tab === 'e' ? 'Nouvelle éphémère' : 'Nouvelle persistante'}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+    </button>
   </div>
 </div>
+{#if adding}<Saisie into={tab} close={() => (adding = false)} edit={(t) => (editing = t.id)} />{/if}
 
 <style>
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 8; }
@@ -139,5 +147,9 @@
   input[type='date'] { width: 136px; font-size: 13px; font-weight: 700; padding: 4px 6px; }
   input.none { color: var(--sub); font-weight: 500; }
   input.red { color: var(--p0); border-color: var(--p0); }
+  .plus { display: grid; place-items: center; width: 40px; height: 40px; margin: 12px auto 6px; border-radius: 50%;
+          border: 2px solid var(--accent); color: var(--accent); }
+  .plus:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .plus svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
   .vide { color: var(--sub); margin: 12px 6px; }
 </style>

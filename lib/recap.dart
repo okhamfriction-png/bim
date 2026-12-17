@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'ajout.dart';
 import 'models.dart';
 import 'store.dart';
 import 'tout.dart';
@@ -88,6 +89,7 @@ class _RecapSheetState extends State<RecapSheet> {
                       ? [
                           if (back.isEmpty) _none(p, 'Aucune tâche ne revient.'),
                           for (final (t, d) in back) _back(p, t, d),
+                          _plus(p, 'Nouvelle éphémère', true),
                         ]
                       : [
                           if (stay.isEmpty) _none(p, 'Rien en attente.'),
@@ -97,6 +99,7 @@ class _RecapSheetState extends State<RecapSheet> {
                           for (final t in free) _stay(p, t),
                           if (parked.isNotEmpty) _head(p, 'Parking'),
                           for (final t in parked) _stay(p, t),
+                          _plus(p, 'Nouvelle persistante', false),
                         ],
                 ),
               ),
@@ -108,6 +111,25 @@ class _RecapSheetState extends State<RecapSheet> {
   Widget _none(Pal p, String s) => Padding(
       padding: const EdgeInsets.all(12),
       child: Text(s, style: TextStyle(fontSize: 14.5, color: p.sub)));
+
+  /// Le petit plus, sous la dernière ligne : il ajoute une tâche de l'onglet qu'on regarde.
+  Widget _plus(Pal p, String tip, bool repeats) => Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Center(
+          child: IconButton(
+            tooltip: tip,
+            onPressed: () {
+              HapticFeedback.selectionClick();
+              sheet(context, AddTaskSheet(into: repeats ? 'e' : 'p'));
+            },
+            style: IconButton.styleFrom(
+                fixedSize: const Size(44, 44),
+                side: BorderSide(color: p.accent, width: 2),
+                foregroundColor: p.accent),
+            icon: const Icon(Icons.add_rounded, size: 24),
+          ),
+        ),
+      );
 
   Widget _head(Pal p, String s) => Padding(
       padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
@@ -166,11 +188,11 @@ class _RecapSheetState extends State<RecapSheet> {
       ]),
       if (t.repeat == 'jours') ...[
         const SizedBox(height: 4),
-        _days(p, t.repeatDays, c, (d) => store.flipDay(t, d),
+        DayPills(t.repeatDays, c, (d) => store.flipDay(t, d),
             icon: t.splitsOnKids ? Icons.self_improvement_rounded : null),
         if (t.splitsOnKids) ...[
           const SizedBox(height: 6),
-          _days(p, t.repeatKidDays, kidsColor, (d) => store.flipDay(t, d, kids: true),
+          DayPills(t.repeatKidDays, kidsColor, (d) => store.flipDay(t, d, kids: true),
               icon: Icons.family_restroom_rounded),
         ],
         const SizedBox(height: 2),
@@ -181,45 +203,6 @@ class _RecapSheetState extends State<RecapSheet> {
         ),
     ]);
   }
-
-  /// Les sept jours ; l'icône dit de quelles semaines, quand elles diffèrent.
-  Widget _days(Pal p, List<int> on, Color c, ValueChanged<int> flip, {IconData? icon}) =>
-      Row(children: [
-        SizedBox(
-            width: 32, child: icon == null ? null : Icon(icon, size: 19, color: c)),
-        for (var i = 1; i <= 7; i++)
-          Expanded(
-            child: Semantics(
-              button: true,
-              selected: on.contains(i),
-              label: cap(dayNames[i - 1]),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  flip(i);
-                },
-                child: Container(
-                  height: 36,
-                  margin: const EdgeInsets.only(right: 6),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: on.contains(i) ? c.withValues(alpha: .18) : Colors.transparent,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: on.contains(i) ? c : p.line, width: 1.5),
-                  ),
-                  child: ExcludeSemantics(
-                    child: Text(dayLetters[i - 1],
-                        style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w900,
-                            color: on.contains(i) ? p.ink : p.sub)),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ]);
 
   /// Une tâche qui reste : sa date limite, et le soleil qui la met dans Today.
   Widget _stay(Pal p, Task t) {

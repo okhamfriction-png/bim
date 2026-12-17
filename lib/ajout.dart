@@ -56,8 +56,12 @@ class AddButtons extends StatelessWidget {
 
 /// La saisie rapide d'une tâche : ce qu'il y a à faire, son type, et dans quelle boîte elle va.
 /// « Tous les réglages » ouvre la fiche entière (retour, échéance, compte…) avec ce qui est écrit.
+///
+/// Ouverte par le petit plus du récap, elle sait déjà ce qu'on ajoute (`into`) : une éphémère
+/// choisit ses jours, une persistante sa boîte.
 class AddTaskSheet extends StatefulWidget {
-  const AddTaskSheet({super.key});
+  final String into; // 'e' : éphémère, 'p' : persistante, '' : depuis l'ordre du jour
+  const AddTaskSheet({this.into = '', super.key});
   @override
   State<AddTaskSheet> createState() => _AddTaskSheetState();
 }
@@ -68,6 +72,8 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
   bool need = false; // « Ajouter » pressé alors que rien n'est écrit
   String type = 'video';
   String box = 'todo'; // 'today' | 'todo'
+  List<int> days = [DateTime.now().weekday]; // les jours où une éphémère revient
+  bool get repeats => widget.into == 'e';
 
   /// La catégorie d'une tâche posée d'ici, d'après son type.
   static const homes = {
@@ -96,7 +102,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
       return;
     }
     HapticFeedback.mediumImpact();
-    final today = box == 'today';
+    final today = box == 'today' && !repeats;
     store.add(Task(
       title: title,
       domain: homes[type] ?? 'Personnel',
@@ -104,8 +110,14 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
       call: type == 'appel' && today,
       pickedOn: today ? ymd(DateTime.now()) : null,
       source: 'Bim',
-      meta: {'type': type, if (typeUnits[type] != null) 'compte': typeUnits[type]},
+      meta: {
+        'type': type,
+        if (typeUnits[type] != null) 'compte': typeUnits[type],
+        if (repeats) ...{'repete': 'jours', 'depuis': ymd(DateTime.now()), 'jours': days},
+      },
     ));
+    // Depuis le récap, la ligne apparaît sous les yeux : rien à annoncer.
+    if (widget.into.isNotEmpty) return Navigator.pop(context);
     final says = ScaffoldMessenger.of(context);
     Navigator.pop(context);
     says
@@ -120,7 +132,13 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
     final draft = cap(text.text.trim());
     final nav = Navigator.of(context);
     nav.pop();
-    sheet(nav.context, TaskSheet(draft: draft, draftType: type, today: box == 'today'));
+    sheet(
+        nav.context,
+        TaskSheet(
+            draft: draft,
+            draftType: type,
+            today: box == 'today' && !repeats,
+            draftDays: repeats ? days : const []));
   }
 
   @override
@@ -138,8 +156,13 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
           Row(children: [
             Icon(Icons.add_task_rounded, color: p.accent, size: 26),
             const SizedBox(width: 10),
-            const Text('Nouvelle tâche',
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+            Text(
+                switch (widget.into) {
+                  'e' => 'Nouvelle éphémère',
+                  'p' => 'Nouvelle persistante',
+                  _ => 'Nouvelle tâche',
+                },
+                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
           ]),
           const SizedBox(height: 12),
           TextField(
@@ -158,8 +181,16 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                 hintStyle: TextStyle(color: need ? prioColors[0] : p.sub)),
           ),
           const SizedBox(height: 14),
-          Segmented(const {'today': 'Today', 'todo': 'To do'}, box, (v) => setState(() => box = v),
-              expand: true),
+          if (repeats)
+            // Il reste toujours un jour : sans aucun, elle ne reviendrait jamais.
+            DayPills(days, typeColor(type), (d) {
+              final l = days.contains(d) ? (days.toList()..remove(d)) : (days.toList()..add(d));
+              if (l.isNotEmpty) setState(() => days = l..sort());
+            }, indent: false)
+          else
+            Segmented(const {'today': 'Today', 'todo': 'To do'}, box,
+                (v) => setState(() => box = v),
+                expand: true),
           const SizedBox(height: 14),
           Row(children: [
             for (final k in typeOrder)

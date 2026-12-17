@@ -1,6 +1,5 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
@@ -420,6 +419,58 @@ Widget _label(BuildContext c, String s) => Padding(
               fontSize: 12.5, fontWeight: FontWeight.w700, color: Pal.of(c).sub)),
     );
 
+/// Les sept jours de la semaine, qu'on change d'un appui ; l'icône dit de quelles semaines,
+/// quand elles diffèrent (avec ou sans les enfants).
+class DayPills extends StatelessWidget {
+  final List<int> on;
+  final Color color;
+  final ValueChanged<int> flip;
+  final IconData? icon;
+  final bool indent; // aligné sous le nom d'une ligne du récap
+  const DayPills(this.on, this.color, this.flip, {this.icon, this.indent = true, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    return Row(children: [
+      if (indent)
+        SizedBox(width: 32, child: icon == null ? null : Icon(icon, size: 19, color: color)),
+      for (var i = 1; i <= 7; i++)
+        Expanded(
+          child: Semantics(
+            button: true,
+            selected: on.contains(i),
+            label: cap(dayNames[i - 1]),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                HapticFeedback.selectionClick();
+                flip(i);
+              },
+              child: Container(
+                height: 36,
+                margin: EdgeInsets.only(right: !indent && i == 7 ? 0 : 6),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: on.contains(i) ? color.withValues(alpha: .18) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: on.contains(i) ? color : p.line, width: 1.5),
+                ),
+                child: ExcludeSemantics(
+                  child: Text(dayLetters[i - 1],
+                      style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w900,
+                          color: on.contains(i) ? p.ink : p.sub)),
+                ),
+              ),
+            ),
+          ),
+        ),
+    ]);
+  }
+}
+
 /// Création ou modification d'une tâche.
 class TaskSheet extends StatefulWidget {
   final Task? task;
@@ -427,8 +478,14 @@ class TaskSheet extends StatefulWidget {
   // pour aujourd'hui.
   final String draft, draftType;
   final bool today;
+  final List<int> draftDays; // les jours où elle reviendra ; vide : une seule fois
   const TaskSheet(
-      {this.task, this.draft = '', this.draftType = '', this.today = false, super.key});
+      {this.task,
+      this.draft = '',
+      this.draftType = '',
+      this.today = false,
+      this.draftDays = const [],
+      super.key});
   @override
   State<TaskSheet> createState() => _TaskSheetState();
 }
@@ -461,8 +518,9 @@ class _TaskSheetState extends State<TaskSheet> {
   /// Points par unité réglés sur cette tâche ; null : ceux de son type.
   late int? points = widget.task?.ownPoints;
   // Quand la tâche revient : '' (une seule fois), 'jours', 'mois', 'an' ou 'dates'.
-  late String repeat = widget.task?.repeat ?? '';
-  late List<int> days = widget.task?.repeatDays.toList() ?? [DateTime.now().weekday];
+  late String repeat = widget.task?.repeat ?? (widget.draftDays.isEmpty ? '' : 'jours');
+  late List<int> days = widget.task?.repeatDays.toList() ??
+      (widget.draftDays.isEmpty ? [DateTime.now().weekday] : widget.draftDays.toList());
   late List<String> dates = widget.task?.repeatDates.toList() ?? [];
   late List<int> kidDays = widget.task?.repeatKidDays.toList() ?? [];
   late bool splitKids = widget.task?.splitsOnKids ?? false;
