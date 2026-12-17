@@ -1,12 +1,11 @@
 // L'ordre du jour : ce qu'il y a à faire aujourd'hui, de haut en bas et en deux secondes.
 // 1. la date et l'agenda du jour, 2. Today puis To do, deux boîtes qui se referment, 3. la
-// santé, repliée sur la journée. On ajoute par les deux icônes en bas à droite.
+// santé, repliée sur la journée. On ajoute par le « + » à droite des quatre vues.
 // Pas de blocs de priorité, pas de fiche : une tâche tient sur une ligne, et un appui la
 // déplie en lecture.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'ajout.dart';
 import 'evenement.dart';
 import 'google.dart';
 import 'jours.dart';
@@ -437,8 +436,8 @@ class ToutScreen extends StatelessWidget {
   const ToutScreen({super.key});
   @override
   Widget build(BuildContext context) => ListView(
-        // La fin de la liste passe au-dessus des icônes qui flottent, celles d'ajout comprises.
-        padding: EdgeInsets.only(top: 2, bottom: dockSpace + addSpace),
+        // La fin de la liste passe au-dessus des icônes qui flottent.
+        padding: const EdgeInsets.only(top: 2, bottom: dockSpace),
         children: const [
           _NotLinked(),
           _CutQuestion(),
@@ -709,8 +708,8 @@ class _Agenda extends StatelessWidget {
 
 /// 2. LES TÂCHES, en deux boîtes nettes. Today : ce qu'il y a à faire aujourd'hui. To do : ce
 /// qu'il y a à faire à terme. Chacune se referme d'un appui sur son en-tête, et reste comme il
-/// l'a laissée. Les rappels sont dans l'agenda du jour ; on ajoute par les deux icônes qui
-/// flottent en bas à droite (ajout.dart), et tout ce qui est programmé se lit dans le récap
+/// l'a laissée. Les rappels sont dans l'agenda du jour ; on ajoute par le « + » à droite
+/// des quatre vues (ajout.dart), et tout ce qui est programmé se lit dans le récap
 /// (recap.dart).
 class _Journee extends StatelessWidget {
   const _Journee();

@@ -300,7 +300,7 @@ class SemainePanel extends StatelessWidget {
           Icon(Icons.spa_rounded, size: 19, color: santeP),
           const SizedBox(width: 9),
           Expanded(
-              child: Text('Santé  $sante / 35',
+              child: Text('Santé  $sante / ${7 * healthMax * healthNames.length}',
                   style: TextStyle(
                       fontSize: 14.5, fontWeight: FontWeight.w800, color: p.ink))),
         ]),

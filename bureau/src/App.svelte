@@ -1,7 +1,7 @@
 <script>
   import {
     app, sync, ymd, dateOf, addDays, weekStart, valueWeek, valueToday,
-    healthTotal, HEALTH, bonus, BONUS_EVERY, saveUi, valueBetween, kidsWeek, startDay,
+    healthTotal, HEALTH, HEALTH_MAX, bonus, BONUS_EVERY, saveUi, valueBetween, kidsWeek, startDay,
   } from './lib/store.svelte.js';
   import { weekHistory } from './lib/kpi.js';
   import Kpi from './lib/Kpi.svelte';
@@ -9,6 +9,9 @@
   import Panier from './lib/Panier.svelte';
   import Jour from './lib/Jour.svelte';
   import Ajout from './lib/Ajout.svelte';
+  import { appear } from './lib/motion.js';
+  import { typeColor } from './lib/types.js';
+  import { writable, colorOf } from './lib/google.svelte.js';
   import Recap from './lib/Recap.svelte';
   import Agenda from './lib/Agenda.svelte';
   import Settings from './lib/Settings.svelte';
@@ -26,6 +29,10 @@
   // Pas relié : c'est le bandeau en haut de page qui le dit et qui propose de relier.
   let settings = $state(false);
   let notice = $state('');
+  let adding = $state(false); // le choix du « + » est ouvert
+  let plus = $state(null);
+  // Le « + » prend les couleurs de ce qu'il ajoute : tâche, rappel, événement.
+  const plusBg = $derived(`linear-gradient(135deg, var(--accent), ${typeColor('rappel')}${writable().length ? `, ${colorOf(writable()[0].id)}` : ''})`);
   let recap = $state(null); // le récap ouvert : { first? }, la tâche dont la fiche s'ouvre d'emblée
   // Lien collé dans un onglet Bim déjà ouvert : seul le fragment change, la page ne se recharge pas.
   window.addEventListener('hashchange', () => {
@@ -157,20 +164,20 @@
 
   <main>
     {#if show('jour')}
-      <section class="block">
+      <section class="block" in:appear>
         <Jour {said} />
       </section>
     {/if}
 
     {#if show('agenda')}
-      <section class="block">
+      <section class="block" in:appear>
         <div class="head"><div><h2>Agenda</h2><span class="muted">Blocs fixes, dates et rappels</span></div></div>
         <Agenda {said} />
       </section>
     {/if}
 
     {#if show('kpi')}
-      <section class="block">
+      <section class="block" in:appear>
         <div class="head"><div><h2>Tableau de bord</h2><span class="muted">La semaine choisie et les chiffres</span></div></div>
         <div class="scroll">
           <div class="head accent">
@@ -186,7 +193,7 @@
               <small>{kpiBack === 0 ? `+${valueToday()} aujourd'hui · ` : ''}{before == null ? `${kpiBack === 0 ? 'première' : 'Première'} semaine ${sort}` : value > before ? `+${value - before} vs la dernière ${sort}` : `${kpiBack === 0 ? 'dernière' : 'Dernière'} ${sort} : ${before} pts`}</small>
             </div>
             <span class="chip" class:kids>{kids ? '👨‍👧 Avec enfants' : '🧘 Sans enfants'}</span>
-            <span class="chip">🌱 Santé {sante}/{7 * HEALTH.length}</span>
+            <span class="chip">🌱 Santé {sante}/{7 * HEALTH_MAX * HEALTH.length}</span>
           </div>
           <div>
             <Sante sprint={ymd(mon)} />
@@ -197,7 +204,7 @@
     {/if}
 
     {#if show('notes')}
-      <section class="block">
+      <section class="block" in:appear>
         <div class="head"><div><h2>Notes</h2><span class="muted">Courses et coffre chiffré, partagés avec le téléphone</span></div></div>
         <Notes liaison={() => openLiaison('receive')} />
       </section>
@@ -205,8 +212,8 @@
   </main>
 </div>
 
-<!-- Les quatre vues : quatre icônes seules, qui survolent l'écran, comme sur le téléphone.
-     Ni barre ni libellé : le nom de chacune est dans son infobulle. -->
+<!-- Les quatre vues, puis le « + » : des icônes seules, qui survolent l'écran, comme sur le
+     téléphone. Ni barre ni libellé : le nom de chacune est dans son infobulle. -->
 <nav class="dock" aria-label="Vue affichée">
   <button class:on={view === 'jour'} onclick={() => focus('jour')} aria-label="Ordre du jour"
     title="Ordre du jour : l'agenda du jour, Today, To do, la santé">
@@ -221,9 +228,13 @@
   <button class:on={view === 'kpi'} onclick={() => focus('kpi')} aria-label="KPI" title="KPI : la semaine et les chiffres">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 7l-8.5 8.5-5-5L2 17" /><path d="M16 7h6v6" /></svg>
   </button>
+  <button class="add" class:open={adding} bind:this={plus} style="background: {plusBg}" onclick={() => (adding = !adding)}
+    aria-label={adding ? 'Fermer' : 'Ajouter'} aria-expanded={adding} title={adding ? 'Fermer' : 'Ajouter une tâche, un rappel, un événement'}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+  </button>
 </nav>
 
-{#if view === 'jour'}<Ajout {said} edit={(t) => (recap = { first: t })} />{/if}
+<Ajout {said} edit={(t) => (recap = { first: t })} anchor={plus} bind:menu={adding} />
 {#if recap}{#key recap}<Recap first={recap.first} close={() => (recap = null)} />{/key}{/if}
 {#if settings}<Settings close={() => (settings = false)} liaison={openLiaison} />{/if}
 {#if liaison}{#key liaison}<Liaison mode={liaison.mode} code={liaison.code} close={() => (liaison = null)} done={linked} />{/key}{/if}
@@ -270,10 +281,16 @@
   .dock button { pointer-events: auto; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center;
                  color: var(--ink); background: color-mix(in srgb, var(--card) 92%, transparent);
                  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-                 box-shadow: 0 6px 20px rgba(0, 0, 0, .28); transition: transform .12s; }
+                 box-shadow: 0 6px 20px rgba(0, 0, 0, .28);
+                 transition: transform .18s cubic-bezier(.34, 1.56, .64, 1), background-color .26s ease-out, color .26s ease-out; }
   .dock button:hover { transform: translateY(-2px); }
-  .dock button.on { background: var(--accent); color: var(--on-accent); }
+  .dock button.on { background: var(--accent); color: var(--on-accent); transform: scale(1.06); }
   .dock svg { width: 24px; height: 24px; }
+  /* Le « + » : en couleur, il tourne en « × » quand le choix est ouvert. */
+  .dock .add { color: #fff; }
+  .dock .add svg { width: 28px; height: 28px; stroke-width: 2.6; transition: transform .32s cubic-bezier(.34, 1.56, .64, 1); }
+  .dock .add.open svg { transform: rotate(45deg); }
+  @media (prefers-reduced-motion: reduce) { .dock button, .dock .add svg { transition: none; } }
   .grow { flex: 1; }
   .toast {
     position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); z-index: 40; max-width: 80vw;

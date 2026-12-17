@@ -1,7 +1,13 @@
 <script>
+  import { scale } from 'svelte/transition';
+  import { backOut } from 'svelte/easing';
+  import { doux } from './motion.js';
+  // Une coche : un panier. Deux coches : deux paniers.
+  const SIMPLE = 'M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z';
+  const DOUBLE = 'M18 7l-1.41-1.41-6.34 6.34 1.41 1.41L18 7zm4.24-1.41L11.66 16.17 7.48 12l-1.41 1.41L11.66 19l12-12-1.42-1.41zM.41 13.41L6 19l1.41-1.41L1.83 12 .41 13.41z';
   // Santé des sept derniers jours : une fenêtre qui glisse, pas une semaine du lundi au
-  // dimanche. Aujourd'hui en bas, en évidence ; un clic coche une case.
-  import { app, ymd, addDays, health, cycleHealth, HEALTH } from './store.svelte.js';
+  // dimanche. Aujourd'hui en bas, en évidence ; un clic donne un panier, un deuxième en donne deux.
+  import { app, ymd, addDays, health, healthLevel, cycleHealth, HEALTH_MAX, HEALTH } from './store.svelte.js';
 
   const SHORT = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'];
   const today = $derived(new Date(new Date(app.now).setHours(0, 0, 0, 0)));
@@ -10,7 +16,7 @@
   const days = $derived(open ? Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)) : [today]);
   const short = (d) => SHORT[(d.getDay() + 6) % 7];
   const score = $derived(
-    days.reduce((n, d) => n + HEALTH.filter(([k]) => health(ymd(d), k) === true).length, 0),
+    days.reduce((n, d) => n + HEALTH.reduce((m, [k]) => m + healthLevel(ymd(d), k), 0), 0),
   );
   let rule = $state(null);
 </script>
@@ -18,7 +24,7 @@
 <div class="card">
   <button class="top" onclick={() => (open = !open)}>
     <b>🌱 Santé · {open ? '7 derniers jours' : "aujourd'hui"}</b>
-    <span><span class="count">{score}/{days.length * HEALTH.length}</span> {open ? '▴' : '▾'}</span>
+    <span><span class="count">{score}/{days.length * HEALTH_MAX * HEALTH.length}</span> {open ? '▴' : '▾'}</span>
   </button>
   <div class="line head">
     <span></span>
@@ -38,11 +44,13 @@
     <div class="line" class:now={now && open}>
       <span class="day">{now ? "Aujourd'hui" : `${short(day)} ${day.getDate()}`}</span>
       {#each HEALTH as [k, name, color]}
-        {@const v = health(d, k)}
+        {@const v = healthLevel(d, k)}
         <span>
-          <button class="box" style="--c: {color}" class:yes={v === true}
-            aria-label="{name}, {short(day)} {day.getDate()} : {v === true ? 'coché' : 'pas coché'}"
-            onclick={() => cycleHealth(d, k)}>{v === true ? '✓' : ''}</button>
+          <button class="box" style="--c: {color}" class:one={v === 1} class:two={v === 2}
+            aria-label="{name}, {short(day)} {day.getDate()} : {v ? `${v} panier${v > 1 ? 's' : ''}` : 'pas coché'}"
+            onclick={() => cycleHealth(d, k)}>
+            {#key v}{#if v}<svg viewBox="0 0 24 24" aria-hidden="true" in:scale={{ duration: doux(220), start: 0.4, easing: backOut }}><path d={v === 2 ? DOUBLE : SIMPLE} /></svg>{/if}{/key}
+          </button>
         </span>
       {/each}
     </div>
@@ -65,5 +73,9 @@
   .now { background: color-mix(in srgb, #22c55e 10%, transparent); }
   .now .day { font-weight: 900; font-size: 12.5px; }
   .box { width: 30px; height: 30px; border-radius: 9px; border: 2px solid var(--line); font-weight: 900; font-size: 16px; line-height: 1; cursor: pointer; }
-  .box.yes { background: var(--c); border-color: var(--c); color: #fff; }
+  .box { display: grid; place-items: center; padding: 0; background: none; color: var(--c);
+          transition: background-color .22s ease-out, border-color .22s ease-out; }
+  .box.one { background: color-mix(in srgb, var(--c) 18%, transparent); border-color: var(--c); }
+  .box.two { background: var(--c); border-color: var(--c); color: #fff; }
+  .box svg { width: 19px; height: 19px; fill: currentColor; }
 </style>

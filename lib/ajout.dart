@@ -1,6 +1,8 @@
-// Ajouter : les icônes qui flottent en bas à droite de l'ordre du jour, une pour une tâche, une pour
-// un rappel, et une pour un événement Google quand le Mac a le droit d'en écrire. Pas de mot
-// dessus. Chacune ouvre sa saisie.
+// Ajouter : un « + » en couleur à droite des quatre vues. Touché, il ouvre au-dessus de lui une
+// icône pour une tâche, une pour un rappel, et une pour un événement Google quand le Mac a le droit
+// d'en écrire. Pas de mot dessus. Chacune ouvre sa saisie.
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -13,51 +15,190 @@ import 'tout.dart';
 import 'types.dart';
 import 'ui.dart';
 
-/// La hauteur que prennent ces icônes au-dessus de celles du bas.
-double get addSpace => agendas.writable.isEmpty ? 112 : 170;
+/// Les couleurs du « + » : celles de ce qu'il ajoute, tâche, rappel, événement.
+List<Color> addColors(Pal p) => [
+      p.accent,
+      typeColor('rappel'),
+      if (agendas.writable.isNotEmpty) agendas.colorOf('${agendas.writable.first['id']}'),
+    ];
 
-class AddButtons extends StatelessWidget {
-  const AddButtons({super.key});
+/// Le « + » en couleur, à droite des quatre vues. Il ouvre les trois icônes d'ajout au-dessus de lui.
+class AddDockButton extends StatelessWidget {
+  final double size;
+  const AddDockButton({this.size = 52, super.key});
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: 'Ajouter',
+        child: Semantics(
+          button: true,
+          label: 'Ajouter',
+          child: _Plus(size: size, onTap: () => openAdd(context)),
+        ),
+      );
+}
+
+/// Le rond en dégradé, avec son « + » blanc qui tourne en « × » quand le choix est ouvert.
+class _Plus extends StatelessWidget {
+  final double size;
+  final VoidCallback onTap;
+  final Animation<double>? turn;
+  const _Plus({required this.size, required this.onTap, this.turn});
+  @override
+  Widget build(BuildContext context) {
+    final cols = addColors(Pal.of(context));
+    final icon = Icon(Icons.add_rounded, size: size * .58, color: Colors.white);
+    return Material(
+      shape: const CircleBorder(),
+      elevation: 7,
+      shadowColor: const Color(0x66000000),
+      clipBehavior: Clip.antiAlias,
+      child: Ink(
+        decoration: BoxDecoration(
+            gradient: LinearGradient(
+                begin: Alignment.topLeft, end: Alignment.bottomRight, colors: cols)),
+        child: InkWell(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Center(
+                child: turn == null
+                    ? icon
+                    : RotationTransition(
+                        turns: Tween(begin: 0.0, end: .125).animate(
+                            CurvedAnimation(parent: turn!, curve: Curves.easeOutBack)),
+                        child: icon)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Ouvre le choix au-dessus du « + », puis la saisie de ce qu'il a touché.
+Future<void> openAdd(BuildContext context) async {
+  final box = context.findRenderObject() as RenderBox?;
+  if (box == null) return;
+  final at = box.localToGlobal(Offset.zero) & box.size;
+  final pick = await Navigator.of(context).push<String>(PageRouteBuilder(
+    opaque: false,
+    barrierDismissible: false,
+    transitionDuration: const Duration(milliseconds: 320),
+    reverseTransitionDuration: const Duration(milliseconds: 190),
+    pageBuilder: (_, anim, _) => _AddChoice(at: at, anim: anim),
+  ));
+  if (pick == null || !context.mounted) return;
+  switch (pick) {
+    case 'evenement':
+      openEvent(context);
+    case 'rappel':
+      openReminder(context);
+    default:
+      sheet(context, const AddTaskSheet());
+  }
+}
+
+class _AddChoice extends StatelessWidget {
+  final Rect at; // où est le « + » sur l'écran
+  final Animation<double> anim;
+  const _AddChoice({required this.at, required this.anim});
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
-    Widget round(String tip, IconData icon, Color color, VoidCallback onTap) => Tooltip(
-          message: tip,
-          child: Semantics(
-            button: true,
-            label: tip,
-            child: Material(
-              color: p.card,
-              shape: CircleBorder(side: BorderSide(color: color, width: 2)),
-              elevation: 7,
-              shadowColor: const Color(0x66000000),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  onTap();
-                },
-                child: SizedBox(width: 48, height: 48, child: Icon(icon, size: 24, color: color)),
+    final close = Navigator.of(context).pop;
+    final items = [
+      // Du plus proche du pouce au plus loin.
+      ('tache', 'Nouvelle tâche', Icons.add_task_rounded, p.accent),
+      ('rappel', 'Nouveau rappel', Icons.add_alert_rounded, typeColor('rappel')),
+      if (agendas.writable.isNotEmpty)
+        ('evenement', 'Nouvel événement', Icons.edit_calendar_rounded,
+            agendas.colorOf('${agendas.writable.first['id']}')),
+    ];
+    const size = 50.0, gap = 12.0;
+    final veil = CurvedAnimation(parent: anim, curve: Curves.easeOut);
+    return Stack(children: [
+      // Un voile léger et flou : l'écran reste là, juste en retrait. Le toucher referme.
+      Positioned.fill(
+        child: GestureDetector(
+          onTap: () => close(),
+          child: AnimatedBuilder(
+            animation: veil,
+            builder: (_, _) => BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 3 * veil.value, sigmaY: 3 * veil.value),
+              child: ColoredBox(color: Colors.black.withValues(alpha: .22 * veil.value)),
+            ),
+          ),
+        ),
+      ),
+      for (final (i, (key, tip, icon, color)) in items.indexed)
+        Positioned(
+          left: at.center.dx - size / 2,
+          top: at.top - (i + 1) * (size + gap) - 4,
+          child: _Rise(
+            anim: anim,
+            index: i,
+            from: (i + 1) * (size + gap) + 4 + (at.height - size) / 2,
+            child: Tooltip(
+              message: tip,
+              child: Semantics(
+                button: true,
+                label: tip,
+                child: Material(
+                  color: p.card,
+                  shape: CircleBorder(side: BorderSide(color: color, width: 2)),
+                  elevation: 7,
+                  shadowColor: const Color(0x66000000),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      Navigator.of(context).pop(key);
+                    },
+                    child: SizedBox(
+                        width: size, height: size, child: Icon(icon, size: 24, color: color)),
+                  ),
+                ),
               ),
             ),
           ),
-        );
-    return Positioned(
-      right: 14,
-      // Juste au-dessus des quatre vues, sous le pouce.
-      bottom: MediaQuery.paddingOf(context).bottom + 4,
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        if (agendas.writable.isNotEmpty) ...[
-          round('Nouvel événement', Icons.edit_calendar_rounded,
-              agendas.colorOf('${agendas.writable.first['id']}'), () => openEvent(context)),
-          const SizedBox(height: 10),
-        ],
-        round('Nouveau rappel', Icons.add_alert_rounded, typeColor('rappel'),
-            () => openReminder(context)),
-        const SizedBox(height: 10),
-        round('Nouvelle tâche', Icons.add_task_rounded, p.accent,
-            () => sheet(context, const AddTaskSheet())),
-      ]),
+        ),
+      // Le « + » lui-même, devenu « × » : le retoucher referme.
+      Positioned.fromRect(
+        rect: at,
+        child: Tooltip(
+          message: 'Fermer',
+          child: _Plus(size: at.width, onTap: () => close(), turn: anim),
+        ),
+      ),
+    ]);
+  }
+}
+
+/// Une icône qui sort du « + » et monte à sa place, l'une après l'autre, avec un léger rebond.
+class _Rise extends StatelessWidget {
+  final Animation<double> anim;
+  final int index;
+  final double from; // la distance qui la sépare du « + »
+  final Widget child;
+  const _Rise({required this.anim, required this.index, required this.from, required this.child});
+  @override
+  Widget build(BuildContext context) {
+    final start = (index * .1).clamp(0.0, .4);
+    final move = CurvedAnimation(
+        parent: anim,
+        curve: Interval(start, (start + .7).clamp(0, 1), curve: Curves.easeOutBack),
+        reverseCurve: Curves.easeInCubic);
+    final fade = CurvedAnimation(parent: anim, curve: Interval(start, (start + .45).clamp(0, 1)));
+    return AnimatedBuilder(
+      animation: move,
+      builder: (_, c) => Transform.translate(
+        offset: Offset(0, from * (1 - move.value)),
+        child: Transform.scale(scale: .6 + .4 * move.value.clamp(0, 1.2), child: c),
+      ),
+      child: FadeTransition(opacity: fade, child: child),
     );
   }
 }

@@ -1,6 +1,12 @@
 <script>
+  import { scale } from 'svelte/transition';
+  import { backOut } from 'svelte/easing';
+  import { doux } from './motion.js';
+  // Une coche : un panier. Deux coches : deux paniers.
+  const SIMPLE = 'M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z';
+  const DOUBLE = 'M18 7l-1.41-1.41-6.34 6.34 1.41 1.41L18 7zm4.24-1.41L11.66 16.17 7.48 12l-1.41 1.41L11.66 19l12-12-1.42-1.41zM.41 13.41L6 19l1.41-1.41L1.83 12 .41 13.41z';
   // Santé du jour : une ligne par jour de la semaine, à part des points (lib/sante.dart).
-  import { app, ymd, dateOf, addDays, health, cycleHealth, healthTotal, HEALTH } from './store.svelte.js';
+  import { app, ymd, dateOf, addDays, health, healthLevel, cycleHealth, HEALTH_MAX, healthTotal, HEALTH } from './store.svelte.js';
 
   let { sprint } = $props(); // le lundi de la semaine affichée
   const KEYS = HEALTH;
@@ -39,7 +45,7 @@
 <div class="sante">
   <button class="top" onclick={() => (open = !open)} aria-expanded={open}>
     <div><b>🌱 Santé du jour</b></div>
-    <span class="count">Santé : {score}/{7 * KEYS.length} {open ? '▾' : '▸'}</span>
+    <span class="count">Santé : {score}/{7 * HEALTH_MAX * KEYS.length} {open ? '▾' : '▸'}</span>
   </button>
   <div class="nav">
     <button class="arrow" onclick={() => go(-step)} aria-label={open ? 'Semaine précédente' : 'Jour précédent'}>‹</button>
@@ -59,14 +65,16 @@
   {/if}
   {#each shown as day}
     {@const d = ymd(day)}
-    <div class="line" class:now={d === ymd(eve)} class:future={d > today}>
+    <div class="line" class:now={d === ymd(eve)} class:future={d > td}>
       <span class="day">{short(day)} {day.getDate()}</span>
       {#each KEYS as [k, name, color]}
-        {@const v = health(d, k)}
+        {@const v = healthLevel(d, k)}
         <span>
-          <button class="box" style="--c: {color}" class:yes={v === true} disabled={d > today}
-            aria-label="{name}, {short(day)} {day.getDate()} : {v === true ? 'coché' : 'pas coché'}"
-            onclick={() => cycleHealth(d, k)}>{v === true ? '✓' : ''}</button>
+          <button class="box" style="--c: {color}" class:one={v === 1} class:two={v === 2} disabled={d > td}
+            aria-label="{name}, {short(day)} {day.getDate()} : {v ? `${v} panier${v > 1 ? 's' : ''}` : 'pas coché'}"
+            onclick={() => cycleHealth(d, k)}>
+            {#key v}{#if v}<svg viewBox="0 0 24 24" aria-hidden="true" in:scale={{ duration: doux(220), start: 0.4, easing: backOut }}><path d={v === 2 ? DOUBLE : SIMPLE} /></svg>{/if}{/key}
+          </button>
         </span>
       {/each}
     </div>
@@ -93,5 +101,9 @@
   .future { opacity: .35; }
   .box { width: 30px; height: 30px; border-radius: 9px; border: 2px solid var(--line); font-weight: 900; font-size: 16px; line-height: 1; }
   .box:disabled { cursor: default; }
-  .box.yes { background: var(--c); border-color: var(--c); color: #fff; }
+  .box { display: grid; place-items: center; padding: 0; background: none; color: var(--c);
+          transition: background-color .22s ease-out, border-color .22s ease-out; }
+  .box.one { background: color-mix(in srgb, var(--c) 18%, transparent); border-color: var(--c); }
+  .box.two { background: var(--c); border-color: var(--c); color: #fff; }
+  .box svg { width: 19px; height: 19px; fill: currentColor; }
 </style>

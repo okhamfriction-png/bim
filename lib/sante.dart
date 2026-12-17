@@ -1,4 +1,5 @@
-// Santé du jour : cinq cases par jour, comptées à part des points de la semaine.
+// Santé du jour : cinq cases par jour, comptées à part des points de la semaine. Chaque case vaut
+// un panier au premier appui, deux au deuxième.
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -33,30 +34,50 @@ const _mois = [
 
 DateTime _plus(DateTime d, int n) => DateTime(d.year, d.month, d.day + n);
 
-/// Une case : cochée (tenu) ou pas. Une ancienne case « pas tenu » s'affiche comme vide.
+/// Une case : vide, un panier (teintée, une coche) ou deux paniers (pleine, deux coches).
+/// Elle passe de l'un à l'autre en douceur.
 class _Box extends StatelessWidget {
-  final bool? value;
+  final int level;
   final Color color;
   final VoidCallback? onTap;
-  const _Box(this.value, this.color, this.onTap);
+  const _Box(this.level, this.color, this.onTap);
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
-    final on = value == true;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 7),
-        child: Center(
-          child: Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-                color: on ? color : null,
-                borderRadius: BorderRadius.circular(9),
-                border: Border.all(color: on ? color : p.line, width: 2)),
-            child: on ? const Icon(Icons.check_rounded, size: 21, color: Colors.white) : null,
+    return Semantics(
+      button: onTap != null,
+      value: level == 0 ? 'Pas coché' : '$level panier${level > 1 ? 's' : ''}',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                  color: switch (level) {
+                    2 => color,
+                    1 => color.withValues(alpha: .18),
+                    _ => null,
+                  },
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: level > 0 ? color : p.line, width: 2)),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                switchInCurve: Curves.easeOutBack,
+                transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+                child: level == 0
+                    ? const SizedBox.shrink()
+                    : Icon(level == 2 ? Icons.done_all_rounded : Icons.check_rounded,
+                        key: ValueKey(level),
+                        size: level == 2 ? 19 : 21,
+                        color: level == 2 ? Colors.white : color),
+              ),
+            ),
           ),
         ),
       ),
@@ -143,7 +164,7 @@ class _SantePanelState extends State<SantePanel> {
         child: PanelHead('Santé du jour',
             icon: Icons.spa_rounded,
             color: santeP,
-            count: 'Santé : $total/${7 * _keys.length}',
+            count: 'Santé : $total/${7 * healthMax * _keys.length}',
             trailing: Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
                 color: p.sub)),
       ),
@@ -213,7 +234,7 @@ class _SantePanelState extends State<SantePanel> {
                   for (final k in _keys)
                     Expanded(
                       child: _Box(
-                          store.health(d, k.$1),
+                          store.healthLevel(d, k.$1),
                           k.$3,
                           future
                               ? null
@@ -488,7 +509,8 @@ class _Lines extends CustomPainter {
 }
 
 /// Santé des sept derniers jours : une fenêtre qui glisse avec le temps, pas une semaine
-/// du lundi au dimanche. Aujourd'hui en bas, en évidence ; un appui coche une case.
+/// du lundi au dimanche. Aujourd'hui en bas, en évidence ; un appui donne un panier, un deuxième
+/// en donne deux.
 class SanteSept extends StatefulWidget {
   const SanteSept({super.key});
   @override
@@ -508,7 +530,7 @@ class _SanteSeptState extends State<SanteSept> {
     var held = 0;
     for (final d in days) {
       for (final k in _keys) {
-        if (store.health(ymd(d), k.$1) == true) held++;
+        held += store.healthLevel(ymd(d), k.$1);
       }
     }
     return Panel(
@@ -519,7 +541,7 @@ class _SanteSeptState extends State<SanteSept> {
         child: PanelHead(open ? 'Santé · 7 derniers jours' : 'Santé · aujourd\'hui',
             icon: Icons.spa_rounded,
             color: santeP,
-            count: '$held/${days.length * _keys.length}',
+            count: '$held/${days.length * healthMax * _keys.length}',
             trailing: Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
                 size: 22, color: p.sub)),
       ),
@@ -548,15 +570,20 @@ class _SanteSeptState extends State<SanteSept> {
               child: Row(children: [
                 SizedBox(
                   width: 62,
-                  child: Text(now ? 'Aujourd\'hui' : '${_short[day.weekday - 1]} ${day.day}',
-                      style: TextStyle(
-                          fontSize: now ? 12.5 : 14.5,
-                          fontWeight: now ? FontWeight.w900 : FontWeight.w600,
-                          color: p.ink)),
+                  // « Aujourd'hui » tient sur une ligne, quitte à rapetisser un peu.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(now ? 'Aujourd\'hui' : '${_short[day.weekday - 1]} ${day.day}',
+                        style: TextStyle(
+                            fontSize: now ? 12.5 : 14.5,
+                            fontWeight: now ? FontWeight.w900 : FontWeight.w600,
+                            color: p.ink)),
+                  ),
                 ),
                 for (final k in _keys)
                   Expanded(
-                    child: _Box(store.health(d, k.$1), k.$3, () {
+                    child: _Box(store.healthLevel(d, k.$1), k.$3, () {
                       HapticFeedback.selectionClick();
                       store.cycleHealth(d, k.$1);
                       setState(() {});

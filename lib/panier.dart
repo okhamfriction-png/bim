@@ -18,7 +18,7 @@ class _PanierOverlayState extends State<PanierOverlay> with SingleTickerProvider
   int? prev, prevH;
   String text = '';
 
-  /// Cases Santé tenues dans la semaine en cours.
+  /// Paniers santé de la semaine en cours : un par appui sur une case.
   int get _health => store.healthIn(ymd(store.weekStart)).values.fold(0, (a, b) => a + b);
 
   void _watch() {

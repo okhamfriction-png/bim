@@ -249,17 +249,17 @@ class _ShellState extends State<Shell> {
                 ),
                 const ConsignesBanner(),
                 Expanded(
-                  child: Stack(children: [
-                    IndexedStack(index: tab, children: [
-                    // Non const : chaque écran se redessine quand le store change.
-                    ToutScreen(key: const ValueKey('tout')),
-                    AgendaScreen(key: const ValueKey('agenda')),
-                    NotesScreen(key: const ValueKey('notes')),
-                    KpiPage(key: const ValueKey('kpi'), tab: true),
+                  // Changer de vue : la nouvelle apparaît en fondu, à peine agrandie.
+                  child: Arrive(
+                    index: tab,
+                    child: IndexedStack(index: tab, children: [
+                      // Non const : chaque écran se redessine quand le store change.
+                      ToutScreen(key: const ValueKey('tout')),
+                      AgendaScreen(key: const ValueKey('agenda')),
+                      NotesScreen(key: const ValueKey('notes')),
+                      KpiPage(key: const ValueKey('kpi'), tab: true),
                     ]),
-                    // Ajouter une tâche, un rappel : deux icônes, en bas à droite.
-                    if (tab == 0) const AddButtons(),
-                  ]),
+                  ),
                 ),
               ]),
             ),
@@ -267,14 +267,17 @@ class _ShellState extends State<Shell> {
           const Positioned.fill(child: PanierOverlay()),
           ]),
         ),
-        // Les quatre vues : quatre icônes qui survolent l'écran, les mêmes qu'au bureau.
+        // Les quatre vues et le « + » : des icônes qui survolent l'écran, les mêmes qu'au bureau.
         bottomNavigationBar: SafeArea(
           top: false,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
             child: Center(
               heightFactor: 1,
-              child: _Dock(index: tab, onTap: (i) => setState(() => tab = i)),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: _Dock(index: tab, onTap: (i) => setState(() => tab = i)),
+              ),
             ),
           ),
         ),
@@ -283,7 +286,7 @@ class _ShellState extends State<Shell> {
   }
 }
 
-/// Les quatre vues de l'appli, en icônes dans une pastille flottante.
+/// Les quatre vues de l'appli, chacune sur son rond, et le « + » qui ajoute.
 class _Dock extends StatelessWidget {
   final int index;
   final ValueChanged<int> onTap;
@@ -299,7 +302,8 @@ class _Dock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
-    // Pas de barre ni de bloc : chaque icône est seule sur son rond, posée sur l'écran.
+    // Pas de barre ni de bloc : chaque icône est seule sur son rond, posée sur l'écran. Le rond
+    // choisi se colore en douceur, sans saut.
     return Row(mainAxisSize: MainAxisSize.min, children: [
       for (final (i, (icon, label)) in _items.indexed)
         Padding(
@@ -310,28 +314,71 @@ class _Dock extends StatelessWidget {
               button: true,
               selected: i == index,
               label: label,
-              child: Material(
-                color: i == index ? p.accent : p.card.withValues(alpha: .94),
-                shape: CircleBorder(
-                    side: BorderSide(color: i == index ? Colors.transparent : p.line)),
-                elevation: 7,
-                shadowColor: const Color(0x66000000),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    onTap(i);
-                  },
-                  child: SizedBox(
-                    width: 52,
-                    height: 52,
-                    child: Icon(icon, size: 25, color: i == index ? p.onAccent : p.ink),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: i == index ? 1 : 0),
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOutCubic,
+                builder: (_, t, _) => Transform.scale(
+                  scale: 1 + .06 * t,
+                  child: Material(
+                    color: Color.lerp(p.card.withValues(alpha: .94), p.accent, t),
+                    shape: CircleBorder(
+                        side: BorderSide(color: p.line.withValues(alpha: 1 - t))),
+                    elevation: 7,
+                    shadowColor: const Color(0x66000000),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        onTap(i);
+                      },
+                      child: SizedBox(
+                        width: 52,
+                        height: 52,
+                        child: Icon(icon, size: 25, color: Color.lerp(p.ink, p.onAccent, t)),
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
           ),
         ),
+      const Padding(padding: EdgeInsets.only(left: 16), child: AddDockButton()),
     ]);
   }
+}
+
+/// La vue qui arrive : un fondu court, à peine agrandie, comme sur un iPhone. Celle qu'on quitte
+/// garde tout (défilement, saisie en cours) : seul l'affichage change.
+class Arrive extends StatefulWidget {
+  final int index;
+  final Widget child;
+  const Arrive({required this.index, required this.child, super.key});
+  @override
+  State<Arrive> createState() => _ArriveState();
+}
+
+class _ArriveState extends State<Arrive> with SingleTickerProviderStateMixin {
+  late final c = AnimationController(vsync: this, duration: const Duration(milliseconds: 280), value: 1);
+  late final t = CurvedAnimation(parent: c, curve: Curves.easeOutCubic);
+
+  @override
+  void didUpdateWidget(Arrive old) {
+    super.didUpdateWidget(old);
+    if (old.index != widget.index && !MediaQuery.disableAnimationsOf(context)) c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+        opacity: t,
+        child: ScaleTransition(
+            scale: Tween(begin: .985, end: 1.0).animate(t), child: widget.child),
+      );
 }

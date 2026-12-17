@@ -868,9 +868,18 @@ export function remindersNow() {
 // Une fiche par date, rangée avec les rappels pour suivre la même synchro ; sans date d'agenda,
 // elle ne s'affiche nulle part ailleurs. `p` (physique) et `m` (mentale) : true, false ou null.
 const healthOf = (day) => (sched().events ?? []).find((e) => e.sante === day && !e.deleted);
+/** Tenu ou pas : true dès le premier niveau. */
 export const health = (day, k) => healthOf(day)?.[k] ?? null;
+/** Les paniers d'une case santé tenue au mieux. */
+export const HEALTH_MAX = 2;
+/** Le niveau d'une case : 0, 1 ou 2 paniers. Le second est noté à part (`p2`…) : une version
+ *  plus ancienne de l'appli y lit toujours « tenu ». Comme lib/store.dart. */
+export const healthLevel = (day, k) => {
+  const e = healthOf(day);
+  return e?.[k] !== true ? 0 : e[`${k}2`] === true ? 2 : 1;
+};
 export const healthDays = () => (sched().events ?? []).filter((e) => e.sante && !e.deleted).map((e) => e.sante).sort();
-/** Un appui coche la case, un autre la décoche. */
+/** Un appui : un panier. Un deuxième : deux paniers. Un troisième efface la case. */
 export function cycleHealth(day, k) {
   const sc = (app.doc.schedule ??= {});
   let e = healthOf(day);
@@ -881,8 +890,12 @@ export function cycleHealth(day, k) {
     }];
     e = sc.events.at(-1);
   }
-  const v = e[k] ?? null;
-  e[k] = v === true ? null : true; // coché ou pas coché, rien d'autre
+  const n = healthLevel(day, k);
+  if (n === 1) e[`${k}2`] = true;
+  else {
+    e[k] = n === 0 ? true : null;
+    delete e[`${k}2`];
+  }
   touchReminder(e);
 }
 /** Colonnes de la santé du jour : [clé enregistrée, libellé, couleur, icône de la colonne]. */
@@ -894,12 +907,12 @@ export const HEALTH = [
   ['l', 'Lecture', '#0ea5e9', '📖', 'Lire dans la journée, même quelques pages.'],
   ['t', 'Téléphone', '#14b8a6', '📱', 'Téléphone tenu : pas de scroll sans raison, pas de téléphone au lit.'],
 ];
-/** Cases tenues dans la semaine du sprint, par colonne : 7 chacune au plus. */
+/** Paniers santé de la semaine du sprint, par colonne : 7 jours à 2 paniers, 14 au plus. */
 export function healthIn(sprint) {
   const out = Object.fromEntries(HEALTH.map(([k]) => [k, 0]));
   for (let i = 0; i < 7; i++) {
     const d = ymd(addDays(dateOf(sprint), i));
-    for (const [k] of HEALTH) if (health(d, k) === true) out[k]++;
+    for (const [k] of HEALTH) out[k] += healthLevel(d, k);
   }
   return out;
 }

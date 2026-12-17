@@ -17,6 +17,9 @@ final store = Store();
 
 /// État de l'appli : backlog, blocs fixes, sauvegarde locale et synchro GitHub.
 /// Colonnes de la santé du jour : clé enregistrée → libellé.
+/// Les paniers d'une case santé tenue au mieux.
+const healthMax = 2;
+
 const healthNames = {
   'p': 'Santé physique',
   'm': 'Santé mentale',
@@ -1581,9 +1584,18 @@ class Store extends ChangeNotifier {
   Map<String, dynamic>? _healthOf(String day) =>
       schedule.events.where((e) => e['sante'] == day && e['deleted'] != true).firstOrNull;
 
+  /// Tenu ou pas : true dès le premier niveau.
   bool? health(String day, String k) => _healthOf(day)?[k] as bool?;
 
-  /// Un appui coche la case, un autre la décoche.
+  /// Le niveau d'une case : 0 (rien), 1 (un panier) ou 2 (deux paniers). Le second est noté à
+  /// part, `p2`, `m2`… : une version plus ancienne de l'appli y lit toujours « tenu », sans buter.
+  int healthLevel(String day, String k) {
+    final e = _healthOf(day);
+    if (e?[k] != true) return 0;
+    return e?['${k}2'] == true ? 2 : 1;
+  }
+
+  /// Un appui : un panier. Un deuxième : deux paniers. Un troisième efface la case.
   void cycleHealth(String day, String k) {
     var e = _healthOf(day);
     if (e == null) {
@@ -1593,26 +1605,34 @@ class Store extends ChangeNotifier {
       };
       schedule.events.add(e);
     }
-    final v = e[k];
-    e[k] = v == true ? null : true; // coché ou pas coché, rien d'autre
+    switch (healthLevel(day, k)) {
+      case 0:
+        e[k] = true;
+        e.remove('${k}2');
+      case 1:
+        e['${k}2'] = true;
+      default:
+        e[k] = null;
+        e.remove('${k}2');
+    }
     e['at'] = nowMs();
     _saveSchedule();
   }
 
-  /// Cases tenues dans la semaine du sprint, par colonne : 7 chacune au plus.
+  /// Paniers santé de la semaine du sprint, par colonne : 7 jours à 2 paniers, 14 au plus.
   Map<String, int> healthIn(String sprint) {
     final d0 = dateOf(sprint);
     final out = {for (final k in healthNames.keys) k: 0};
     for (var i = 0; i < 7; i++) {
       final d = ymd(DateTime(d0.year, d0.month, d0.day + i));
       for (final k in healthNames.keys) {
-        if (health(d, k) == true) out[k] = out[k]! + 1;
+        out[k] = out[k]! + healthLevel(d, k);
       }
     }
     return out;
   }
 
-  /// Total des cases tenues dans la semaine du sprint.
+  /// Total des paniers santé de la semaine du sprint.
   int healthTotal(String sprint) => healthIn(sprint).values.fold(0, (a, b) => a + b);
 
   /// Heure de fin choisie pour le bloc raccourci par une date ponctuelle.
