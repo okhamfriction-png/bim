@@ -24,6 +24,20 @@
         "bureau/dist"
       ],
       "port": 8798
+    },
+    {
+      "name": "bim-essai",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8795",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "build/essai"
+      ],
+      "port": 8795
     }
   ]
 }

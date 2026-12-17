@@ -4,10 +4,13 @@
     remindersOn, remindersNow, toggleReminder,
   } from './store.svelte.js';
   import Rappel from './Rappel.svelte';
+  import Evenement from './Evenement.svelte';
+  import { googleOn, colorOf } from './google.svelte.js';
   import { genreOf } from './types.js';
 
   let { said = () => {} } = $props();
   let editing = $state(null); // { event } ou { day } : la fiche de rappel ouverte
+  let shown = $state(null); // l'événement Google dont on lit le détail
   const due = $derived(remindersNow());
   const fmtDue = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'numeric' });
   const overdue = (e) => !e.done && (e.date < ymd(today) || e.start <= today.getHours() * 60 + today.getMinutes());
@@ -80,6 +83,9 @@
     {#each days as d}
       <span class="dh" class:today={ymd(d) === ymd(today)}>
         {DAYS[(d.getDay() + 6) % 7]} <b>{d.getDate()}</b>
+        {#each googleOn(d).filter((e) => e.j) as e}
+          <button class="allday" style="background: {colorOf(e.a)}" title={e.t} onclick={() => (shown = e)}>{e.t}</button>
+        {/each}
       </span>
     {/each}
   </div>
@@ -111,6 +117,13 @@
             </div>
           {/if}
         {/each}
+        <!-- Google : posés en retrait, pour que le créneau qu'ils recouvrent se voie encore. -->
+        {#each googleOn(d).filter((e) => !e.j) as e}
+          <button class="ev g" class:wide={!week} title="{hm(e.s)} – {hm(e.e)} · {e.t}" onclick={() => (shown = e)}
+            style="top: {top(e.s)}px; height: {Math.max(22, ((e.e - e.s) / 60) * PX - 2)}px; background: {colorOf(e.a)}">
+            <b>{e.t}</b><small>{hm(e.s)} – {hm(e.e)}</small>
+          </button>
+        {/each}
         {#each remindersOn(d) as e (e.id)}
           <button class="rap" class:done={e.done} style="top: {top(e.start)}px; background: {genreOf(e).color}"
             title="{hm(e.start)} · {e.label} · {genreOf(e).name}"
@@ -125,6 +138,7 @@
 </div>
 
 {#if editing}{#key editing}<Rappel event={editing.event} day={editing.day} close={() => (editing = null)} done={said} />{/key}{/if}
+{#if shown}<Evenement event={shown} close={() => (shown = null)} />{/if}
 
 <style>
   .bell { font-weight: 800; }
@@ -171,6 +185,11 @@
     position: absolute; left: 3px; right: 3px; border-radius: 8px; color: #fff; padding: 3px 6px;
     overflow: hidden; display: flex; flex-direction: column; line-height: 1.2; z-index: 1;
   }
+  .ev.g { left: 22px; text-align: left; border: 1.5px solid var(--card); }
+  .ev.g.wide { left: 38%; }
+  .ev.g b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+  .allday { display: block; width: calc(100% - 6px); margin: 4px 3px 0; padding: 1px 6px; border-radius: 6px; color: #fff;
+            font-size: 11.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ev b { font-size: 12.5px; }
   .ev small { font-size: 11px; opacity: .9; }
   .hint { position: absolute; left: 0; right: 0; border-top: 2px dashed #ec4899; z-index: 1; }

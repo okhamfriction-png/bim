@@ -3,9 +3,12 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show EditableText, FocusManager;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'google.dart';
+import 'jours.dart';
 import 'models.dart';
 import 'notifs.dart';
 import 'types.dart';
@@ -87,10 +90,14 @@ class Store extends ChangeNotifier {
       } catch (_) {}
     }
     _purge();
+    _newDay();
     await loadWidgetConfig();
-    Timer.periodic(const Duration(seconds: 30), (_) => notifyListeners());
+    Timer.periodic(const Duration(seconds: 30), (_) {
+      _newDay();
+      notifyListeners();
+    });
     Timer.periodic(const Duration(seconds: 90), (_) => sync());
-    _feedWidget();
+    feedWidget();
     sync();
   }
 
@@ -459,8 +466,9 @@ class Store extends ChangeNotifier {
   /// et repartent le soir (le micro-trottoir du jour), et les persistantes, qui restent tant
   /// qu'elles ne sont pas faites (la compta). Rien n'attend ailleurs : il n'y a pas de
   /// « plus tard ». Ce qui est fait s'en va aussitôt : on le retrouve dans l'historique.
-  /// Les appels passent devant, puis ce qui revient, puis ce qui a une date, par échéance,
-  /// puis le reste ; le parking ferme la marche.
+  /// D'abord Today : les appels, ce qui arrive à échéance, ce qui revient, ce qu'il a mis dans
+  /// sa journée. Puis To do : ce qui a une date, par échéance, puis le reste ; le parking ferme
+  /// la marche. `stays` dit de quel côté est une tâche.
   List<Task> todayTasks([DateTime? day]) {
     final d = day ?? DateTime.now();
     final back = <Task>[];
@@ -482,7 +490,49 @@ class Store extends ChangeNotifier {
       return _order(a, b);
     });
     rep.sort(_order);
-    return [...back.where((t) => t.call), ...rep, ...back.where((t) => !t.call)];
+    final now = back.where((t) => !stays(t));
+    return [
+      ...now.where((t) => t.call || pressing(t)),
+      ...rep,
+      ...now.where((t) => !t.call && !pressing(t)),
+      ...back.where(stays),
+    ];
+  }
+
+  /// Son dernier jour est là, ou passé.
+  static bool pressing(Task t) => t.runs && t.daysLeft(DateTime.now()) <= 0;
+
+  /// Today ou To do ? Today : ce qui revient ce jour-là, un appel, ce qui arrive à échéance, et
+  /// ce qu'il a mis lui-même dans sa journée. To do : tout le reste, à faire à terme. Une tâche
+  /// mise dans la journée et pas faite retourne d'elle-même dans To do le lendemain.
+  static bool stays(Task t) => !t.repeats && !t.call && !t.pickedToday && !pressing(t);
+
+  /// Le prochain jour où une tâche qui revient est attendue, aujourd'hui compris si elle n'est
+  /// pas faite. Null : elle ne revient plus (ses dates sont toutes passées).
+  DateTime? nextDue(Task t) {
+    final n = DateTime.now();
+    for (var i = 0; i <= 366; i++) {
+      final d = DateTime(n.year, n.month, n.day + i);
+      if (t.dueOn(d, kids: kidsOn(d)) && !(i == 0 && isDone(t, d))) return d;
+    }
+    return null;
+  }
+
+  /// Ajoute ou retire un jour de la semaine à une tâche qui revient ; `kids` : ceux des
+  /// semaines avec les enfants. Il en reste toujours un : sans aucun jour, elle ne reviendrait
+  /// plus, sans que rien ne le dise.
+  void flipDay(Task t, int day, {bool kids = false}) {
+    final l = (kids ? t.repeatKidDays : t.repeatDays).toList();
+    l.contains(day) ? l.remove(day) : l.add(day);
+    if (l.isEmpty) return;
+    t.meta[kids ? 'joursAvec' : 'jours'] = l..sort();
+    touch(t);
+  }
+
+  /// Pose la date limite d'une tâche (aaaa-mm-jj), ou la retire (vide).
+  void setDeadline(Task t, String day) {
+    day.length == 10 ? t.meta['avant'] = day : t.meta.remove('avant');
+    touch(t);
   }
 
   /// Met une tâche dans la journée, ou l'en retire.
@@ -504,6 +554,52 @@ class Store extends ChangeNotifier {
   /// si elle en a : les cases d'un jour passé ne sont pas gardées, seul son compte l'est.
   bool _bySubs(Task t, DateTime d) =>
       t.repeats && t.subs.isNotEmpty && ymd(d) == ymd(DateTime.now());
+
+  /// Les vidéos d'un jour passé, elles, sont gardées une par une : on peut encore les cocher.
+  bool _pastSubs(Task t, DateTime d) =>
+      t.blankDaily && ymd(d).compareTo(ymd(DateTime.now())) < 0;
+
+  /// Range les cases d'un jour passé, et le compte de ce jour-là avec.
+  void _keepDay(Task t, DateTime day, List<Sub> l) {
+    t.keepSubs(day, l);
+    final d = ymd(day);
+    final n = l.where((s) => s.done).length;
+    final days = t.doneDays.toList()..remove(d);
+    if (n > 0) days.add(d);
+    t.meta['faits'] = days;
+    if (t.counts) {
+      final m = t.counted;
+      n > 0 ? m[d] = n : m.remove(d);
+      t.meta['nombres'] = m;
+    }
+    t.status = 'todo';
+    touch(t);
+  }
+
+  /// Coche ou décoche la vidéo `i` d'un jour passé, depuis l'historique.
+  void togglePastSub(Task t, int i, DateTime day) {
+    final l = t.subsOn(day);
+    if (i >= l.length) return;
+    l[i].done = !l[i].done;
+    _keepDay(t, day, l);
+  }
+
+  /// Un jour passé : les `n` premières vidéos cochées, celles qui le sont déjà d'abord.
+  void _tickPast(Task t, DateTime day, int n) {
+    final l = t.subsOn(day);
+    var left = n.clamp(0, l.length).toInt() - l.where((s) => s.done).length;
+    for (final s in left > 0 ? l : l.reversed) {
+      if (left == 0) break;
+      if (left > 0 && !s.done) {
+        s.done = true;
+        left--;
+      } else if (left < 0 && s.done) {
+        s.done = false;
+        left++;
+      }
+    }
+    _keepDay(t, day, l);
+  }
 
   /// Ce que disent les sous-tâches du jour : ce qui est coché est compté, et la journée est
   /// tenue dès la première si la tâche compte, quand tout est coché sinon.
@@ -564,6 +660,10 @@ class Store extends ChangeNotifier {
       touch(t);
       return;
     }
+    if (_pastSubs(t, day ?? DateTime.now())) {
+      _tickPast(t, day!, t.doneDay(day) ? 0 : t.subsOn(day).length);
+      return;
+    }
     final d = ymd(day ?? DateTime.now());
     final days = t.doneDays.toList();
     if (days.contains(d)) {
@@ -584,6 +684,10 @@ class Store extends ChangeNotifier {
     if (_bySubs(t, day ?? DateTime.now())) {
       _tickSubs(t, n);
       touch(t);
+      return;
+    }
+    if (_pastSubs(t, day ?? DateTime.now())) {
+      _tickPast(t, day!, n);
       return;
     }
     final d = ymd(day ?? DateTime.now());
@@ -671,27 +775,48 @@ class Store extends ChangeNotifier {
       ..sort((a, b) => b.doneAt!.compareTo(a.doneAt!));
   }
 
-  /// L'historique : tout ce qui a été fait, le plus récent d'abord. Une tâche simple y entre
-  /// le jour où elle est terminée ; une tâche qui revient, chaque jour où elle a été tenue,
-  /// avec ce qu'il y a compté. C'est là que part ce qui quitte le To do.
-  List<Done> history({int days = 90}) {
+  /// L'historique, de `from` à `to` compris, le plus récent d'abord. Ce qui a été fait : une
+  /// tâche simple y entre le jour où elle est terminée ; une tâche qui revient, chaque jour où
+  /// elle a été tenue, avec ce qu'il y a compté. Et ce qui ne l'a pas été : les tâches
+  /// attendues un jour passé et restées sans coche (`kept` faux), en tête de leur journée avec
+  /// ce qui n'est fait qu'en partie (`part` : deux vidéos sur quatre). Aujourd'hui n'en compte
+  /// pas : la journée n'est pas finie, elles sont dans le To do.
+  List<Done> history({DateTime? from, DateTime? to}) {
     final n = DateTime.now();
-    final from = ymd(DateTime(n.year, n.month, n.day - days));
+    final today = DateTime(n.year, n.month, n.day);
+    final a = from == null ? '' : ymd(from), z = ymd(to ?? today);
+    bool inside(String d) => d.length == 10 && d.compareTo(a) >= 0 && d.compareTo(z) <= 0;
     final out = <Done>[];
     for (final t in tasks) {
       if (t.deleted) continue;
       final c = unitPoints(t);
       if (t.repeats || t.counts) {
         final m = t.counted;
-        for (final d in {...m.keys, ...t.doneDays}) {
-          if (d.length != 10 || d.compareTo(from) < 0) continue;
+        final held = {
+          for (final d in {...m.keys, ...t.doneDays})
+            if ((t.counts ? (m[d] ?? 1) : 1) > 0) d
+        };
+        for (final d in held.where(inside)) {
           final units = t.counts ? (m[d] ?? 1) : 1;
-          if (units > 0) out.add(Done(t, d, _noon(d), t.counts ? units : 0, units * c));
+          final day = dateOf(d);
+          out.add(Done(t, d, _noon(d), t.counts ? units : 0, units * c,
+              part: t.blankDaily &&
+                  (day == today || t.keptOn(day)) &&
+                  units < t.subsOn(day).length));
+        }
+        if (!t.repeats) continue;
+        final born = t.repeatFrom;
+        var d = DateTime(born.year, born.month, born.day);
+        if (from != null && from.isAfter(d)) d = DateTime(from.year, from.month, from.day);
+        for (; d.isBefore(today) && ymd(d).compareTo(z) <= 0; d = DateTime(d.year, d.month, d.day + 1)) {
+          final day = ymd(d);
+          if (held.contains(day) || !t.dueOn(d, kids: kidsOn(d))) continue;
+          out.add(Done(t, day, _noon(day), 0, 0, kept: false));
         }
       } else if (t.status == 'done') {
         final at = t.doneAt ?? t.updatedAt;
         final d = ymd(DateTime.fromMillisecondsSinceEpoch(at));
-        if (d.compareTo(from) < 0) continue;
+        if (!inside(d)) continue;
         var units = 0;
         for (final (_, u) in _deliveries(t)) {
           units += u;
@@ -702,7 +827,10 @@ class Store extends ChangeNotifier {
     return out
       ..sort((a, b) {
         final r = b.day.compareTo(a.day);
-        return r != 0 ? r : b.at.compareTo(a.at);
+        if (r != 0) return r;
+        if (a.whole != b.whole) return a.whole ? 1 : -1;
+        final at = b.at.compareTo(a.at);
+        return at != 0 ? at : _order(a.task, b.task);
       });
   }
 
@@ -816,7 +944,7 @@ class Store extends ChangeNotifier {
   /// Résumé lu par le widget d'écran d'accueil Android : le To do (ce qui reste à faire
   /// aujourd'hui, dans l'ordre de l'appli) et l'agenda des 14 prochains jours (le widget
   /// choisit la ligne du jour).
-  Future<void> _feedWidget() async {
+  Future<void> feedWidget() async {
     if (kIsWeb) return;
     String h(int m) => m % 60 == 0 ? '${m ~/ 60} h' : '${m ~/ 60} h ${(m % 60).toString().padLeft(2, '0')}';
     // Ce qui reste à faire, comme sur l'ordre du jour : le widget filtre ensuite les
@@ -832,12 +960,14 @@ class Store extends ChangeNotifier {
         for (final o in schedule.occs(d)) (o.start, o.end, schedule.labelOf(o)),
         for (final e in schedule.eventsOn(d))
           ((e['start'] as num).toInt(), 24 * 60, '${e['label']}'),
+        for (final e in agendas.on(d))
+          (e['j'] == true ? -1 : (e['s'] as num).toInt(), (e['e'] as num).toInt(), '${e['t']}'),
         for (final b in schedule.hints(d)) (b.start, b.start, b.label),
       ]..sort((a, b) => a.$1.compareTo(b.$1));
       days[ymd(d)] = {
         'week': schedule.nameOf(w),
         'kids': schedule.nameOf(w).toLowerCase().contains('avec'),
-        'lines': [for (final l in lines) {'h': h(l.$1), 'end': l.$2, 'l': l.$3}],
+        'lines': [for (final l in lines) {'h': l.$1 < 0 ? 'Journée' : h(l.$1), 'end': l.$2, 'l': l.$3}],
       };
     }
     await _prefs.setString(
@@ -855,6 +985,7 @@ class Store extends ChangeNotifier {
                 'k': t.kindOf,
                 'call': t.call,
                 'ty': typeOf(t),
+                if (stays(t)) 'stay': true, // To do : sous le trait, Today au-dessus
                 // Le compte du jour d'une tâche qui compte : « 1/15 », « 2/4 ».
                 if (t.counts)
                   'n': '${t.countOn(now)}${t.countGoal > 0 ? '/${t.countGoal}' : ''}',
@@ -870,7 +1001,7 @@ class Store extends ChangeNotifier {
   void _changed() {
     notifyListeners();
     _prefs.setString('doc', Doc(tasks, schedule).encode());
-    _feedWidget();
+    feedWidget();
     _debounce?.cancel();
     _debounce = Timer(const Duration(seconds: 2), sync);
   }
@@ -1261,6 +1392,7 @@ class Store extends ChangeNotifier {
       ..rank = t.rank + .5;
     c.meta.remove('reports');
     c.meta.remove('reporteDe');
+    c.meta.remove('passe'); // l'historique reste à l'originale
     tasks.add(c);
     _changed();
     return c;
@@ -1501,6 +1633,39 @@ class Store extends ChangeNotifier {
     _saveSchedule();
   }
 
+  /// Est-il en train d'écrire dans un champ ?
+  bool get _typing {
+    try {
+      final c = FocusManager.instance.primaryFocus?.context;
+      return c != null &&
+          (c.widget is EditableText || c.findAncestorWidgetOfExactType<EditableText>() != null);
+    } catch (_) {
+      return false; // pas d'écran (les tests)
+    }
+  }
+
+  /// Passe les tâches au jour d'aujourd'hui : la veille est rangée, les vidéos repartent à
+  /// blanc (jours.dart). Avant la synchro, sans toucher à leur date : ce qu'un autre appareil
+  /// a fait hier soir l'emporte encore. Une fois la synchro faite (`synced`), le passage est
+  /// daté de minuit : il gagne sur la veille, et perd contre tout ce qui a été fait depuis.
+  void _newDay({bool synced = false}) {
+    if (_typing) return; // on attend qu'il ait fini : son texte reste à sa journée
+    final now = DateTime.now();
+    final today = ymd(now);
+    final midnight = DateTime(now.year, now.month, now.day).millisecondsSinceEpoch;
+    var moved = false;
+    for (final t in tasks) {
+      if (t.rollTo(now)) moved = true;
+      if (synced && !t.deleted && t.lot == today && t.updatedAt < midnight) {
+        t.updatedAt = midnight;
+        moved = true;
+      }
+    }
+    if (!moved) return;
+    _prefs.setString('doc', Doc(tasks, schedule).encode());
+    feedWidget();
+  }
+
   void _purge() {
     final old = nowMs() - const Duration(days: 60).inMilliseconds;
     tasks.removeWhere((t) => t.deleted && t.updatedAt < old);
@@ -1530,6 +1695,14 @@ class Store extends ChangeNotifier {
         tasks.add(r);
       } else if (r.updatedAt > l.updatedAt) {
         tasks[tasks.indexOf(l)] = r;
+      } else if (r.updatedAt == l.updatedAt &&
+          r.lot.isNotEmpty &&
+          r.lot == l.lot &&
+          jsonEncode(r.toJson()) != jsonEncode(l.toJson())) {
+        // Deux appareils ont passé le jour chacun de leur côté : on garde la version du dépôt,
+        // pour ne pas se la renvoyer sans fin.
+        l.subs = r.subs;
+        l.meta = r.meta;
       }
     }
     _mergeSchedule(remote.schedule);
@@ -1630,6 +1803,7 @@ class Store extends ChangeNotifier {
           final remote = Doc.fromJson(jsonDecode(text) as Map<String, dynamic>);
           theirs = remote.encode();
           _merge(remote);
+          _newDay(synced: true);
           _prefs.setString('doc', Doc(tasks, schedule).encode());
         } else if (r.statusCode == 401) {
           throw 'GitHub ne reconnaît pas ce jeton : il est mal copié ou expiré.';
@@ -1664,7 +1838,7 @@ class Store extends ChangeNotifier {
         }
         if (i == 2) throw 'Conflit de synchro, réessaie';
       }
-      _feedWidget();
+      feedWidget();
       syncState = 'ok';
       syncError = '';
       lastSync = nowMs();
@@ -1680,12 +1854,16 @@ class Store extends ChangeNotifier {
   }
 }
 
-/// Une ligne de l'historique : une tâche faite un jour donné.
+/// Une ligne de l'historique : une tâche et ce qu'elle est devenue un jour donné.
 class Done {
   final Task task;
   final String day; // aaaa-mm-jj
   final int at; // l'instant, pour ranger la journée
   final int count; // ce qui a été compté ce jour-là, 0 si la tâche ne compte pas
   final int points;
-  const Done(this.task, this.day, this.at, this.count, this.points);
+  final bool kept; // faux : attendue ce jour-là, et restée sans coche
+  final bool part; // faite en partie : des vidéos restent sans coche
+  const Done(this.task, this.day, this.at, this.count, this.points,
+      {this.kept = true, this.part = false});
+  bool get whole => kept && !part;
 }

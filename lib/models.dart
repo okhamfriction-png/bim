@@ -202,7 +202,7 @@ class Sub {
 
 /// Une tâche du backlog. Format partagé avec la commande `bin/bim`.
 /// Les mois en court, pour les échéances lues sur une ligne.
-const _mois = [
+const shortMonths = [
   'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
   'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.',
 ];
@@ -480,7 +480,7 @@ class Task {
   String get deadlineLabel {
     if (!runs) return '';
     final d = dateOf(deadline);
-    return 'avant le ${d.day} ${_mois[d.month - 1]}';
+    return 'avant le ${d.day} ${shortMonths[d.month - 1]}';
   }
 
   /// En clair, pour la fiche et la ligne de la tâche.

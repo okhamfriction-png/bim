@@ -33,6 +33,10 @@ class BimWidget : AppWidgetProvider() {
         private val taskIds = intArrayOf(
             R.id.t1, R.id.t2, R.id.t3, R.id.t4, R.id.t5, R.id.t6, R.id.t7, R.id.t8, R.id.t9
         )
+        /** Le trait au-dessus de chaque ligne, sauf la première. */
+        private val lineIds = intArrayOf(
+            0, R.id.s2, R.id.s3, R.id.s4, R.id.s5, R.id.s6, R.id.s7, R.id.s8, R.id.s9
+        )
         /** Les types de l'écran Tout : icône et couleur, les mêmes que dans l'appli. */
         private fun typeLook(ty: String): Pair<String, Int> = when (ty) {
             "appel" -> Pair("📞", 0xFFEF4444.toInt())
@@ -91,6 +95,12 @@ class BimWidget : AppWidgetProvider() {
             }
             for (i in taskIds.indices) {
                 val t = tasks.getOrNull(i)
+                // Le trait, comme dans l'appli : au-dessus, ce qui est du jour ; en dessous, ce
+                // qui reste tant que ce n'est pas fait.
+                if (i > 0) {
+                    val cut = t != null && t.optBoolean("stay") && !tasks[i - 1].optBoolean("stay")
+                    views.setViewVisibility(lineIds[i], if (cut) View.VISIBLE else View.GONE)
+                }
                 if (t == null) {
                     views.setViewVisibility(taskIds[i], View.GONE)
                     continue

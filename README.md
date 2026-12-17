@@ -2,8 +2,8 @@
 
 Backlog personnel : une tâche à la fois, et dès qu'elle est finie, bim, la suivante.
 
-- **Maintenant** : une ligne d'agenda en haut (bloc en cours avec « J'y suis », ou prochain bloc), la tâche en cours en gros plan, puis le reste du sprint par priorité (P0 à P4).
-- **Backlog** : sprints d'une semaine à créer et à remplir, puis le backlog hors sprint par catégorie (Mission, Contenu, Destiny, Personnel, Parking) ou par origine. Ajout en une ligne.
+- **Ordre du jour** : l'agenda du jour, puis deux boîtes qui se referment. **Today** : ce qui revient ce jour-là, les appels, les échéances du jour, et ce qu'on y met soi-même. **To do** : tout le reste, à faire à terme. Deux icônes en bas à droite ajoutent une tâche ou un rappel ; l'historique garde les journées passées.
+- **Récap** : le bouton en haut montre tout ce qui est programmé, en deux onglets, les éphémères (leurs jours se changent d'un appui) et les persistantes (avec leur date limite).
 - **Agenda** : vues Jour, Semaine, Mois et Année, semaines avec et sans enfants en couleurs, blocs fixes, dates ponctuelles, compte blocs tenus / prévus. Un bloc ne se supprime pas : il se déplace dans la semaine pour un entretien.
 - **Widget Android** : sur l'écran d'accueil, les points de la semaine en pastille verte (le nombre, puis le ballon) et le To do à gauche (4/6) — ce qui reste à faire aujourd'hui, comme sur l'ordre du jour —, l'agenda du jour à droite (2/6). Il se met à jour quand l'appli s'ouvre ou change, et toutes les 30 minutes.
 - **Revue** : le dimanche, blocs tenus, tâches faites, et pour chaque tâche non touchée depuis 7 jours : garder, parking ou supprimer.
@@ -23,6 +23,14 @@ Le lien porte dépôt et jeton chiffrés (AES-256-GCM, clé PBKDF2 tirée du cod
 `#relier=…` qui ne part jamais vers un serveur ; le jeton ne s'affiche nulle part. Même format côté
 téléphone (`lib/liaison_code.dart`) et bureau (`bureau/src/lib/liaison.js`). Le lien voyage à part,
 le code court se tape à la main.
+
+## Agendas Google
+
+Réglages → Agendas Google : on colle l'« adresse secrète au format iCal » de chaque agenda, autant de
+comptes qu'on veut. Elles vivent dans `agendas.json` du dépôt privé. Un navigateur n'a pas le droit de
+les lire : c'est un Mac qui le fait (`mcp/agent/agendas.py`, toutes les 5 minutes, installé par
+`mcp/agent/installer-agendas.sh`) et qui dépose les événements dans `google.json`. Lecture seule, rien
+n'est écrit dans Google. Essais : `/usr/bin/python3 mcp/essais/agendas_test.py`.
 
 ## Installer sur Android
 

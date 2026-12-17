@@ -1,12 +1,14 @@
 // L'ordre du jour : ce qu'il y a à faire aujourd'hui, de haut en bas et en deux secondes.
-// 1. la date et l'agenda du jour, 2. la journée (rappels et tâches dans une seule liste,
-// les deux boutons d'ajout en bas), 3. la santé, repliée sur la journée.
+// 1. la date et l'agenda du jour, 2. Today puis To do, deux boîtes qui se referment, 3. la
+// santé, repliée sur la journée. On ajoute par les deux icônes en bas à droite.
 // Pas de blocs de priorité, pas de fiche : une tâche tient sur une ligne, et un appui la
 // déplie en lecture.
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import 'ajout.dart';
+import 'google.dart';
+import 'jours.dart';
 import 'liaison.dart';
 import 'models.dart';
 import 'rappels.dart';
@@ -83,7 +85,7 @@ void saidDone(ScaffoldMessengerState says, Task t, VoidCallback undo) {
     ));
 }
 
-/// L'historique, à un appui de l'en-tête des tâches : tout ce qui a quitté le To do.
+/// L'historique, à un appui de l'en-tête des tâches : ce qui a été fait, et ce qui ne l'a pas été.
 Future<void> openHistory(BuildContext context) => showModalBottomSheet<void>(
       context: context,
       backgroundColor: Pal.of(context).card,
@@ -93,9 +95,10 @@ Future<void> openHistory(BuildContext context) => showModalBottomSheet<void>(
       builder: (context) => const HistorySheet(),
     );
 
-/// Ce qui a été fait, jour par jour, le plus récent en haut : la tâche, ce qu'il y a compté,
-/// et les points qu'elle a rapportés. Un appui sur la coche revient dessus : la tâche simple
-/// retourne dans le To do, celle qui compte rouvre son compte.
+/// Une journée passée, la veille à l'ouverture : d'abord ce qui est resté sans coche, puis ce
+/// qui a été fait, avec son compte. Les flèches passent d'un jour à l'autre, les pastilles
+/// élargissent à la semaine, au mois, à tout. Un appui sur une ligne montre ce qu'elle portait
+/// ce jour-là (les vidéos, la maxime) ; un appui sur la coche la coche ou revient dessus.
 class HistorySheet extends StatefulWidget {
   const HistorySheet({super.key});
   @override
@@ -103,7 +106,26 @@ class HistorySheet extends StatefulWidget {
 }
 
 class _HistorySheetState extends State<HistorySheet> {
-  Future<void> undo(Done e) async {
+  static const g = Color(0xFF16A34A);
+
+  /// Les périodes : nombre de jours, aujourd'hui compris. 0 : tout.
+  static const spans = {7: '7 jours', 30: '30 jours', 0: 'Tout'};
+  int? span; // null : un seul jour, `day`
+  late DateTime day = yesterday;
+  final Set<String> open = {}; // les lignes dépliées
+  final Set<String> openSubs = {}; // et leurs vidéos
+
+  DateTime get today {
+    final n = DateTime.now();
+    return DateTime(n.year, n.month, n.day);
+  }
+
+  DateTime get yesterday => DateTime(today.year, today.month, today.day - 1);
+
+  void step(int n) => setState(() => day = DateTime(day.year, day.month, day.day + n));
+
+  /// La coche : faite, on revient dessus ; restée sans coche, on la rattrape ce jour-là.
+  Future<void> tick(Done e) async {
     HapticFeedback.selectionClick();
     final t = e.task;
     if (t.counts) {
@@ -116,99 +138,276 @@ class _HistorySheetState extends State<HistorySheet> {
     if (mounted) setState(() {});
   }
 
+  String say(DateTime d) => d == today
+      ? 'Aujourd\'hui'
+      : (d == yesterday ? 'Hier · ${longDate(d).toLowerCase()}' : longDate(d));
+
+  Widget points(int pts, {double size = 13}) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Text('$pts', style: TextStyle(fontSize: size, fontWeight: FontWeight.w900, color: g)),
+        const SizedBox(width: 3),
+        Icon(Icons.sports_basketball_rounded, size: size + 1, color: const Color(0xFFF97316)),
+      ]);
+
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
-    const g = Color(0xFF16A34A);
-    final n = DateTime.now();
-    final today = ymd(n);
-    final yesterday = ymd(DateTime(n.year, n.month, n.day - 1));
+    final from = span == null
+        ? day
+        : (span == 0 ? null : DateTime(today.year, today.month, today.day - span! + 1));
+    final all = store.history(from: from, to: span == null ? day : today);
     final days = <String, List<Done>>{};
-    for (final e in store.history()) {
+    for (final e in all) {
       days.putIfAbsent(e.day, () => []).add(e);
     }
-    String say(String d) =>
-        d == today ? 'Aujourd\'hui' : (d == yesterday ? 'Hier' : cap(longDate(dateOf(d))));
-    Widget points(int pts, {double size = 13}) => Row(mainAxisSize: MainAxisSize.min, children: [
-          Text('$pts',
-              style: TextStyle(fontSize: size, fontWeight: FontWeight.w900, color: g)),
-          const SizedBox(width: 3),
-          Icon(Icons.sports_basketball_rounded, size: size + 1, color: const Color(0xFFF97316)),
-        ]);
+    int sum(List<Done> l) => l.fold(0, (a, e) => a + e.points);
+    Widget arrow(int n, IconData icon, String tip, bool on) => IconButton(
+        onPressed: on ? () => step(n) : null,
+        tooltip: tip,
+        icon: Icon(icon, size: 26, color: on ? p.ink : p.line),
+        visualDensity: VisualDensity.compact);
     return SafeArea(
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .8),
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .86),
         child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 0, 18, 6),
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
                 child: Text('Historique',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: p.ink)),
               ),
-              if (days.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Wrap(spacing: 6, runSpacing: 6, children: [
+                  Pick('Hier', span == null && day == yesterday, () => setState(() {
+                        span = null;
+                        day = yesterday;
+                      })),
+                  for (final e in spans.entries)
+                    Pick(e.value, span == e.key, () => setState(() => span = e.key)),
+                ]),
+              ),
+              if (span == null)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 6, 18, 22),
-                  child: Text('Ce que tu coches arrive ici.',
+                  padding: const EdgeInsets.fromLTRB(6, 8, 18, 2),
+                  child: Row(children: [
+                    arrow(-1, Icons.chevron_left_rounded, 'La veille', true),
+                    Expanded(
+                      child: Text(say(day),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.w900, color: p.ink)),
+                    ),
+                    arrow(1, Icons.chevron_right_rounded, 'Le lendemain', day.isBefore(today)),
+                    const SizedBox(width: 4),
+                    points(sum(all), size: 15),
+                  ]),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
+                  child: Row(children: [
+                    Expanded(
+                      child: Text('Total',
+                          style: TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.w900, color: p.ink)),
+                    ),
+                    points(sum(all), size: 15),
+                  ]),
+                ),
+              if (all.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 26),
+                  child: Text(
+                      span == null ? 'Rien ce jour-là.' : 'Ce que tu coches arrive ici.',
                       style: TextStyle(fontSize: 14.5, color: p.sub)),
                 )
               else
                 Flexible(
                   child: ListView(
                       shrinkWrap: true,
-                      padding: const EdgeInsets.fromLTRB(8, 0, 14, 18),
+                      padding: const EdgeInsets.fromLTRB(8, 2, 12, 18),
                       children: [
                         for (final d in days.keys) ...[
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(10, 12, 0, 4),
-                            child: Row(children: [
-                              Expanded(
-                                child: Text(say(d),
-                                    style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w900,
-                                        color: p.sub)),
-                              ),
-                              points(days[d]!.fold(0, (a, e) => a + e.points)),
-                            ]),
-                          ),
-                          for (final e in days[d]!)
-                            Row(children: [
-                              IconButton(
-                                onPressed: () => undo(e),
-                                tooltip: e.task.counts ? 'Modifier le compte' : 'Remettre à faire',
-                                icon: const Icon(Icons.check_circle_rounded,
-                                    color: Color(0xFF22C55E), size: 24),
-                                visualDensity: VisualDensity.compact,
-                              ),
-                              TypeDot(typeOf(e.task), size: 28),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(e.task.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                        fontSize: 14.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: p.ink)),
-                              ),
-                              if (e.count > 0)
-                                Padding(
-                                  padding: const EdgeInsets.only(left: 8),
-                                  child: Text(e.task.countSay(e.count),
+                          if (span != null)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(10, 14, 6, 4),
+                              child: Row(children: [
+                                Expanded(
+                                  child: Text(say(dateOf(d)),
                                       style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w800,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w900,
                                           color: p.sub)),
                                 ),
-                            ]),
+                                points(sum(days[d]!)),
+                              ]),
+                            ),
+                          for (final e in days[d]!) line(p, e),
                         ],
                       ]),
                 ),
             ]),
       ),
     );
+  }
+
+  Widget line(Pal p, Done e) {
+    final t = e.task;
+    final d = dateOf(e.day);
+    final key = '${t.id}|${e.day}';
+    final shown = open.contains(key);
+    // Les vidéos du jour se lisent « 2/4 » ; le reste dit ce qu'il a compté.
+    final vids = t.blankDaily && (t.keptOn(d) || e.day == ymd(today) || !e.kept)
+        ? t.subsOn(d)
+        : const <Sub>[];
+    final n = vids.where((s) => e.day == ymd(today) ? t.subDoneOn(s, d) : s.done).length;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        IconButton(
+          onPressed: () => tick(e),
+          tooltip: !e.kept
+              ? 'La cocher ce jour-là'
+              : (t.counts ? 'Modifier le compte' : 'Remettre à faire'),
+          // Vert : faite. Rouge, vide : restée sans coche. Entre les deux : commencée.
+          icon: Icon(
+              !e.kept
+                  ? Icons.radio_button_unchecked_rounded
+                  : (e.part ? Icons.timelapse_rounded : Icons.check_circle_rounded),
+              color: e.kept ? const Color(0xFF22C55E) : prioColors[0],
+              size: 24),
+          visualDensity: VisualDensity.compact,
+        ),
+        Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() => shown ? open.remove(key) : open.add(key)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(children: [
+                TypeDot(typeOf(t), size: 28),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(t.title,
+                      maxLines: shown ? 3 : 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 14.5, fontWeight: FontWeight.w700, color: p.ink)),
+                ),
+                if (vids.isNotEmpty || e.count > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: Text(vids.isNotEmpty ? '$n/${vids.length}' : t.countSay(e.count),
+                        style: TextStyle(
+                            fontSize: 12.5, fontWeight: FontWeight.w800, color: p.sub)),
+                  ),
+                const SizedBox(width: 4),
+                Icon(
+                    shown
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    size: 22,
+                    color: p.sub),
+              ]),
+            ),
+          ),
+        ),
+      ]),
+      if (shown)
+        Padding(padding: const EdgeInsets.fromLTRB(48, 0, 4, 12), child: detail(p, e, key)),
+    ]);
+  }
+
+  /// Ce que la tâche portait ce jour-là : ses vidéos, ses textes, ses notes.
+  Widget detail(Pal p, Done e, String key) {
+    final t = e.task;
+    final d = dateOf(e.day);
+    final k = typeOf(t);
+    final c = typeColor(k);
+    final own = t.textsOn(d);
+    final subs = t.subsOn(d);
+    final now = e.day == ymd(today);
+    final note = t.noteOn(d);
+    final fields = filledFields(t);
+    // La note d'une tâche qui revient est une consigne de tous les jours : pas ici.
+    final body = !t.repeats && (t.note.trim().isNotEmpty || t.links.isNotEmpty);
+    if (!own.any && subs.isEmpty && note.isEmpty && fields.isEmpty && !body) {
+      return Text('Rien d\'écrit.', style: TextStyle(fontSize: 13.5, color: p.sub));
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (final (i, s) in subs.indexed)
+        Builder(builder: (context) {
+          final x = Texts.ofSub(s, k);
+          final id = '$key|$i';
+          final shown = openSubs.contains(id);
+          final ticked = now ? t.subDoneOn(s, d) : s.done;
+          void fold() =>
+              setState(() => shown ? openSubs.remove(id) : openSubs.add(id));
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  t.repeats && !now ? store.togglePastSub(t, i, d) : store.toggleSub(t, s);
+                  setState(() {});
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(3),
+                  child: Icon(
+                      ticked
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked_rounded,
+                      size: 21,
+                      color: ticked ? const Color(0xFF22C55E) : c),
+                ),
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: x.any ? fold : null,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(s.title,
+                          style: TextStyle(
+                              fontSize: 14.5, fontWeight: FontWeight.w700, color: p.ink)),
+                      if (!shown && (x.hook.isNotEmpty || (k == 'video' && !x.any)))
+                        Text(x.hook.isNotEmpty ? x.hook : 'Vide',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13, color: p.sub)),
+                    ]),
+                  ),
+                ),
+              ),
+              if (x.any)
+                IconButton(
+                  onPressed: fold,
+                  icon: Icon(
+                      shown
+                          ? Icons.keyboard_arrow_up_rounded
+                          : Icons.keyboard_arrow_down_rounded,
+                      size: 22,
+                      color: p.ink),
+                  visualDensity: VisualDensity.compact,
+                  tooltip: shown ? 'Replier' : 'Ouvrir',
+                ),
+            ]),
+            if (x.any && shown) TextCards(x, c),
+          ]);
+        }),
+      if (own.any) TextCards(own, c),
+      for (final f in fields) ...[
+        const SizedBox(height: 8),
+        Text(f.$2, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: p.sub)),
+        noteBody(context, fieldOf(t, f.$1), size: 14.5),
+      ],
+      if (note.isNotEmpty) ...[const SizedBox(height: 8), noteBody(context, note, size: 14.5)],
+      if (body) ...[const SizedBox(height: 8), TaskBody(t)],
+    ]);
   }
 }
 
@@ -237,7 +436,8 @@ class ToutScreen extends StatelessWidget {
   const ToutScreen({super.key});
   @override
   Widget build(BuildContext context) => ListView(
-        padding: const EdgeInsets.only(top: 2, bottom: dockSpace),
+        // La fin de la liste passe au-dessus des icônes qui flottent, celles d'ajout comprises.
+        padding: const EdgeInsets.only(top: 2, bottom: dockSpace + addSpace),
         children: const [
           _NotLinked(),
           _CutQuestion(),
@@ -354,7 +554,8 @@ class _Agenda extends StatelessWidget {
   const _Agenda();
   @override
   Widget build(BuildContext context) =>
-      ListenableBuilder(listenable: store, builder: (context, _) => _card(context));
+      ListenableBuilder(
+          listenable: Listenable.merge([store, agendas]), builder: (context, _) => _card(context));
 
   Widget _card(BuildContext context) {
     final p = Pal.of(context);
@@ -364,10 +565,19 @@ class _Agenda extends StatelessWidget {
     final occs = s.occs(now)..sort((a, b) => a.start.compareTo(b.start));
     final events = s.eventsOn(now)
       ..sort((a, b) => (a['start'] as num).compareTo(b['start'] as num));
-    final lines = <(int, int, String, bool)>[
-      for (final o in occs) (o.start, o.end, s.labelOf(o), s.statusOf(o) == 'tenu'),
+    // (début, fin, nom, tenu, l'événement Google si c'en est un). Une journée entière est en tête.
+    final lines = <(int, int, String, bool, Map<String, dynamic>?)>[
+      for (final o in occs) (o.start, o.end, s.labelOf(o), s.statusOf(o) == 'tenu', null),
       for (final e in events)
-        ((e['start'] as num).toInt(), (e['start'] as num).toInt(), '${e['label']}', false),
+        ((e['start'] as num).toInt(), (e['start'] as num).toInt(), '${e['label']}', false, null),
+      for (final e in agendas.on(now))
+        (
+          e['j'] == true ? -1 : (e['s'] as num).toInt(),
+          (e['e'] as num).toInt(),
+          '${e['t']}',
+          false,
+          e
+        ),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     // Les rappels arrivent ici, le jour dit : ceux d'avant restés ouverts, puis ceux du jour.
     final reminders = store.remindersToday;
@@ -385,10 +595,14 @@ class _Agenda extends StatelessWidget {
           ),
         for (final l in lines)
           Builder(builder: (context) {
-            final cur = l.$1 <= m && m < l.$2;
+            final g = l.$5;
+            final cur = l.$1 >= 0 && l.$1 <= m && m < l.$2;
             final past = l.$2 <= m;
-            final (icon, color) = blockLook(l.$3);
-            return Container(
+            final (icon, color) =
+                g == null ? blockLook(l.$3) : (Icons.event_rounded, agendas.colorOf('${g['a']}'));
+            return InkWell(
+              onTap: g == null ? null : () => openGoogle(context, g),
+              child: Container(
               color: cur ? color.withValues(alpha: .13) : null,
               padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
               child: Row(children: [
@@ -405,9 +619,9 @@ class _Agenda extends StatelessWidget {
                 const SizedBox(width: 11),
                 SizedBox(
                   width: 62,
-                  child: Text(hm(l.$1),
+                  child: Text(l.$1 < 0 ? 'Journée' : hm(l.$1),
                       style: TextStyle(
-                          fontSize: 14,
+                          fontSize: l.$1 < 0 ? 12.5 : 14,
                           fontWeight: FontWeight.w800,
                           color: cur ? p.ink : p.sub)),
                 ),
@@ -423,7 +637,7 @@ class _Agenda extends StatelessWidget {
                 if (l.$4)
                   Icon(Icons.check_circle_rounded, size: 19, color: const Color(0xFF22C55E)),
               ]),
-            );
+            ));
           }),
         // Un rappel : sa cloche, son heure, et la case à cocher au bout. Appui long : supprimer.
         for (final e in reminders)
@@ -490,381 +704,96 @@ class _Agenda extends StatelessWidget {
   }
 }
 
-/// 2. LE TO DO : les tâches, et rien que les tâches. Celles qui reviennent aujourd'hui et
-/// celles qui restent à faire, dans une seule liste : pas de « plus tard ». Les rappels sont
-/// dans l'agenda du jour. En bas, deux boutons pour poser une tâche ou un rappel.
-class _Journee extends StatefulWidget {
+/// 2. LES TÂCHES, en deux boîtes nettes. Today : ce qu'il y a à faire aujourd'hui. To do : ce
+/// qu'il y a à faire à terme. Chacune se referme d'un appui sur son en-tête, et reste comme il
+/// l'a laissée. Les rappels sont dans l'agenda du jour ; on ajoute par les deux icônes qui
+/// flottent en bas à droite (ajout.dart), et tout ce qui est programmé se lit dans le récap
+/// (recap.dart).
+class _Journee extends StatelessWidget {
   const _Journee();
-  @override
-  State<_Journee> createState() => _JourneeState();
-}
-
-class _JourneeState extends State<_Journee> {
-  final task = TextEditingController();
-  final remind = TextEditingController();
-  final taskFocus = FocusNode();
-  final remindFocus = FocusNode();
-  String need = ''; // 'tache' | 'rappel' : « + » pressé alors que rien n'est écrit
-  String type = 'video';
-  String repeat = '';
-  List<int> rDays = []; // chaque semaine : les jours choisis, 1 = lundi … 7 = dimanche
-  int rDom = 0; // chaque mois : le jour du mois
-  String genre = 'perso';
-  TimeOfDay time = const TimeOfDay(hour: 9, minute: 0);
-  String adding = ''; // '' | 'tache' | 'rappel' : la saisie ouverte en bas
-  final addKey = GlobalKey(); // les deux boutons et la saisie dépliée dessous
-
-  /// Déplie ou replie une saisie. Elle s'ouvre tout en bas de la carte, là où flottent les
-  /// icônes : on fait monter la liste pour qu'elle soit entière au-dessus d'elles.
-  /// « + » pressé sans rien d'écrit : le champ passe en rouge, dit quoi faire et prend le curseur.
-  void nudge(String kind) {
-    HapticFeedback.heavyImpact();
-    setState(() => need = kind);
-    (kind == 'tache' ? taskFocus : remindFocus).requestFocus();
-  }
-
-  void open(String key) {
-    setState(() {
-      adding = adding == key ? '' : key;
-      need = '';
-    });
-    if (adding.isNotEmpty) reveal();
-  }
-
-  /// Une fois la saisie dessinée, la remonte si son bas passe sous les icônes.
-  void reveal() => WidgetsBinding.instance.addPostFrameCallback((_) {
-        final c = addKey.currentContext;
-        final box = c?.findRenderObject();
-        if (c == null || !c.mounted || box is! RenderBox) return;
-        final pos = Scrollable.maybeOf(c)?.position;
-        if (pos == null) return;
-        final to = RenderAbstractViewport.of(box).getOffsetToReveal(box, 1).offset + dockSpace;
-        if (to > pos.pixels) {
-          pos.animateTo(to.clamp(0.0, pos.maxScrollExtent),
-              duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
-        }
-      });
-  bool rhythm = false; // déplie les tâches qui reviennent un autre jour
-
-  // La carte suit les données : une synchro, une tâche posée ailleurs, et elle se redessine.
-  void _refresh() {
-    if (mounted) setState(() {});
-  }
 
   @override
-  void initState() {
-    super.initState();
-    store.addListener(_refresh);
-  }
-
-  @override
-  void dispose() {
-    store.removeListener(_refresh);
-    task.dispose();
-    remind.dispose();
-    taskFocus.dispose();
-    remindFocus.dispose();
-    super.dispose();
-  }
-
-  void addTask() {
-    final title = cap(task.text.trim());
-    if (title.isEmpty) {
-      nudge('tache');
-      return;
-    }
-    HapticFeedback.mediumImpact();
-    const homes = {
-      'video': 'Contenu',
-      'micro': 'Contenu',
-      'maxime': 'Contenu',
-      'drague': 'Personnel',
-      'admin': 'Mission',
-      'appel': 'Mission',
-      'rappel': 'Personnel',
-    };
-    store.add(Task(
-      title: title,
-      domain: homes[type] ?? 'Personnel',
-      call: type == 'appel',
-      source: 'Bim',
-      meta: {'type': type, if (typeUnits[type] != null) 'compte': typeUnits[type]},
-    ));
-    task.clear();
-    setState(() {});
-  }
-
-  void addRemind() {
-    final label = cap(remind.text.trim());
-    if (label.isEmpty) {
-      nudge('rappel');
-      return;
-    }
-    HapticFeedback.mediumImpact();
-    final e = store.saveReminder(null, label, DateTime.now(), time.hour * 60 + time.minute,
-        repeat: repeat, genre: genre, days: rDays, dom: rDom);
-    // Un rappel qui revient part à son premier passage : s'il n'est pas pour aujourd'hui, il
-    // n'apparaît pas dans l'agenda du jour, alors on dit où il est allé.
-    if ('${e['date']}' != ymd(DateTime.now())) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(
-            content: Text(
-                'Rappel ${reminderWhen(dateOf('${e['date']}'), (e['start'] as num).toInt())} : $label')));
-    }
-    remind.clear();
-    setState(() {
-      repeat = '';
-      rDays = [];
-      rDom = 0;
-      genre = 'perso';
-    });
-  }
-
-  /// Une ligne pliante : le chevron, le libellé, le compte.
-  Widget fold(String label, int n, bool open, VoidCallback onTap) => GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
-          child: Row(children: [
-            Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                size: 20, color: Pal.of(context).sub),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text('$label  ·  $n',
-                  style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w800,
-                      color: Pal.of(context).sub)),
-            ),
-          ]),
-        ),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Pal.of(context);
-    final c = typeColor('rappel');
-    // Ce qui reste à faire. Ce qui est coché s'en va : on le retrouve dans l'historique.
-    final today = store.todayTasks();
-    final now = DateTime.now();
-    final back = store.tasks
-        .where((t) => !t.deleted && t.repeats && !t.dueOn(now, kids: store.kidsOn(now)))
-        .toList();
-
-    // Le champ d'une saisie : encadré, pour qu'on voie où écrire. « + » pressé à vide : cadre
-    // rouge et consigne à la place de l'indice.
-    InputDecoration field(String kind, String hint, String ask) {
-      final miss = need == kind;
-      final red = miss
-          ? OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: prioColors[0], width: 1.5))
-          : null;
-      return InputDecoration(
-        isDense: true,
-        enabledBorder: red,
-        focusedBorder: red,
-        hintText: miss ? ask : hint,
-        hintStyle: TextStyle(color: miss ? prioColors[0] : p.sub, fontWeight: FontWeight.w600),
-      );
-    }
-
-    // Le bouton d'un ajout : son icône, son nom, sa couleur. Il déplie la saisie dessous.
-    Widget addButton(String key, String label, IconData icon, Color color) {
-      final on = adding == key;
-      return Expanded(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => open(key),
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            decoration: BoxDecoration(
-              color: on ? color.withValues(alpha: .14) : Colors.transparent,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: on ? color : p.line, width: 1.5),
-            ),
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(on ? Icons.close_rounded : icon, size: 20, color: color),
-              const SizedBox(width: 8),
-              Text(label,
-                  style: TextStyle(
-                      fontSize: 14.5, fontWeight: FontWeight.w800, color: p.ink)),
-            ]),
+  Widget build(BuildContext context) => ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final p = Pal.of(context);
+        // Ce qui reste à faire. Ce qui est coché s'en va : on le retrouve dans l'historique.
+        final all = store.todayTasks();
+        return Column(children: [
+          _box(
+            context,
+            key: 'today',
+            title: 'Today',
+            icon: Icons.wb_sunny_rounded,
+            color: p.accent,
+            tasks: [for (final t in all) if (!Store.stays(t)) t],
+            empty: store.history(from: DateTime.now()).isEmpty
+                ? 'Rien de prévu aujourd\'hui.'
+                : 'Tout est fait pour aujourd\'hui.',
+            // L'historique : tout ce qui a quitté la liste, jour par jour.
+            tool: ('Historique', Icons.history_rounded, () => openHistory(context)),
           ),
-        ),
-      );
-    }
+          _box(
+            context,
+            key: 'todo',
+            title: 'To do',
+            icon: Icons.task_alt_rounded,
+            color: const Color(0xFF3B82F6),
+            tasks: [for (final t in all) if (Store.stays(t)) t],
+            empty: 'Rien en attente.',
+            tool: ('Les types', Icons.palette_rounded, () => openLegend(context)),
+          ),
+        ]);
+      });
 
-    final count = today.length;
+  Widget _box(BuildContext context,
+      {required String key,
+      required String title,
+      required IconData icon,
+      required Color color,
+      required List<Task> tasks,
+      required String empty,
+      required (String, IconData, VoidCallback) tool}) {
+    final p = Pal.of(context);
+    final fold = 'plie-$key'; // présent : la boîte est refermée
+    final open = !store.openSections.contains(fold);
     return Panel(
       margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-      header: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => openLegend(context),
-        child: PanelHead('To do',
-            icon: Icons.task_alt_rounded,
-            color: p.accent,
-            count: '$count',
-            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              // L'historique : tout ce qui a quitté la liste, jour par jour.
-              IconButton(
-                onPressed: () async {
-                  await openHistory(context);
-                  if (mounted) setState(() {});
-                },
-                tooltip: 'Historique',
-                icon: Icon(Icons.history_rounded, size: 21, color: p.sub),
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 32),
-              ),
-              Icon(Icons.palette_rounded, size: 19, color: p.sub),
-            ])),
+      header: Semantics(
+        button: true,
+        label: '$title, ${open ? 'refermer' : 'ouvrir'}',
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            store.toggleSection(fold);
+          },
+          child: PanelHead(title,
+              icon: icon,
+              color: color,
+              count: '${tasks.length}',
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(
+                  onPressed: tool.$3,
+                  tooltip: tool.$1,
+                  icon: Icon(tool.$2, size: 21, color: p.sub),
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 32),
+                ),
+                Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                    size: 24, color: p.sub),
+              ])),
+        ),
       ),
       children: [
-        if (today.isEmpty)
+        if (open && tasks.isEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-            child: Text(
-                store.history(days: 0).isEmpty
-                    ? 'Rien à faire. Pose une tâche juste en dessous.'
-                    : 'Tout est fait pour aujourd\'hui.',
-                style: TextStyle(fontSize: 14.5, height: 1.4, color: p.sub)),
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+            child: Text(empty, style: TextStyle(fontSize: 14.5, height: 1.4, color: p.sub)),
           ),
-        for (final t in today)
-          TaskLine(t, key: ValueKey(t.id), onDone: () => setState(() {})),
-        // Les deux boutons d'ajout, en bas : une tâche ou un rappel.
-        Padding(
-          key: addKey,
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-          child: Column(children: [
-            Row(children: [
-              addButton('tache', 'Tâche', Icons.add_task_rounded, p.accent),
-              const SizedBox(width: 10),
-              addButton('rappel', 'Rappel', Icons.add_alert_rounded, c),
-            ]),
-            if (adding == 'tache') ...[
-              const SizedBox(height: 10),
-              Row(children: [
-                Expanded(
-                  child: TextField(
-                    controller: task,
-                    focusNode: taskFocus,
-                    autofocus: true,
-                    onChanged: (_) => setState(() => need = ''),
-                    // Le champ monte avec ce qui est dessous (les types), au-dessus des icônes.
-                    scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, dockSpace + 96),
-                    textCapitalization: TextCapitalization.sentences,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => addTask(),
-                    style: TextStyle(fontSize: 15, color: p.ink),
-                    decoration: field('tache', 'Écris ta tâche ici', 'Écris d\'abord ta tâche ici'),
-                  ),
-                ),
-                IconButton(
-                  onPressed: addTask,
-                  tooltip: 'Ajouter la tâche',
-                  // Pâle tant que rien n'est écrit : il attend le texte.
-                  icon: Icon(Icons.add_circle_rounded,
-                      color: p.accent.withValues(alpha: task.text.trim().isEmpty ? .45 : 1), size: 28),
-                  visualDensity: VisualDensity.compact,
-                ),
-              ]),
-              Row(children: [
-                for (final k in typeOrder)
-                  Expanded(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => setState(() => type = k),
-                      child: Opacity(
-                        opacity: type == k ? 1 : .42,
-                        child: Column(children: [
-                          TypeDot(k, size: type == k ? 32 : 28),
-                          const SizedBox(height: 3),
-                          Text(typeShort(k),
-                              maxLines: 1,
-                              overflow: TextOverflow.clip,
-                              style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: type == k ? typeColor(k) : p.sub)),
-                        ]),
-                      ),
-                    ),
-                  ),
-              ]),
-            ],
-            if (adding == 'rappel') ...[
-              const SizedBox(height: 10),
-              Row(children: [
-                Expanded(
-                  child: TextField(
-                    controller: remind,
-                    focusNode: remindFocus,
-                    autofocus: true,
-                    onChanged: (_) => setState(() => need = ''),
-                    // Le champ monte avec ce qui est dessous (rythme, jours, genre), au-dessus
-                    // des icônes.
-                    scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, dockSpace + 210),
-                    textCapitalization: TextCapitalization.sentences,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => addRemind(),
-                    style: TextStyle(fontSize: 15, color: p.ink),
-                    decoration:
-                        field('rappel', 'Écris ton rappel ici', 'Écris d\'abord ton rappel ici'),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () async {
-                    final t = await showTimePicker(context: context, initialTime: time);
-                    if (t != null) setState(() => time = t);
-                  },
-                  child: Text(hm(time.hour * 60 + time.minute),
-                      style: TextStyle(fontWeight: FontWeight.w800, color: p.sub)),
-                ),
-                IconButton(
-                  onPressed: addRemind,
-                  tooltip: 'Ajouter le rappel',
-                  icon: Icon(Icons.add_circle_rounded,
-                      color: c.withValues(alpha: remind.text.trim().isEmpty ? .45 : 1), size: 28),
-                  visualDensity: VisualDensity.compact,
-                ),
-              ]),
-              // Quand il revient, puis de quoi il s'agit.
-              const SizedBox(height: 6),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: RepeatPicker(
-                    repeat: repeat,
-                    days: rDays,
-                    dom: rDom,
-                    from: DateTime.now(),
-                    onChanged: (r, d, m) {
-                      setState(() {
-                        repeat = r;
-                        rDays = d;
-                        rDom = m;
-                      });
-                      reveal(); // la saisie grandit d'une ligne quand on choisit les jours
-                    }),
-              ),
-              const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: GenrePicker(genre, (g) => setState(() => genre = g)),
-              ),
-            ],
-          ]),
-        ),
-        // Celles qui reviennent un autre jour : pour les retrouver et les régler.
-        if (back.isNotEmpty)
-          fold('Reviennent un autre jour', back.length, rhythm,
-              () => setState(() => rhythm = !rhythm)),
-        if (rhythm)
-          for (final t in back)
-            TaskLine(t, key: ValueKey(t.id), onDone: () => setState(() {})),
+        if (open)
+          for (final t in tasks) TaskLine(t, key: ValueKey(t.id), onDone: () {}),
       ],
     );
   }
@@ -882,14 +811,15 @@ class CountSheet extends StatefulWidget {
 
 class _CountSheetState extends State<CountSheet> {
   // Avec des sous-tâches (les vidéos du jour), le compte ne dépasse pas leur nombre : il dit
-  // combien on en coche. Sur un jour passé, leurs cases ne sont plus là : le compte est libre.
-  late final int? limit = widget.task.subs.isNotEmpty && ymd(widget.day) == ymd(DateTime.now())
-      ? widget.task.subs.length
-      : null;
+  // combien on en coche, aujourd'hui comme un jour passé.
+  late final bool past = ymd(widget.day) != ymd(DateTime.now());
+  late final int? limit = past
+      ? (widget.task.blankDaily ? widget.task.subsOn(widget.day).length : null)
+      : (widget.task.subs.isNotEmpty ? widget.task.subs.length : null);
   // Ouvert pour cocher : on part de 1, pas de zéro, et d'une de plus si des sous-tâches le sont.
   late int n = () {
     final had = widget.task.countOn(widget.day);
-    if (limit != null) return (had + 1).clamp(1, limit!).toInt();
+    if (limit != null && !past) return (had + 1).clamp(1, limit!).toInt();
     return had > 0 ? had : 1;
   }();
 
@@ -1264,7 +1194,8 @@ class _TaskLineState extends State<TaskLine> {
                       Expanded(
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
-                          onTap: x.any ? fold : tick,
+                          // Une vidéo vide attend d'être remplie : on ouvre de quoi l'écrire.
+                          onTap: x.any ? fold : (k == 'video' ? () => write(s) : tick),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 3),
                             child: Column(
@@ -1382,6 +1313,14 @@ class _TaskLineState extends State<TaskLine> {
                         : (scripted ? 'Écrire le script' : 'Remplir la fiche'),
                     c,
                     () => write()),
+              // D'une boîte à l'autre. Ce qui revient, un appel ou une échéance du jour sont
+              // dans Today d'office : rien à déplacer.
+              if (!t.repeats && !t.call && !Store.pressing(t))
+                t.pickedToday
+                    ? _Act(Icons.task_alt_rounded, 'Remettre dans To do',
+                        const Color(0xFF3B82F6), () => store.toggleToday(t))
+                    : _Act(Icons.wb_sunny_rounded, 'Mettre dans Today', p.accent,
+                        () => store.toggleToday(t)),
               _Act(Icons.tune_rounded, 'Modifier la tâche', p.sub, () async {
                 await sheet(context, TaskSheet(task: t));
                 if (mounted) setState(() {});

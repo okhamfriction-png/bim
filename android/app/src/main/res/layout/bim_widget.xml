@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Le To do à gauche (4/6), avec l'icône et la couleur du type ; l'agenda du jour à droite (2/6). -->
+<!-- Le To do à gauche (4/6), avec l'icône et la couleur du type ; l'agenda du jour à droite (2/6).
+     s2 à s9 : le trait entre ce qui est du jour et ce qui reste ; un seul se voit à la fois. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
     android:layout_width="match_parent"
@@ -56,6 +57,14 @@
             android:textColor="@color/bim_widget_ink"
             android:textSize="23sp"
             android:textStyle="bold" />
+        <FrameLayout
+            android:id="@+id/s2"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_marginTop="3dp"
+            android:layout_marginBottom="3dp"
+            android:background="#5594A3B8"
+            android:visibility="gone" />
         <TextView
             android:id="@+id/t2"
             android:layout_width="match_parent"
@@ -67,6 +76,14 @@
             android:textColor="@color/bim_widget_ink"
             android:textSize="23sp"
             android:textStyle="bold" />
+        <FrameLayout
+            android:id="@+id/s3"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_marginTop="3dp"
+            android:layout_marginBottom="3dp"
+            android:background="#5594A3B8"
+            android:visibility="gone" />
         <TextView
             android:id="@+id/t3"
             android:layout_width="match_parent"
@@ -78,6 +95,14 @@
             android:textColor="@color/bim_widget_ink"
             android:textSize="23sp"
             android:textStyle="bold" />
+        <FrameLayout
+            android:id="@+id/s4"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_marginTop="3dp"
+            android:layout_marginBottom="3dp"
+            android:background="#5594A3B8"
+            android:visibility="gone" />
         <TextView
             android:id="@+id/t4"
             android:layout_width="match_parent"
@@ -89,6 +114,14 @@
             android:textColor="@color/bim_widget_ink"
             android:textSize="23sp"
             android:textStyle="bold" />
+        <FrameLayout
+            android:id="@+id/s5"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_marginTop="3dp"
+            android:layout_marginBottom="3dp"
+            android:background="#5594A3B8"
+            android:visibility="gone" />
         <TextView
             android:id="@+id/t5"
             android:layout_width="match_parent"
@@ -100,6 +133,14 @@
             android:textColor="@color/bim_widget_ink"
             android:textSize="23sp"
             android:textStyle="bold" />
+        <FrameLayout
+            android:id="@+id/s6"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_marginTop="3dp"
+            android:layout_marginBottom="3dp"
+            android:background="#5594A3B8"
+            android:visibility="gone" />
         <TextView
             android:id="@+id/t6"
             android:layout_width="match_parent"
@@ -111,6 +152,14 @@
             android:textColor="@color/bim_widget_ink"
             android:textSize="23sp"
             android:textStyle="bold" />
+        <FrameLayout
+            android:id="@+id/s7"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_marginTop="3dp"
+            android:layout_marginBottom="3dp"
+            android:background="#5594A3B8"
+            android:visibility="gone" />
         <TextView
             android:id="@+id/t7"
             android:layout_width="match_parent"
@@ -122,6 +171,14 @@
             android:textColor="@color/bim_widget_ink"
             android:textSize="23sp"
             android:textStyle="bold" />
+        <FrameLayout
+            android:id="@+id/s8"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_marginTop="3dp"
+            android:layout_marginBottom="3dp"
+            android:background="#5594A3B8"
+            android:visibility="gone" />
         <TextView
             android:id="@+id/t8"
             android:layout_width="match_parent"
@@ -133,6 +190,14 @@
             android:textColor="@color/bim_widget_ink"
             android:textSize="23sp"
             android:textStyle="bold" />
+        <FrameLayout
+            android:id="@+id/s9"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_marginTop="3dp"
+            android:layout_marginBottom="3dp"
+            android:background="#5594A3B8"
+            android:visibility="gone" />
         <TextView
             android:id="@+id/t9"
             android:layout_width="match_parent"

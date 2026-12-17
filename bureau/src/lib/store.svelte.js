@@ -1,6 +1,7 @@
 // État de Bim sur le bureau : même fichier backlog.json que l'appli du téléphone
 // (dépôt GitHub privé), mêmes règles de fusion. Le bureau ne modifie que les tâches ;
 // l'agenda est lu tel quel. Seul réglage partagé qu'il écrit : le barème des points par type.
+import { blankDaily, keepDay, keptOn, rollTo, subsOn, tickedPast } from './jours.js';
 
 export const PRIO = ['P0', 'P1', 'P2', 'P3', 'P4'];
 export const LANES = ['Non négociable', 'Important', 'Si le temps', 'Petite tâche', 'Parking'];
@@ -53,7 +54,36 @@ export const app = $state({
   },
 });
 
-setInterval(() => (app.now = Date.now()), 60000);
+setInterval(() => {
+  app.now = Date.now();
+  startDay();
+}, 60000);
+
+/** À l'ouverture de la page. */
+export function startDay() {
+  if (newDay(app.doc.tasks)) write('bim.doc', $state.snapshot(app.doc));
+}
+
+/** Passe les tâches au jour d'aujourd'hui : la veille est rangée, les vidéos repartent à blanc
+ *  (jours.js). Avant la synchro, sans toucher à leur date : ce qu'un autre appareil a fait hier
+ *  soir l'emporte encore. Une fois la synchro faite (`synced`), le passage est daté de minuit :
+ *  il gagne sur la veille, et perd contre tout ce qui a été fait depuis. */
+export function newDay(tasks, synced = false) {
+  // Il est en train d'écrire : on attend qu'il ait fini, son texte reste à sa journée.
+  if (document.activeElement?.matches('input, textarea, [contenteditable]')) return false;
+  const now = new Date();
+  const today = ymd(now);
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  let moved = false;
+  for (const t of tasks ?? []) {
+    if (rollTo(t, now)) moved = true;
+    if (synced && !t.deleted && t.meta?.lot === today && (t.updatedAt ?? 0) < midnight) {
+      t.updatedAt = midnight;
+      moved = true;
+    }
+  }
+  return moved;
+}
 
 export function saveUi() {
   write('bim.ui', $state.snapshot(app.ui));
@@ -185,9 +215,9 @@ export function setResult(t, v) {
 
 export const repeatOf = (t) => t.meta?.repete ?? '';
 export const repeats = (t) => ['jours', 'mois', 'an', 'dates'].includes(repeatOf(t));
-const repeatDays = (t) => (Array.isArray(t.meta?.jours) ? t.meta.jours : []);
+export const repeatDays = (t) => (Array.isArray(t.meta?.jours) ? t.meta.jours : []);
 const repeatDates = (t) => (Array.isArray(t.meta?.dates) ? t.meta.dates : []);
-const repeatKidDays = (t) => (Array.isArray(t.meta?.joursAvec) ? t.meta.joursAvec : []);
+export const repeatKidDays = (t) => (Array.isArray(t.meta?.joursAvec) ? t.meta.joursAvec : []);
 export const splitsOnKids = (t) => repeatKidDays(t).length > 0;
 const repeatFrom = (t) => dateOf(t.meta?.depuis ?? ymd(new Date(t.createdAt ?? app.now)));
 export const doneDays = (t) => (Array.isArray(t.meta?.faits) ? t.meta.faits : []);
@@ -393,8 +423,20 @@ function tickSubs(t, n) {
   daySubs(t);
 }
 
+/** Les vidéos d'un jour passé, elles, sont gardées une par une : on peut encore les cocher. */
+const pastSubs = (t, d) => blankDaily(t) && ymd(d) < ymd(new Date(app.now));
+/** Coche ou décoche la vidéo `i` d'un jour passé, depuis l'historique. */
+export function togglePastSub(t, i, day) {
+  keepDay(t, day, subsOn(t, day).map((s, j) => (j === i ? { ...s, done: !s.done } : s)));
+  touch(t);
+}
+
 /** Note combien il en a fait ce jour-là, et coche la journée si ce n'est pas zéro. */
 export function setCount(t, n, day = new Date(app.now), note = null) {
+  if (pastSubs(t, day)) {
+    keepDay(t, day, tickedPast(t, day, n));
+    return touch(t);
+  }
   // Avec des sous-tâches, le compte du jour, ce sont elles : on en coche autant.
   if (bySubs(t, day)) {
     tickSubs(t, n);
@@ -461,9 +503,10 @@ export function deadlineLabel(t) {
 /** Le To do. Deux sortes de tâches s'y côtoient : les éphémères, qui reviennent ce jour-là et
  *  repartent le soir (le micro-trottoir du jour), et les persistantes, qui restent tant
  *  qu'elles ne sont pas faites (la compta). Rien n'attend ailleurs : il n'y a pas de « plus
- *  tard ». Ce qui est fait s'en va aussitôt : on le retrouve dans l'historique. Les appels
- *  passent devant, puis ce qui revient, puis ce qui a une date, par échéance, puis le reste ;
- *  le parking ferme la marche. */
+ *  tard ». Ce qui est fait s'en va aussitôt : on le retrouve dans l'historique.
+ *  D'abord Today : les appels, ce qui arrive à échéance, ce qui revient, ce qu'il a mis dans sa
+ *  journée. Puis To do : ce qui a une date, par échéance, puis le reste ; le parking ferme la
+ *  marche. `stays` dit de quel côté est une tâche. */
 export function todayTasks(day = new Date(app.now)) {
   const back = [];
   const rep = [];
@@ -481,7 +524,56 @@ export function todayTasks(day = new Date(app.now)) {
     || (runs(a) && runs(b) && deadlineOf(a) !== deadlineOf(b) ? (deadlineOf(a) < deadlineOf(b) ? -1 : 1) : 0)
     || order(a, b));
   rep.sort(order);
-  return [...back.filter((t) => t.call), ...rep, ...back.filter((t) => !t.call)];
+  const now = back.filter((t) => !stays(t));
+  return [
+    ...now.filter((t) => t.call || pressing(t)),
+    ...rep,
+    ...now.filter((t) => !t.call && !pressing(t)),
+    ...back.filter(stays),
+  ];
+}
+
+/** Son dernier jour est là, ou passé. */
+export const pressing = (t) => runs(t) && daysLeft(t) <= 0;
+
+/** Mise par lui dans la journée d'aujourd'hui. */
+export const pickedToday = (t) => t.pickedOn === ymd(new Date(app.now));
+
+/** Today ou To do ? Today : ce qui revient ce jour-là, un appel, ce qui arrive à échéance, et ce
+ *  qu'il a mis lui-même dans sa journée. To do : tout le reste, à faire à terme. Une tâche mise
+ *  dans la journée et pas faite retourne d'elle-même dans To do le lendemain. */
+export const stays = (t) => !repeats(t) && !t.call && !pickedToday(t) && !pressing(t);
+
+/** Le prochain jour où une tâche qui revient est attendue, aujourd'hui compris si elle n'est pas
+ *  faite. null : elle ne revient plus (ses dates sont toutes passées). */
+export function nextDue(t) {
+  const n = new Date(app.now);
+  for (let i = 0; i <= 366; i++) {
+    const d = new Date(n.getFullYear(), n.getMonth(), n.getDate() + i);
+    if (dueOn(t, d) && !(i === 0 && isDone(t, n))) return d;
+  }
+  return null;
+}
+
+/** Ajoute ou retire un jour de la semaine à une tâche qui revient ; `kids` : ceux des semaines
+ *  avec les enfants. Il en reste toujours un : sans aucun jour, elle ne reviendrait plus, sans
+ *  que rien ne le dise. */
+export function flipDay(t, day, kids = false) {
+  const key = kids ? 'joursAvec' : 'jours';
+  const l = (kids ? repeatKidDays(t) : repeatDays(t)).slice();
+  l.includes(day) ? l.splice(l.indexOf(day), 1) : l.push(day);
+  if (!l.length) return;
+  t.meta = { ...(t.meta ?? {}), [key]: l.sort() };
+  touch(t);
+}
+
+/** Pose la date limite d'une tâche (aaaa-mm-jj), ou la retire (vide). */
+export function setDeadline(t, day) {
+  const meta = { ...(t.meta ?? {}) };
+  if (day) meta.avant = day;
+  else delete meta.avant;
+  t.meta = meta;
+  touch(t);
 }
 
 /** Faite ou pas pour ce jour-là. Une tâche qui revient se coche jour par jour ; si elle porte
@@ -497,6 +589,10 @@ export function toggleDone(t, day = new Date(app.now)) {
   // Avec des sous-tâches : tout cocher d'un geste, ou tout décocher.
   if (bySubs(t, day)) {
     tickSubs(t, isDone(t, day) ? 0 : t.subs.length);
+    return touch(t);
+  }
+  if (pastSubs(t, day)) {
+    keepDay(t, day, tickedPast(t, day, doneDay(t, day) ? 0 : subsOn(t, day).length));
     return touch(t);
   }
   const d = ymd(day);
@@ -613,31 +709,49 @@ export function deliveries(t) {
   // Cochée d'un coup, sans passer par ses sous-tâches : elle compte une fois.
   return ds.length || t.status !== 'done' ? ds : [[at, 1]];
 }
-/** L'historique : tout ce qui a été fait, le plus récent d'abord. Une tâche simple y entre le
- * jour où elle est terminée ; une tâche qui revient, chaque jour où elle a été tenue, avec ce
- * qu'il y a compté. C'est là que part ce qui quitte le To do.
- * Chaque ligne : { task, day (aaaa-mm-jj), at, count (0 si elle ne compte pas), points }. */
-export function history(days = 90) {
-  const from = ymd(addDays(new Date(app.now), -days));
+/** L'historique, de `from` à `to` compris, le plus récent d'abord. Ce qui a été fait : une tâche
+ * simple y entre le jour où elle est terminée ; une tâche qui revient, chaque jour où elle a été
+ * tenue, avec ce qu'il y a compté. Et ce qui ne l'a pas été : les tâches attendues un jour passé
+ * et restées sans coche (`kept` faux), en tête de leur journée avec ce qui n'est fait qu'en partie
+ * (`part` : deux vidéos sur quatre). Aujourd'hui n'en compte pas : la journée n'est pas finie,
+ * elles sont dans le To do.
+ * Chaque ligne : { task, day (aaaa-mm-jj), at, count (0 si elle ne compte pas), points, kept, part }. */
+export function history(from = null, to = null) {
+  const n = new Date(app.now);
+  const today = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  const a = from ? ymd(from) : '', z = ymd(to ?? today);
+  const inside = (d) => d.length === 10 && d >= a && d <= z;
   const out = [];
   for (const t of app.doc.tasks) {
     if (t.deleted) continue;
     const c = unitPoints(t);
     if (repeats(t) || counts(t)) {
       const m = t.meta?.nombres ?? {};
-      for (const d of new Set([...Object.keys(m), ...doneDays(t)])) {
-        if (d.length !== 10 || d < from) continue;
-        const units = counts(t) ? (m[d] == null ? 1 : Number(m[d]) || 0) : 1;
-        if (units > 0) out.push({ task: t, day: d, at: noon(d), count: counts(t) ? units : 0, points: units * c });
+      const unitsOn = (d) => (counts(t) ? (m[d] == null ? 1 : Number(m[d]) || 0) : 1);
+      const held = new Set([...Object.keys(m), ...doneDays(t)].filter((d) => unitsOn(d) > 0));
+      for (const d of held) {
+        if (!inside(d)) continue;
+        const day = dateOf(d);
+        const part = blankDaily(t) && (d === ymd(today) || keptOn(t, day)) && unitsOn(d) < subsOn(t, day).length;
+        out.push({ task: t, day: d, at: noon(d), count: counts(t) ? unitsOn(d) : 0, points: unitsOn(d) * c, kept: true, part });
+      }
+      if (!repeats(t)) continue;
+      let d = repeatFrom(t);
+      if (from && from > d) d = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+      for (; d < today && ymd(d) <= z; d = addDays(d, 1)) {
+        if (!held.has(ymd(d)) && dueOn(t, d)) out.push({ task: t, day: ymd(d), at: noon(ymd(d)), count: 0, points: 0, kept: false });
       }
     } else if (t.status === 'done') {
       const at = t.doneAt ?? t.updatedAt;
       const d = ymd(new Date(at));
-      if (d < from) continue;
-      out.push({ task: t, day: d, at, count: 0, points: deliveries(t).reduce((a, [, u]) => a + u, 0) * c });
+      if (inside(d)) out.push({ task: t, day: d, at, count: 0, points: deliveries(t).reduce((x, [, u]) => x + u, 0) * c, kept: true });
     }
   }
-  return out.sort((a, b) => (a.day === b.day ? b.at - a.at : a.day < b.day ? 1 : -1));
+  const whole = (e) => e.kept && !e.part;
+  return out.sort((x, y) =>
+    x.day !== y.day ? (x.day < y.day ? 1 : -1)
+      : whole(x) !== whole(y) ? (whole(x) ? 1 : -1)
+        : y.at - x.at || order(x.task, y.task));
 }
 
 /** Points gagnés entre deux instants, par type de tâche. */
@@ -1116,6 +1230,7 @@ export function duplicate(t) {
   if (c.meta) {
     delete c.meta.reports;
     delete c.meta.reporteDe;
+    delete c.meta.passe; // l'historique reste à l'originale
   }
   if (c.subs) c.subs = c.subs.map((s) => ({ title: s.title, done: false }));
   app.doc.tasks.push(c);
@@ -1165,7 +1280,8 @@ function merge(remote) {
   const out = [];
   for (const r of remote.tasks ?? []) {
     const l = mine.get(r.id);
-    out.push(l && (l.updatedAt ?? 0) >= (r.updatedAt ?? 0) ? $state.snapshot(l) : r);
+    // À égalité, la version du dépôt : une modification d'ici porte toujours une date plus récente.
+    out.push(l && (l.updatedAt ?? 0) > (r.updatedAt ?? 0) ? $state.snapshot(l) : r);
     mine.delete(r.id);
   }
   for (const l of mine.values()) out.push($state.snapshot(l));
@@ -1222,7 +1338,8 @@ export async function sync() {
       } else {
         throw new Error(`GitHub a répondu ${r.status}`);
       }
-      const merged = merge(remote);
+      const merged = merge(structuredClone(remote));
+      newDay(merged.tasks, true);
       app.doc = merged;
       write('bim.doc', merged);
       if (canon(merged.tasks) === canon(remote.tasks ?? []) && canonSprints(merged) === canonSprints(remote)) break;

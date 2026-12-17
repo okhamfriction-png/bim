@@ -86,6 +86,8 @@ EMPTY = {
     "backlog.json": lambda: {"version": 1, "tasks": [], "schedule": {}},
     "consignes.json": lambda: {"v": 1, "consignes": []},
     "courses.json": lambda: {"v": 1, "items": []},
+    "agendas.json": lambda: {"v": 1, "items": []},
+    "google.json": lambda: {"v": 1, "agendas": {}, "items": []},
 }
 
 
@@ -320,9 +322,44 @@ def split_script(text, kind="video"):
     return {k: "\n".join(v).strip() for k, v in out.items() if "\n".join(v).strip()}
 
 
+def new_day(t):
+    """Passe une tâche qui revient au jour d'aujourd'hui avant d'y écrire : ce qu'elle portait est rangé
+    à sa date (`meta.passe`), et les vidéos du jour repartent à blanc. Mêmes règles que l'appli
+    (lib/jours.dart), qui fait le reste. Sans `meta.lot`, l'appli n'a pas encore pris la main : on
+    ne touche à rien."""
+    meta = t.get("meta") or {}
+    lot, today = str(meta.get("lot") or ""), datetime.date.today().isoformat()
+    kind = type_of(t)
+    if not lot or lot >= today or kind not in SCRIPT_SCHEMES or not meta.get("repete"):
+        return
+    past = dict(meta.get("passe") or {})
+    if kind == "video" and (t.get("subs") or meta.get("vides") is not None):
+        n = int(meta.get("vides") or 4)
+        day = []
+        for s in t.get("subs") or []:
+            at = s.get("doneAt")
+            on = bool(s.get("done") and at and datetime.date.fromtimestamp(at / 1000).isoformat() == lot)
+            day.append({**{k: v for k, v in s.items() if on or k != "doneAt"}, "done": on})
+        if any(s["done"] or s.get("parts") or s.get("note") or s["title"] != f"Vidéo {i}"
+               for i, s in enumerate(day, 1)):
+            past[lot] = {"subs": day}
+        t["subs"] = [{"title": f"Vidéo {i}", "done": False} for i in range(1, n + 1)]
+        meta["vides"] = n
+    else:
+        mine = {k: meta[k] for k in (*scheme_of(kind), "hook", "description", "script", "camera")
+                if str(meta.get(k) or "").strip()}
+        keys = sorted(k for k, v in past.items() if k <= lot and v.get("textes") is not None)
+        if mine != (past[keys[-1]]["textes"] if keys else {}):
+            past[lot] = {"textes": mine}
+    if past:
+        meta["passe"] = dict(sorted(past.items()))
+    meta["lot"] = today
+    t["meta"] = meta
+
+
 def cmd_script(a):
     """Pose les textes d'une tâche ou d'une de ses sous-tâches : le script en ses temps, le hook,
-    la description. Avec un numéro, c'est la sous-tâche (une vidéo parmi trois) ; sans, c'est la
+    la description. Avec un numéro, c'est la sous-tâche (une vidéo parmi quatre) ; sans, c'est la
     tâche elle-même (le micro-trottoir du jour, la maxime du jour)."""
     key = a.key.strip().lower()
     times = {k: _text(getattr(a, k), None) for k in
@@ -350,6 +387,7 @@ def cmd_script(a):
         if wrong:
             return hits, None, (f"« {t['title']} » est de type {TYPE_NAMES.get(kind, kind)} : pas de "
                                 f"--{', --'.join(wrong)}. Son script se compose de : {', '.join(keys)}.")
+        new_day(t)
         subs = t.get("subs") or []
         if a.n is None:
             if subs:

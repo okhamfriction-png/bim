@@ -1,0 +1,83 @@
+<script>
+  // Les cartes d'un jeu de textes, toujours dans le même ordre : Script, Hook, Description. Les
+  // mêmes pour une vidéo, un micro-trottoir ou une maxime : on reconnaît la forme. Chacune se
+  // copie d'un geste. Même dessin que sur le téléphone (TextCards, lib/tout.dart).
+  let { x, color, flush = false } = $props(); // `flush` : sans retrait à gauche
+
+  let copied = $state('');
+  // « Copié » ne s'affiche que si le texte est vraiment parti dans le presse-papiers : le
+  // navigateur peut refuser, et l'ancienne méthode prend alors le relais.
+  async function copyBlock(id, text) {
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { ok = document.execCommand('copy'); } catch { ok = false; }
+      ta.remove();
+    }
+    copied = ok ? id : 'raté:' + id;
+    setTimeout(() => { if (copied === id || copied === 'raté:' + id) copied = ''; }, ok ? 1600 : 2600);
+  }
+</script>
+
+{#snippet card(id, icon, label, text, kind, parts = [])}
+  <div class="card">
+    <div class="chead">
+      <span class="cicon">{icon}</span>
+      <b>{label}</b>
+      <button class="ccopy" class:ok={copied === id} class:ko={copied === 'raté:' + id}
+        onclick={() => copyBlock(id, text)}>
+        {copied === id ? '✓ Copié' : copied === 'raté:' + id ? 'Copie refusée' : '⧉ Copier'}
+      </button>
+    </div>
+    {#if kind === 'script'}
+      {#each parts as [k, name, body, mark]}
+        <div class="part {k}">
+          <span class="pname">{mark} {name}</span>
+          {#each body.split('\n').filter((l) => l.trim()) as line}<p>{line.trim()}</p>{/each}
+        </div>
+      {/each}
+    {:else}
+      <div class="ctext" class:hook={kind === 'hook'}>{text}</div>
+    {/if}
+  </div>
+{/snippet}
+
+<div class="cards" class:flush style="--c: {color}">
+  {#if x.script.length}{@render card('script', '🎙️', 'Script', x.scriptText, 'script', x.script)}{/if}
+  {#if x.hook}{@render card('hook', '🔤', 'Hook', x.hook, 'hook')}{/if}
+  {#if x.description}{@render card('desc', '📝', 'Description', x.description, 'text')}{/if}
+  {#each x.extras as [label, text]}{@render card(label, '🗒️', label, text, 'text')}{/each}
+</div>
+
+<style>
+  .cards { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 12px 30px; max-width: 720px; }
+  .cards.flush { margin-left: 0; margin-top: 2px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; flex: none;
+          padding: 10px 10px 13px 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, .04); }
+  .chead { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+  .chead b { flex: 1; font-size: 15px; font-weight: 800; }
+  .cicon { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; font-size: 15px;
+           background: color-mix(in srgb, var(--c) 14%, transparent); }
+  .ccopy { border: none; cursor: pointer; font: inherit; font-size: 13px; font-weight: 800; color: var(--ink);
+           padding: 6px 13px; border-radius: 99px; background: color-mix(in srgb, var(--c) 13%, transparent); }
+  .ccopy:hover { background: color-mix(in srgb, var(--c) 22%, transparent); }
+  .ccopy.ok { background: var(--ok); color: #fff; }
+  .ccopy.ko { background: var(--p0); color: #fff; }
+  .ctext { white-space: pre-wrap; font-size: 15px; line-height: 1.45; color: var(--ink); user-select: text; }
+  .ctext.hook { font-size: 17px; font-weight: 800; line-height: 1.3; }
+  /* La couleur d'un temps : ambre pour ce qui ouvre, bleu pour le milieu, vert pour la fin. */
+  .part { --pc: #3b82f6; border-left: 3px solid color-mix(in srgb, var(--pc) 70%, transparent);
+          padding-left: 11px; margin-top: 14px; user-select: text; }
+  .part:first-of-type { margin-top: 0; }
+  .part.accroche, .part.question { --pc: #f59e0b; }
+  .part.chute, .part.conclusion { --pc: #10b981; }
+  .pname { font-size: 13px; font-weight: 900; color: var(--pc); }
+  .part p { margin: 5px 0 0; font-size: 15.5px; line-height: 1.42; color: var(--ink); }
+</style>

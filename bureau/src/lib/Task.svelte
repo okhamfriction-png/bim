@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import {
     PRIO, CATS, iconOf, unitsLabel, dateOf, catOf, unitPoints, ownPoints, setOwnPoints, typePoints, pointsType,
-    repeatOf, setRepeat, repeatLabel,
+    repeatOf, setRepeat, repeatLabel, flipDay,
     complete, reopen, toggleSub, subDoneOn, addSub, removeSub, renameSub, duplicate, remove, touch, whole, setPrise, priseSummary, noted, kindOf, BLOCK_FIELDS, blockSummary, hasData, setSubField,
   } from './store.svelte.js';
   import Note from './Note.svelte';
@@ -69,13 +69,6 @@
     const d = t.meta?.jours;
     return Array.isArray(d) ? d.includes(i) : true;
   };
-  function flipDay(t, i) {
-    const d = (Array.isArray(t.meta?.jours) ? t.meta.jours : []).slice();
-    const at = d.indexOf(i);
-    if (at >= 0) d.splice(at, 1);
-    else d.push(i);
-    setRepeat(t, 'jours', { days: d });
-  }
   function addDate(t, v) {
     if (!v) return;
     const d = (Array.isArray(t.meta?.dates) ? t.meta.dates : []).slice();
@@ -95,14 +88,6 @@
       const base = Array.isArray(t.meta?.jours) ? t.meta.jours : [1, 2, 3, 4, 5, 6, 7];
       t.meta = { ...(t.meta ?? {}), joursAvec: base.filter((d) => d <= 5) };
     }
-    touch(t);
-  }
-  function flipKidDay(t, i) {
-    const d = (Array.isArray(t.meta?.joursAvec) ? t.meta.joursAvec : []).slice();
-    const at = d.indexOf(i);
-    if (at >= 0) d.splice(at, 1);
-    else d.push(i);
-    t.meta = { ...(t.meta ?? {}), joursAvec: d.sort() };
     touch(t);
   }
   // Ce qu'elle compte en se cochant, et l'échéance d'une tâche qui court.
@@ -283,7 +268,7 @@
           {#if kidsSplit(t)}
             <div class="wide jours">
               {#each JOURS as j, i}
-                <button class="jour kid" class:on={kidOn(t, i + 1)} onclick={() => flipKidDay(t, i + 1)}>{j}</button>
+                <button class="jour kid" class:on={kidOn(t, i + 1)} onclick={() => flipDay(t, i + 1, true)}>{j}</button>
               {/each}
             </div>
           {/if}

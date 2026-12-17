@@ -1,6 +1,7 @@
 <script>
   import { app, saveUi, link, POINT_TYPES, typePoints, setTypePoints } from './store.svelte.js';
   import { syncNotes } from './notes.svelte.js';
+  import Google from './Google.svelte';
 
   let { close, liaison } = $props();
   let repo = $state(app.repo || 'okhamfriction-png/bim-data');
@@ -47,6 +48,9 @@
       <button class="step" onclick={() => setTypePoints(k, typePoints(k) + 1)} disabled={typePoints(k) >= 20} aria-label="Plus pour {name}">+</button>
     </div>
   {/each}
+
+  <h3>Agendas Google</h3>
+  <Google />
 
   <h3>Synchronisation</h3>
   <p class="muted">Le même fichier que sur le téléphone, dans ton dépôt GitHub privé.</p>

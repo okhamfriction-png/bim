@@ -1,18 +1,19 @@
 <script>
-  // L'ordre du jour, côté bureau : l'agenda du jour (ses créneaux et ses rappels), puis le
-  // To do (les tâches, rien que les tâches, les deux boutons d'ajout en bas), puis la santé
-  // repliée sur la journée. Même ordre et mêmes couleurs que sur le téléphone (lib/tout.dart).
+  // L'ordre du jour, côté bureau : l'agenda du jour (créneaux, événements Google, rappels), puis
+  // Today (à faire aujourd'hui) et To do (à faire à terme), deux boîtes qui se referment, puis la
+  // santé repliée sur la journée. On ajoute par les deux icônes en bas à droite (Ajout.svelte). Même ordre et mêmes couleurs que sur le téléphone (lib/tout.dart).
   import {
-    app, ymd, dateOf, hm, dayItems, remindersNow, saveReminder, toggleReminder, removeReminder,
-    todayTasks, history, isDone, toggleDone, repeats, repeatLabel, repeatSay,
-    toggleSub, subDoneOn, subsDoneOn, addTask, counts, countSay, setCount, countGoal, countOn, runs, deadlineLabel,
+    app, saveUi, ymd, hm, dayItems, remindersNow, toggleReminder, removeReminder,
+    todayTasks, stays, history, isDone, toggleDone, repeats, repeatLabel, repeatSay,
+    toggleSub, subDoneOn, subsDoneOn, toggleToday, pickedToday, pressing, counts, countSay, setCount, countGoal, countOn, runs, deadlineLabel,
     daysLeft, dueOn, doneDay, record, addDays, mondayOf, textsFrom, hasScript,
   } from './store.svelte.js';
+  import Cartes from './Cartes.svelte';
   import Compte from './Compte.svelte';
   import Historique from './Historique.svelte';
-  import { TYPE_ORDER, TYPES, TYPE_FIELDS, GENRES, GENRE_ORDER, genreOf, typeOf, typeName, typeIcon, typeColor, filledFields } from './types.js';
-  import { focusNow, reveal } from './focus.js';
-  import Rythme from './Rythme.svelte';
+  import Evenement from './Evenement.svelte';
+  import { googleOn, colorOf } from './google.svelte.js';
+  import { TYPE_ORDER, TYPE_FIELDS, genreOf, typeOf, typeName, typeIcon, typeColor, filledFields } from './types.js';
   import Textes from './Textes.svelte';
   import Task from './Task.svelte';
   import Note from './Note.svelte';
@@ -40,27 +41,16 @@
     return ['💼', '#3b82f6']; // tout le reste : ses créneaux de travail
   }
 
-  const lines = $derived(dayItems(now));
+  // Les créneaux et les événements Google, par heure ; une journée entière est en tête.
+  const lines = $derived([
+    ...dayItems(now),
+    ...googleOn(now).map((e) => ({ start: e.j ? -1 : e.s, end: e.e, label: e.t, google: e })),
+  ].sort((a, b) => a.start - b.start));
+  let shown = $state(null); // l'événement Google dont on lit le détail
   // Les rappels arrivent dans l'agenda, le jour dit : ceux d'avant restés ouverts, puis ceux
   // du jour, cochés ou non.
   const reminders = $derived(remindersNow());
-  let rhythm = $state(false); // déplie les tâches qui reviennent un autre jour
   let { said = () => {} } = $props(); // le message court en bas de l'écran
-  let adding = $state(''); // '' | 'tache' | 'rappel' : la saisie ouverte en bas
-  let need = $state(''); // 'tache' | 'rappel' : « + » pressé alors que rien n'est écrit
-  let field = $state(null); // le champ de la saisie ouverte
-
-  /** Ouvre ou referme une saisie. */
-  function openAdd(kind) {
-    adding = adding === kind ? '' : kind;
-    need = '';
-  }
-  /** « + » pressé sans rien d'écrit : le champ passe en rouge, dit quoi faire et prend le curseur. */
-  function nudge(kind) {
-    need = '';
-    requestAnimationFrame(() => (need = kind)); // rejoue le petit sursaut à chaque clic
-    field?.focus();
-  }
   let counting = $state(null); // la tâche dont on saisit le compte du jour
   let openSubs = $state(new Set()); // les sous-tâches dont le texte est déplié
   // Tout se remplit à la main : `writing` nomme les textes en cours d'écriture (ceux d'une
@@ -74,26 +64,6 @@
   function wrote(key, saved) {
     writing = '';
     if (saved && key && !openSubs.has(key)) openSubs = new Set([...openSubs, key]);
-  }
-  let copied = $state('');
-  // « Copié » ne s'affiche que si le texte est vraiment parti dans le presse-papiers : le
-  // navigateur peut refuser, et l'ancienne méthode prend alors le relais.
-  async function copyBlock(id, text) {
-    let ok = false;
-    try {
-      await navigator.clipboard.writeText(text);
-      ok = true;
-    } catch {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
-      document.body.appendChild(ta);
-      ta.select();
-      try { ok = document.execCommand('copy'); } catch { ok = false; }
-      ta.remove();
-    }
-    copied = ok ? id : 'raté:' + id;
-    setTimeout(() => { if (copied === id || copied === 'raté:' + id) copied = ''; }, ok ? 1600 : 2600);
   }
   function flipSub(key) {
     const n = new Set(openSubs);
@@ -117,89 +87,25 @@
     if (!was && isDone(t)) said(`Fait : ${t.title}`, () => toggleSub(t, s));
   }
 
-  // Le To do : les appels, ce qui revient aujourd'hui, puis tout ce qui reste à faire. Ce
-  // qui est coché n'y est plus : c'est dans l'historique.
-  const today = $derived(todayTasks(now));
-  const left = $derived(today.length);
-  const back = $derived(
-    (app.doc.tasks ?? []).filter((t) => !t.deleted && repeats(t) && !dueOn(t, now)));
+  // Ce qui reste à faire, en deux boîtes. Today : aujourd'hui. To do : à terme. Ce qui est coché
+  // n'y est plus : c'est dans l'historique.
+  const all = $derived(todayTasks(now));
+  const boxes = $derived([
+    { key: 'today', name: '☀️ Today', tasks: all.filter((t) => !stays(t)),
+      empty: history(now).length ? "Tout est fait pour aujourd'hui." : "Rien de prévu aujourd'hui." },
+    { key: 'todo', name: '✅ To do', tasks: all.filter(stays), empty: 'Rien en attente.' },
+  ]);
+  /** Une boîte refermée le reste, jusqu'au prochain clic sur son en-tête. */
+  const folded = (k) => (app.ui.folded ?? []).includes(k);
+  function fold(k) {
+    const l = app.ui.folded ?? [];
+    app.ui.folded = l.includes(k) ? l.filter((x) => x !== k) : [...l, k];
+    saveUi();
+  }
   let past = $state(false); // l'historique est-il ouvert ?
   let open = $state(null); // id de la tâche dépliée
   let legend = $state(false);
-
-  let text = $state('');
-  let type = $state('video');
-  const HOMES = { video: 'Contenu', micro: 'Contenu', maxime: 'Contenu', drague: 'Personnel', admin: 'Mission', appel: 'Mission', rappel: 'Personnel' };
-  function addIt() {
-    const title = cap(text.trim());
-    if (!title) return nudge('tache');
-    addTask(title, {
-      domain: HOMES[type] ?? 'Personnel',
-      pickedOn: ymd(now),
-      meta: { type, ...(TYPES[type].unit ? { compte: TYPES[type].unit } : {}) },
-      call: type === 'appel',
-    });
-    text = '';
-  }
-
-  let rText = $state('');
-  let rTime = $state('09:00');
-  let rRepeat = $state('');
-  let rDays = $state([]); // chaque semaine : les jours choisis, 1 = lundi … 7 = dimanche
-  let rDom = $state(0); // chaque mois : le jour du mois
-  let rGenre = $state('perso');
-  function addReminder() {
-    const label = cap(rText.trim());
-    if (!label) return nudge('rappel');
-    const [h, m] = rTime.split(':').map(Number);
-    const e = saveReminder(null, label, now, h * 60 + m, rRepeat, { genre: rGenre, days: rDays, dom: rDom });
-    // Un rappel qui revient part à son premier passage : s'il n'est pas pour aujourd'hui, il
-    // n'apparaît pas dans l'agenda du jour, alors on dit où il est allé.
-    if (e.date !== ymd(now)) {
-      const when = dateOf(e.date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
-      said(`Rappel ${when} à ${hm(e.start)} : ${label}`);
-    }
-    rText = '';
-    rRepeat = '';
-    rDays = [];
-    rDom = 0;
-    rGenre = 'perso';
-  }
 </script>
-
-{#snippet card(id, icon, label, text, kind, parts = [])}
-  <div class="card">
-    <div class="chead">
-      <span class="cicon">{icon}</span>
-      <b>{label}</b>
-      <button class="ccopy" class:ok={copied === id} class:ko={copied === 'raté:' + id}
-        onclick={() => copyBlock(id, text)}>
-        {copied === id ? '✓ Copié' : copied === 'raté:' + id ? 'Copie refusée' : '⧉ Copier'}
-      </button>
-    </div>
-    {#if kind === 'script'}
-      {#each parts as [k, name, body, mark]}
-        <div class="part {k}">
-          <span class="pname">{mark} {name}</span>
-          {#each body.split('\n').filter((l) => l.trim()) as line}<p>{line.trim()}</p>{/each}
-        </div>
-      {/each}
-    {:else}
-      <div class="ctext" class:hook={kind === 'hook'}>{text}</div>
-    {/if}
-  </div>
-{/snippet}
-
-<!-- Les cartes d'un jeu de textes, toujours dans le même ordre : Script, Hook, Description.
-     Les mêmes pour une vidéo, un micro-trottoir ou une maxime : on reconnaît la forme. -->
-{#snippet cards(key, x, color)}
-  <div class="cards" style="--c: {color}">
-    {#if x.script.length}{@render card(key + 'script', '🎙️', 'Script', x.scriptText, 'script', x.script)}{/if}
-    {#if x.hook}{@render card(key + 'hook', '🔤', 'Hook', x.hook, 'hook')}{/if}
-    {#if x.description}{@render card(key + 'desc', '📝', 'Description', x.description, 'text')}{/if}
-    {#each x.extras as [label, text]}{@render card(key + label, '🗒️', label, text, 'text')}{/each}
-  </div>
-{/snippet}
 
 <div class="scroll">
   <!-- 1. L'agenda du jour : les créneaux, puis les rappels du jour -->
@@ -207,12 +113,13 @@
     <div class="top"><b>🕒 Agenda du jour</b><span class="count">{lines.length} créneau{lines.length > 1 ? 'x' : ''}{reminders.length ? ` · ${reminders.length} rappel${reminders.length > 1 ? 's' : ''}` : ''}</span></div>
     {#if !lines.length && !reminders.length}<p class="vide">Rien de prévu aujourd'hui.</p>{/if}
     {#each lines as l}
-      {@const [icon, color] = look(l.label)}
-      {@const on = l.start <= minutes && minutes < l.end}
+      {@const [icon, color] = l.google ? ['', colorOf(l.google.a)] : look(l.label)}
+      {@const on = l.start >= 0 && l.start <= minutes && minutes < l.end}
       <div class="row ag" class:on class:past={l.end <= minutes} style="--c: {color}">
-        <span class="ico">{icon}</span>
-        <span class="h">{hm(l.start)}</span>
-        <span class="lbl">{l.label}</span>
+        <span class="ico">{#if l.google}<i class="sq"></i>{:else}{icon}{/if}</span>
+        <span class="h" class:day={l.start < 0}>{l.start < 0 ? 'Journée' : hm(l.start)}</span>
+        {#if l.google}<button class="lbl" onclick={() => (shown = l.google)}>{l.label}</button>
+        {:else}<span class="lbl">{l.label}</span>{/if}
       </div>
     {/each}
     <!-- Un rappel : sa cloche, son heure, la case à cocher au bout. -->
@@ -230,26 +137,31 @@
     {/each}
   </section>
 
-  <!-- 2. Le To do : les tâches, et rien que les tâches -->
+  <!-- 2. Today, puis To do : deux boîtes, chacune se referme d'un clic sur son en-tête -->
+  {#each boxes as b (b.key)}
   <section class="card">
     <div class="top">
-      <button class="name" onclick={() => (legend = !legend)}><b>✅ To do</b></button>
-      <span class="count">{left}</span>
-      <!-- L'historique : tout ce qui a quitté la liste, jour par jour. -->
-      <button class="tool" onclick={() => (past = true)} title="Historique" aria-label="Historique">🕘</button>
-      <button class="tool" onclick={() => (legend = !legend)} title="Les types" aria-label="Les types">🎨</button>
+      <button class="name" onclick={() => fold(b.key)} aria-expanded={!folded(b.key)} title={folded(b.key) ? 'Ouvrir' : 'Refermer'}>
+        <b>{b.name}</b><span class="count">{b.tasks.length}</span>
+      </button>
+      {#if b.key === 'today'}
+        <!-- L'historique : tout ce qui a quitté la liste, jour par jour. -->
+        <button class="tool" onclick={() => (past = true)} title="Historique" aria-label="Historique">🕘</button>
+      {:else}
+        <button class="tool" onclick={() => (legend = !legend)} title="Les types" aria-label="Les types">🎨</button>
+      {/if}
+      <button class="tool chev" onclick={() => fold(b.key)} aria-label={folded(b.key) ? 'Ouvrir' : 'Refermer'}>{folded(b.key) ? '▾' : '▴'}</button>
     </div>
-    {#if legend}
+    {#if !folded(b.key)}
+    {#if legend && b.key === 'todo'}
       <div class="legend">
         {#each TYPE_ORDER as k}
           <span class="dot" style="--c: {typeColor(k)}">{typeIcon(k)} {typeName(k)}</span>
         {/each}
       </div>
     {/if}
-    {#if today.length === 0}
-      <p class="vide">{history(0).length ? "Tout est fait pour aujourd'hui." : 'Rien à faire. Pose une tâche juste en dessous.'}</p>
-    {/if}
-    {#each today as t (t.id)}
+    {#if !b.tasks.length}<p class="vide">{b.empty}</p>{/if}
+    {#each b.tasks as t (t.id)}
       {@const k = typeOf(t)}
       {@const fini = isDone(t)}
       <div class="row task" class:fini>
@@ -284,7 +196,7 @@
           {#if writing === t.id + '|'}
             <Textes {t} onclose={() => wrote('', false)} />
           {:else if textsFrom(t.meta, k).any}
-            <div class="own">{@render cards(t.id + '|', textsFrom(t.meta, k), typeColor(k))}</div>
+            <Cartes x={textsFrom(t.meta, k)} color={typeColor(k)} flush />
           {/if}
           <!-- Les sous-tâches : c'est le travail. Une vidéo montre son idée sous son nom,
                et s'ouvre sur les mêmes cartes. -->
@@ -294,10 +206,11 @@
             {@const shown = openSubs.has(key)}
             <!-- Cochée aujourd'hui : la case d'une tâche qui revient repart de zéro chaque jour. -->
             {@const ticked = subDoneOn(t, s, now)}
+            <!-- Une vidéo vide attend d'être remplie : un clic dessus ouvre de quoi l'écrire. -->
             <div class="subline">
               <button class="tick" style="color: {ticked ? 'var(--ok)' : typeColor(k)}" onclick={() => tickSub(t, s)}
                 aria-label="{ticked ? 'Rouvrir' : 'Terminer'} {s.title}">{ticked ? '●' : '○'}</button>
-              <button class="subname" class:done={ticked} onclick={() => (x.any ? flipSub(key) : tickSub(t, s))}>
+              <button class="subname" class:done={ticked} onclick={() => (x.any ? flipSub(key) : k === 'video' ? (writing = key) : tickSub(t, s))}>
                 <span class="names">
                   <b>{s.title}</b>
                   {#if !shown && x.hook}<small>{x.hook}</small>{/if}
@@ -311,7 +224,7 @@
             </div>
             {#if writing === key}
               <Textes {t} {s} onclose={(saved) => wrote(key, saved)} />
-            {:else if x.any && shown}{@render cards(key, x, typeColor(k))}{/if}
+            {:else if x.any && shown}<Cartes {x} color={typeColor(k)} />{/if}
           {/each}
           {#each (writing === t.id + '|' ? [] : filledFields(t)) as [key, label]}
             <h4>{label}</h4>
@@ -352,81 +265,19 @@
                 ✏️ {textsFrom(t.meta, k).any || filledFields(t).length ? 'Modifier les textes' : hasScript(k) ? 'Écrire le script' : 'Remplir la fiche'}
               </button>
             {/if}
+            <!-- D'une boîte à l'autre. Ce qui revient, un appel ou une échéance du jour sont dans
+                 Today d'office : rien à déplacer. -->
+            {#if !repeats(t) && !t.call && !pressing(t)}
+              <button class="act" onclick={() => toggleToday(t)}>{pickedToday(t) ? '✅ Remettre dans To do' : '☀️ Mettre dans Today'}</button>
+            {/if}
             <button class="act" onclick={() => { writing = ''; editing = t.id; }}>⚙️ Modifier la tâche</button>
           </div>
         </div>
       {/if}
     {/each}
-
-    <!-- Les deux boutons d'ajout, en bas : une tâche ou un rappel, chacun avec son icône. -->
-    <div class="two">
-      <button class="big" class:on={adding === 'tache'} style="--c: var(--accent)"
-        onclick={() => openAdd('tache')}>
-        {adding === 'tache' ? '✕' : '✅'} Tâche
-      </button>
-      <button class="big" class:on={adding === 'rappel'} style="--c: {typeColor('rappel')}"
-        onclick={() => openAdd('rappel')}>
-        {adding === 'rappel' ? '✕' : '🔔'} Rappel
-      </button>
-    </div>
-    {#if adding === 'tache'}
-      <div class="add">
-        <input class="field" class:need={need === 'tache'} bind:this={field} use:focusNow
-          placeholder={need === 'tache' ? "Écris d'abord ta tâche ici" : 'Écris ta tâche ici'}
-          bind:value={text} oninput={() => (need = '')} onkeydown={(e) => e.key === 'Enter' && addIt()} />
-        <!-- Pâle tant que rien n'est écrit : il attend le texte. -->
-        <button class="plus" class:idle={!text.trim()} onclick={addIt} aria-label="Ajouter la tâche" title="Ajouter la tâche">+</button>
-      </div>
-      <div class="types" use:reveal>
-        {#each TYPE_ORDER as k}
-          <button class="pick" class:on={type === k} style="--c: {typeColor(k)}" onclick={() => (type = k)}>
-            <span class="dot" style="--c: {typeColor(k)}">{TYPES[k].icon}</span>
-            <small>{TYPES[k].short}</small>
-          </button>
-        {/each}
-      </div>
-    {/if}
-    {#if adding === 'rappel'}
-      <div class="add">
-        <input class="field" class:need={need === 'rappel'} bind:this={field} use:focusNow
-          placeholder={need === 'rappel' ? "Écris d'abord ton rappel ici" : 'Écris ton rappel ici'}
-          bind:value={rText} oninput={() => (need = '')} onkeydown={(e) => e.key === 'Enter' && addReminder()} />
-        <input class="time" type="time" bind:value={rTime} aria-label="Heure du rappel" />
-        <button class="plus" class:idle={!rText.trim()} onclick={addReminder} aria-label="Ajouter le rappel" title="Ajouter le rappel">+</button>
-      </div>
-      <!-- Quand il revient : une fois, certains jours de la semaine, ou un jour du mois. -->
-      <div class="when2"><Rythme bind:repeat={rRepeat} bind:days={rDays} bind:dom={rDom} from={now} /></div>
-      <!-- De quoi il s'agit : enfant, administratif, médical, travail, perso. -->
-      {#key rRepeat}
-      <div class="types" use:reveal>
-        {#each GENRE_ORDER as k}
-          <button class="pick" class:on={rGenre === k} style="--c: {GENRES[k].color}" onclick={() => (rGenre = k)}>
-            <span class="dot" style="--c: {GENRES[k].color}">{GENRES[k].icon}</span>
-            <small>{GENRES[k].short}</small>
-          </button>
-        {/each}
-      </div>
-      {/key}
-    {/if}
-
-    <!-- Celles qui reviennent un autre jour : pour les retrouver et les régler. -->
-    {#if back.length}
-      <button class="fold" onclick={() => (rhythm = !rhythm)}>{rhythm ? '▾' : '▸'} Reviennent un autre jour · {back.length}</button>
-      {#if rhythm}
-        {#each back as t (t.id)}
-          {@const k = typeOf(t)}
-          <div class="row task">
-            <button class="check" style="--c: {typeColor(k)}" onclick={() => tick(t)} aria-label="Terminer">○</button>
-            <button class="line" onclick={() => (open = open === t.id ? null : t.id)}>
-              <span class="dot" style="--c: {typeColor(k)}">{typeIcon(k)}</span>
-              <span class="lbl">{t.title}</span>
-              <span class="when" title="Elle revient {repeatLabel(t)}">↻</span>
-            </button>
-          </div>
-        {/each}
-      {/if}
     {/if}
   </section>
+  {/each}
 
   <!-- 3. La santé, repliée sur la journée -->
   <Sante7 />
@@ -437,20 +288,26 @@
     done={(t, before) => said(`Fait : ${t.title}`, () => setCount(t, before))} />
 {/if}
 {#if past}<Historique close={() => (past = false)} />{/if}
+{#if shown}<Evenement event={shown} close={() => (shown = null)} />{/if}
 
 <style>
-  .scroll { overflow: auto; padding: 4px 10px 96px; display: flex; flex-direction: column; gap: 12px; }
-  .card { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--card); flex: none; }
+  .scroll { overflow: auto; padding: 4px 10px 150px; display: flex; flex-direction: column; gap: 12px; }
+  .card { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--card); flex: none;
+          padding: 10px 10px 13px 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, .04); }
   .top { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px;
          padding: 10px 14px; background: var(--soft); text-align: left; border: none; font: inherit; }
   div.top { padding: 6px 8px 6px 14px; gap: 4px; }
-  .top .name { flex: 1; text-align: left; border: none; background: none; font: inherit; padding: 4px 0; cursor: pointer; }
+  .top .name { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; border: none; background: none; font: inherit; padding: 4px 0; cursor: pointer; }
   .top .tool { border: none; background: none; font-size: 16px; line-height: 1; padding: 6px 7px; border-radius: 8px; cursor: pointer; }
   .top .tool:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
   div.top .count { margin-right: 4px; }
   .count { font-weight: 800; color: var(--sub); white-space: nowrap; }
   .vide { padding: 14px; color: var(--sub); margin: 0; }
   .row { display: flex; align-items: center; gap: 8px; padding: 4px 12px; border-top: 1px solid var(--line); }
+  .sq { display: inline-block; width: 13px; height: 13px; border-radius: 4px; background: var(--c); vertical-align: middle; }
+  .row.ag .h.day { font-size: 12.5px; }
+  button.lbl { text-align: left; background: none; border: none; font: inherit; font-weight: 600; color: inherit; cursor: pointer; padding: 0; }
+  button.lbl:hover { text-decoration: underline; }
   .row.ag { padding: 9px 12px; }
   .row.ag .ico { font-size: 18px; width: 26px; text-align: center; }
   .row.ag .h { width: 62px; font-weight: 800; color: var(--sub); }
@@ -480,28 +337,6 @@
   .body h4 { margin: 10px 0 2px; font-size: 11px; letter-spacing: .6px; text-transform: uppercase; color: var(--sub); }
   .sub { display: block; background: none; border: none; font: inherit; color: inherit; cursor: pointer; padding: 3px 0; }
   .link { display: block; font-size: 13px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; }
-  .add { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); }
-  .add input { flex: 1; min-width: 0; background: none; border: none; font: inherit; color: inherit; padding: 6px 0; }
-  .add input:focus { outline: none; }
-  .add .time { flex: none; width: 92px; color: var(--sub); }
-  /* Le champ où l'on écrit : encadré, pour qu'on voie où écrire. */
-  .add .field { background: var(--card); border: 1.5px solid var(--line); border-radius: 10px; padding: 8px 12px; }
-  .add .field::placeholder { color: var(--sub); font-weight: 600; }
-  .add .field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
-  /* « + » pressé à vide : cadre rouge, consigne, et un petit sursaut. */
-  .add .field.need { border-color: #ef4444; box-shadow: 0 0 0 3px color-mix(in srgb, #ef4444 18%, transparent); animation: sursaut .35s; }
-  .add .field.need::placeholder { color: #ef4444; }
-  @keyframes sursaut { 20% { transform: translateX(-5px); } 50% { transform: translateX(5px); } 80% { transform: translateX(-3px); } }
-  .plus.idle { opacity: .45; }
-  .when2 { padding: 2px 12px 10px; }
-  .plus { width: 30px; height: 30px; border-radius: 50%; border: none; background: var(--accent); color: #1c1917;
-          font-size: 20px; line-height: 1; cursor: pointer; flex: none; }
-  /* La dernière ligne de la saisie : elle monte au-dessus des icônes du bas quand on l'ouvre. */
-  .types { display: flex; gap: 4px; padding: 6px 12px 12px; scroll-margin-bottom: 92px; }
-  .pick { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; background: none;
-          border: none; cursor: pointer; opacity: .45; color: var(--sub); font: inherit; }
-  .pick.on { opacity: 1; color: var(--c); font-weight: 800; }
-  .pick small { font-size: 10.5px; font-weight: 800; }
   .legend { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
   .legend .dot { width: auto; height: auto; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 700; }
   .vide {
@@ -517,12 +352,6 @@
     cursor: pointer;
     padding: 0 6px;
   }
-  .two { display: flex; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--line); }
-  .big { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 0;
-         border: 1.5px solid var(--line); border-radius: 12px; background: none; color: inherit;
-         font: inherit; font-weight: 800; cursor: pointer; }
-  .big:hover { border-color: var(--c); }
-  .big.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
   .chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 99px;
           border: 1px solid var(--line); font-size: 12px; font-weight: 800; color: var(--sub); }
@@ -546,29 +375,6 @@
   .act { --c: var(--sub); font-size: 13px; font-weight: 800; padding: 6px 13px; border-radius: 99px;
     background: color-mix(in srgb, var(--c) 14%, transparent); }
   .act:hover { background: color-mix(in srgb, var(--c) 24%, transparent); }
-  .cards { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 12px 30px; max-width: 720px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px;
-          padding: 10px 10px 13px 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, .04); }
-  .chead { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
-  .chead b { flex: 1; font-size: 15px; font-weight: 800; }
-  .cicon { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; font-size: 15px;
-           background: color-mix(in srgb, var(--c) 14%, transparent); }
-  .ccopy { border: none; cursor: pointer; font: inherit; font-size: 13px; font-weight: 800; color: var(--ink);
-           padding: 6px 13px; border-radius: 99px; background: color-mix(in srgb, var(--c) 13%, transparent); }
-  .ccopy:hover { background: color-mix(in srgb, var(--c) 22%, transparent); }
-  .ccopy.ok { background: var(--ok); color: #fff; }
-  .ccopy.ko { background: var(--p0); color: #fff; }
-  .ctext { white-space: pre-wrap; font-size: 15px; line-height: 1.45; color: var(--ink); user-select: text; }
-  .ctext.hook { font-size: 17px; font-weight: 800; line-height: 1.3; }
-  /* La couleur d'un temps : ambre pour ce qui ouvre, bleu pour le milieu, vert pour la fin. */
-  .part { --pc: #3b82f6; border-left: 3px solid color-mix(in srgb, var(--pc) 70%, transparent);
-          padding-left: 11px; margin-top: 14px; user-select: text; }
-  .part:first-of-type { margin-top: 0; }
-  .part.accroche, .part.question { --pc: #f59e0b; }
-  .part.chute, .part.conclusion { --pc: #10b981; }
-  .own .cards { margin-left: 0; margin-top: 2px; }
-  .pname { font-size: 13px; font-weight: 900; color: var(--pc); }
-  .part p { margin: 5px 0 0; font-size: 15.5px; line-height: 1.42; color: var(--ink); }
   .dead { font-size: 11.5px; font-weight: 900; white-space: nowrap; border-radius: 99px;
           padding: 2px 8px; border: 1.2px solid var(--sub); color: var(--sub); }
   .dead.warn { border-color: #f59e0b; color: #f59e0b; background: color-mix(in srgb, #f59e0b 14%, transparent); }
@@ -587,6 +393,4 @@
   .held { margin: 0 0 4px; font-size: 13px; font-weight: 700; color: var(--ink); }
   .count { background: none; border: none; font: inherit; font-weight: 800; font-size: 13.5px;
            color: var(--ink); padding: 4px 0; cursor: pointer; text-align: left; }
-  .fold { width: 100%; text-align: left; background: none; border: none; border-top: 1px solid var(--line);
-          font: inherit; font-weight: 800; color: var(--sub); padding: 10px 14px; cursor: pointer; }
 </style>

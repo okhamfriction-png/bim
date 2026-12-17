@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'google.dart';
 import 'models.dart';
 import 'rappels.dart';
 import 'store.dart';
@@ -196,6 +197,7 @@ class _MonthGrid extends StatelessWidget {
                 final event = s.eventsOn(d).isNotEmpty;
                 final n = big ? s.occs(d).length : 0;
                 final bell = big && s.remindersOn(d).any((e) => e['done'] != true);
+                final meets = big ? agendas.on(d) : const <Map<String, dynamic>>[];
                 return GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => onDay(d),
@@ -231,7 +233,15 @@ class _MonthGrid extends StatelessWidget {
                                   margin: const EdgeInsets.symmetric(horizontal: 1.5),
                                   decoration: const BoxDecoration(
                                       color: rappelColor, shape: BoxShape.circle)),
-                            if (n == 0 && !bell) const SizedBox(height: 5),
+                            if (meets.isNotEmpty)
+                              Container(
+                                  width: 6,
+                                  height: 6,
+                                  margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                                  decoration: BoxDecoration(
+                                      color: agendas.colorOf('${meets.first['a']}'),
+                                      borderRadius: BorderRadius.circular(1.5))),
+                            if (n == 0 && !bell && meets.isEmpty) const SizedBox(height: 5),
                           ]),
                         ),
                     ]),
@@ -314,6 +324,12 @@ class _TimeGrid extends StatelessWidget {
         if (st < lo) lo = st;
         if (st + 90 > hi) hi = st + 90;
       }
+      for (final e in agendas.on(d).where((e) => e['j'] != true)) {
+        final st = (e['s'] as num).toInt(), en = (e['e'] as num).toInt();
+        if (st < lo) lo = st;
+        if (en > hi) hi = en;
+        if (st + 30 > hi) hi = st + 30;
+      }
       for (final h in s.hints(d)) {
         if (h.start < lo) lo = h.start;
         if (h.start + 30 > hi) hi = h.start + 30;
@@ -341,22 +357,27 @@ class _TimeGrid extends StatelessWidget {
     double y(int m) => (m - h0 * 60) / 60 * hh;
 
     Widget box(String label, Color color, int start, int end,
-        {double alpha = 1, IconData? icon, VoidCallback? onTap}) {
+        {double alpha = 1, IconData? icon, VoidCallback? onTap, double inset = 0}) {
       final height = (y(end) - y(start) - 2).clamp(16.0, total);
       final size = wide ? 14.5 : 10.5;
       final tiny = height < 30;
+      // Un événement Google est étroit : court, il ne dit que son nom, sur une ligne.
+      final line = inset > 0 && height < 44;
       return Positioned(
         top: y(start) + 1,
-        left: 2,
+        left: 2 + inset,
         right: 2,
         height: height,
         child: GestureDetector(
           onTap: onTap,
           child: Container(
             padding: EdgeInsets.symmetric(
-                horizontal: wide ? 10 : 3, vertical: tiny ? 1 : (wide ? 6 : 3)),
+                horizontal: wide ? 10 : 3, vertical: tiny || line ? 1 : (wide ? 6 : 3)),
             decoration: BoxDecoration(
-                color: color.withValues(alpha: alpha), borderRadius: BorderRadius.circular(7)),
+                color: color.withValues(alpha: alpha),
+                // Posé sur un créneau : un liseré le détache de ce qu'il recouvre.
+                border: inset > 0 ? Border.all(color: p.card, width: 1.5) : null,
+                borderRadius: BorderRadius.circular(7)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               if (icon != null && !tiny)
                 Padding(
@@ -364,8 +385,9 @@ class _TimeGrid extends StatelessWidget {
                   child: Icon(icon, size: wide ? 18 : 14, color: Colors.white),
                 ),
               Flexible(
-                child: Text(wide ? '$label  ·  ${hm(start)} – ${hm(end)}' : label,
-                    overflow: TextOverflow.fade,
+                child: Text(wide && !line ? '$label  ·  ${hm(start)} – ${hm(end)}' : label,
+                    maxLines: line && wide ? 1 : null,
+                    overflow: line && wide ? TextOverflow.ellipsis : TextOverflow.fade,
                     style: TextStyle(
                         fontSize: size,
                         height: 1.15,
@@ -467,6 +489,37 @@ class _TimeGrid extends StatelessWidget {
                   box('${e['label']}', const Color(0xFFCA8A04), (e['start'] as num).toInt(),
                       (e['start'] as num).toInt() + 90,
                       icon: Icons.star_rounded, onTap: () => _askCut(context, e)),
+                // Google : posés en retrait, pour que le créneau qu'ils recouvrent se voie encore.
+                for (final e in agendas.on(d).where((e) => e['j'] != true))
+                  box('${e['t']}', agendas.colorOf('${e['a']}'), (e['s'] as num).toInt(),
+                      (e['e'] as num).toInt(),
+                      inset: wide ? 96 : 9,
+                      onTap: () => openGoogle(context, e)),
+                for (final (i, e) in agendas.on(d).where((e) => e['j'] == true).indexed)
+                  Positioned(
+                    top: 2 + i * 20,
+                    left: 2,
+                    right: 2,
+                    height: 18,
+                    child: GestureDetector(
+                      onTap: () => openGoogle(context, e),
+                      child: Container(
+                        padding: EdgeInsets.symmetric(horizontal: wide ? 8 : 3),
+                        alignment: Alignment.centerLeft,
+                        decoration: BoxDecoration(
+                            color: agendas.colorOf('${e['a']}'),
+                            borderRadius: BorderRadius.circular(5)),
+                        child: Text('${e['t']}',
+                            maxLines: 1,
+                            overflow: TextOverflow.clip,
+                            softWrap: false,
+                            style: TextStyle(
+                                fontSize: wide ? 12.5 : 10,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white)),
+                      ),
+                    ),
+                  ),
                 for (final h in s.hints(d))
                   Positioned(
                     top: y(h.start) - (wide ? 9 : 7),
@@ -617,7 +670,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
       body.add(_MonthGrid(cursor.year, cursor.month, big: true, onDay: (d) => go('jour', d)));
       body.add(Padding(
         padding: const EdgeInsets.only(top: 14),
-        child: Text('Point = bloc fixe · point vert = rappel · pastille jaune = spectacle · touche un jour pour l\'ouvrir',
+        child: Text('Point = bloc fixe · point vert = rappel · carré = Google · pastille jaune = spectacle · touche un jour pour l\'ouvrir',
             style: TextStyle(color: p.sub, fontSize: 13)),
       ));
     } else {

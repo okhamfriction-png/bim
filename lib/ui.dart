@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
+import 'google.dart';
 import 'liaison.dart';
 import 'media_io.dart' if (dart.library.js_interop) 'media_web.dart';
 import 'defi.dart';
@@ -422,13 +423,18 @@ Widget _label(BuildContext c, String s) => Padding(
 /// Création ou modification d'une tâche.
 class TaskSheet extends StatefulWidget {
   final Task? task;
-  const TaskSheet({this.task, super.key});
+  // Une nouvelle tâche commencée dans la saisie rapide : son titre, son type, et si elle est
+  // pour aujourd'hui.
+  final String draft, draftType;
+  final bool today;
+  const TaskSheet(
+      {this.task, this.draft = '', this.draftType = '', this.today = false, super.key});
   @override
   State<TaskSheet> createState() => _TaskSheetState();
 }
 
 class _TaskSheetState extends State<TaskSheet> {
-  late final title = TextEditingController(text: widget.task?.title ?? '');
+  late final title = TextEditingController(text: widget.task?.title ?? widget.draft);
   late final note = TextEditingController(text: widget.task?.note ?? '');
   late final links = TextEditingController(text: (widget.task?.links ?? []).join('\n'));
   late final result = TextEditingController(text: widget.task?.result ?? '');
@@ -441,7 +447,7 @@ class _TaskSheetState extends State<TaskSheet> {
   /// Le type choisi ici ; vide tant qu'on n'y touche pas (il se devine alors de la tâche).
   late String type = taskTypes.containsKey('${widget.task?.meta['type'] ?? ''}')
       ? '${widget.task!.meta['type']}'
-      : '';
+      : widget.draftType;
   String get _shownType => type.isNotEmpty ? type : (widget.task != null ? typeOf(widget.task!) : '');
 
   /// Change de type. L'unité que le type compte d'office (les approches d'une drague) suit,
@@ -460,7 +466,8 @@ class _TaskSheetState extends State<TaskSheet> {
   late List<String> dates = widget.task?.repeatDates.toList() ?? [];
   late List<int> kidDays = widget.task?.repeatKidDays.toList() ?? [];
   late bool splitKids = widget.task?.splitsOnKids ?? false;
-  late final unit = TextEditingController(text: widget.task?.countUnit ?? '');
+  late final unit = TextEditingController(
+      text: widget.task?.countUnit ?? typeUnits[widget.draftType] ?? '');
   late final goal =
       TextEditingController(text: (widget.task?.countGoal ?? 0) > 0 ? '${widget.task!.countGoal}' : '');
   late String deadline = widget.task?.deadline ?? '';
@@ -511,6 +518,7 @@ class _TaskSheetState extends State<TaskSheet> {
           priority: priority,
           domain: domain,
           call: isCall,
+          pickedOn: widget.today ? ymd(DateTime.now()) : null,
           meta: {if (type.isNotEmpty) 'type': type, ..._repeatMeta, ..._extraMeta}));
     } else {
       t
@@ -919,6 +927,8 @@ class _SyncSheetState extends State<SyncSheet> {
           ])
             Pick(v.$2, store.agendaView == v.$1, () => store.setAgendaView(v.$1)),
         ]),
+        _label(context, 'AGENDAS GOOGLE'),
+        const GoogleSection(),
         _label(context, 'WIDGET ANDROID'),
         Stepper2('Opacité du fond (%)', store.widgetOpacity, store.setWidgetOpacity,
             step: 10, max: 100),

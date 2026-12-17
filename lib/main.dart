@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'ajout.dart';
 import 'consignes.dart';
 import 'courses.dart';
+import 'google.dart';
 import 'kpi.dart';
 import 'panier.dart';
 import 'liaison.dart';
@@ -11,6 +13,7 @@ import 'liaison_code.dart';
 import 'notes.dart';
 import 'notes_screen.dart';
 import 'notifs.dart';
+import 'recap.dart';
 import 'screens.dart';
 import 'tout.dart';
 import 'store.dart';
@@ -27,6 +30,7 @@ Future<void> main() async {
   await store.load();
   await notes.load();
   await courses.load();
+  await agendas.load();
   consignes.start();
   runApp(const BimApp());
 }
@@ -142,6 +146,7 @@ class _ShellState extends State<Shell> {
       store.sync();
       notes.sync();
       courses.sync();
+      agendas.sync();
       // Les rappels à venir sont posés auprès d'Android : ils sonneront appli fermée.
       syncNotifs(store.reminders);
       consignes.refresh();
@@ -158,7 +163,7 @@ class _ShellState extends State<Shell> {
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([store, notes, consignes]),
+      listenable: Listenable.merge([store, notes, consignes, agendas]),
       builder: (context, _) => Scaffold(
         // L'écran va jusqu'en bas : les icônes flottent par-dessus, sans bande derrière elles.
         extendBody: true,
@@ -229,9 +234,9 @@ class _ShellState extends State<Shell> {
                       ),
                     if (tab == 0)
                       IconButton(
-                        tooltip: 'Nouvelle tâche',
-                        onPressed: () => sheet(context, const TaskSheet()),
-                        icon: Icon(Icons.add_circle, color: p.ink, size: 30),
+                        tooltip: 'Récap des tâches à venir',
+                        onPressed: () => openRecap(context),
+                        icon: Icon(Icons.event_note_rounded, color: p.ink, size: 27),
                       ),
                     IconButton(
                       tooltip: 'Réglages',
@@ -243,12 +248,16 @@ class _ShellState extends State<Shell> {
                 ),
                 const ConsignesBanner(),
                 Expanded(
-                  child: IndexedStack(index: tab, children: [
+                  child: Stack(children: [
+                    IndexedStack(index: tab, children: [
                     // Non const : chaque écran se redessine quand le store change.
                     ToutScreen(key: const ValueKey('tout')),
                     AgendaScreen(key: const ValueKey('agenda')),
                     NotesScreen(key: const ValueKey('notes')),
                     KpiPage(key: const ValueKey('kpi'), tab: true),
+                    ]),
+                    // Ajouter une tâche, un rappel : deux icônes, en bas à droite.
+                    if (tab == 0) const AddButtons(),
                   ]),
                 ),
               ]),

@@ -1,18 +1,22 @@
 <script>
   import {
     app, sync, ymd, dateOf, addDays, weekStart, valueWeek, valueToday,
-    healthTotal, HEALTH, bonus, BONUS_EVERY, saveUi, valueBetween, kidsWeek,
+    healthTotal, HEALTH, bonus, BONUS_EVERY, saveUi, valueBetween, kidsWeek, startDay,
   } from './lib/store.svelte.js';
   import { weekHistory } from './lib/kpi.js';
   import Kpi from './lib/Kpi.svelte';
   import Sante from './lib/Sante.svelte';
   import Panier from './lib/Panier.svelte';
   import Jour from './lib/Jour.svelte';
+  import Ajout from './lib/Ajout.svelte';
+  import Recap from './lib/Recap.svelte';
   import Agenda from './lib/Agenda.svelte';
   import Settings from './lib/Settings.svelte';
   import Notes from './lib/Notes.svelte';
   import Liaison from './lib/Liaison.svelte';
   import { findLiaison } from './lib/liaison.js';
+
+  startDay(); // la veille est rangée, les vidéos du jour repartent à blanc
 
   // Ouvert depuis un lien de liaison (…#relier=bim1.…) : on demande le code court, et on
   // retire aussitôt le code de l'adresse.
@@ -22,6 +26,7 @@
   // Pas relié : c'est le bandeau en haut de page qui le dit et qui propose de relier.
   let settings = $state(false);
   let notice = $state('');
+  let recap = $state(null); // le récap ouvert : { first? }, la tâche dont la fiche s'ouvre d'emblée
   // Lien collé dans un onglet Bim déjà ouvert : seul le fragment change, la page ne se recharge pas.
   window.addEventListener('hashchange', () => {
     const c = findLiaison(location.hash);
@@ -122,6 +127,11 @@
     <button class="sync {app.sync}" onclick={sync} title={app.sync === 'error' ? app.error : 'Synchroniser'}>
       <i></i><span>{app.sync === 'ok' ? 'Synchronisé' : app.sync === 'sync' ? 'Synchro…' : app.sync === 'error' ? 'Erreur de synchro' : 'Non relié'}</span>
     </button>
+    {#if view === 'jour'}
+      <button class="ico" onclick={() => (recap = {})} title="Récap des tâches à venir" aria-label="Récap des tâches à venir">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2.5" /><path d="M16 2v4M8 2v4M7.5 11h9M7.5 15.5h5.5" /></svg>
+      </button>
+    {/if}
     <a class="ico" href="../?mobile=1" title="L'appli complète, au format téléphone" aria-label="Version mobile">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" /><path d="M11 18h2" /></svg>
     </a>
@@ -199,7 +209,7 @@
      Ni barre ni libellé : le nom de chacune est dans son infobulle. -->
 <nav class="dock" aria-label="Vue affichée">
   <button class:on={view === 'jour'} onclick={() => focus('jour')} aria-label="Ordre du jour"
-    title="Ordre du jour : l'agenda du jour, le To do, la santé">
+    title="Ordre du jour : l'agenda du jour, Today, To do, la santé">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5l1.8 1.8L8 5M3 12.5l1.8 1.8L8 11M3 18.5l1.8 1.8L8 17M12 6.5h9M12 12.5h9M12 18.5h9" /></svg>
   </button>
   <button class:on={view === 'agenda'} onclick={() => focus('agenda')} aria-label="Agenda" title="Agenda">
@@ -213,6 +223,8 @@
   </button>
 </nav>
 
+{#if view === 'jour'}<Ajout {said} edit={(t) => (recap = { first: t })} />{/if}
+{#if recap}{#key recap}<Recap first={recap.first} close={() => (recap = null)} />{/key}{/if}
 {#if settings}<Settings close={() => (settings = false)} liaison={openLiaison} />{/if}
 {#if liaison}{#key liaison}<Liaison mode={liaison.mode} code={liaison.code} close={() => (liaison = null)} done={linked} />{/key}{/if}
 {#if notice}<div class="notice" role="status">{notice}</div>{/if}

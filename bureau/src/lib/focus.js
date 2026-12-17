@@ -3,9 +3,3 @@
 export function focusNow(node) {
   queueMicrotask(() => node.focus());
 }
-
-/** Fait monter ce qui vient d'apparaître pour qu'il soit entier à l'écran. La marge qui le
- *  tient au-dessus des icônes du bas se règle par `scroll-margin-bottom` sur l'élément. */
-export function reveal(node) {
-  requestAnimationFrame(() => node.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
-}

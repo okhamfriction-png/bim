@@ -40,7 +40,7 @@
 <span class="sr" role="status">{shot ? `Panier : ${shot.text}` : ''}</span>
 
 <style>
-  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .sr { position: fixed; bottom: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .panier {
     position: fixed; inset: 0; z-index: 60; pointer-events: none; display: grid; place-items: center;
     background: rgba(0, 0, 0, .38); animation: veil 2.1s ease both;
