@@ -687,6 +687,7 @@ export const POINT_TYPES = {
   micro: ['Micro-trottoir', 'Par personne interrogée', 1],
   maxime: ['Maxime de rue', 'Par maxime', 2],
   drague: ['Drague de rue', 'Par approche', 1],
+  menage: ['Tâche ménagère', 'Par tâche ou sous-tâche', 1],
   admin: ['Administratif', 'Par tâche ou sous-tâche', 2],
   appel: ['Appel', 'Par appel', 1],
   rappel: ['Rappel', 'Par rappel', 1],

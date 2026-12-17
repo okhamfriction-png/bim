@@ -11,12 +11,13 @@ const taskTypes = <String, (String, IconData, Color)>{
   'micro': ('Micro-trottoir', Icons.record_voice_over_rounded, Color(0xFF0EA5E9)),
   'maxime': ('Maxime de rue', Icons.signpost_rounded, Color(0xFFF59E0B)),
   'drague': ('Drague de rue', Icons.favorite_rounded, Color(0xFFEC4899)),
+  'menage': ('Tâche ménagère', Icons.cleaning_services_rounded, Color(0xFF84CC16)),
   'admin': ('Administratif', Icons.description_rounded, Color(0xFF64748B)),
   'appel': ('Appel', Icons.call_rounded, Color(0xFFEF4444)),
   'rappel': ('Rappel', Icons.notifications_active_rounded, Color(0xFF10B981)),
 };
 
-const typeOrder = ['appel', 'video', 'micro', 'maxime', 'drague', 'admin', 'rappel'];
+const typeOrder = ['appel', 'video', 'micro', 'maxime', 'drague', 'menage', 'admin', 'rappel'];
 
 /// Ce qu'une tâche compte d'office quand on lui donne ce type : la drague de rue se note en
 /// approches, une par personne abordée. Les autres ne comptent que si on le leur demande.
@@ -28,6 +29,7 @@ const typeShorts = <String, String>{
   'micro': 'Micro',
   'maxime': 'Maxime',
   'drague': 'Drague',
+  'menage': 'Ménage',
   'admin': 'Admin',
   'appel': 'Appel',
   'rappel': 'Rappel',

@@ -36,7 +36,7 @@
   const LETTERS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
   const NAMES = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
   // La catégorie d'une tâche posée d'ici, d'après son type.
-  const HOMES = { video: 'Contenu', micro: 'Contenu', maxime: 'Contenu', drague: 'Personnel', admin: 'Mission', appel: 'Mission', rappel: 'Personnel' };
+  const HOMES = { video: 'Contenu', micro: 'Contenu', maxime: 'Contenu', drague: 'Personnel', menage: 'Personnel', admin: 'Mission', appel: 'Mission', rappel: 'Personnel' };
 
   /** Il reste toujours un jour : sans aucun, elle ne reviendrait jamais. */
   function flip(d) {

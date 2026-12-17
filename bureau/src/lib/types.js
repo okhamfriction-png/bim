@@ -9,11 +9,12 @@ export const TYPES = {
   micro: { name: 'Micro-trottoir', short: 'Micro', icon: '🎤', color: '#0ea5e9' },
   maxime: { name: 'Maxime de rue', short: 'Maxime', icon: '🪧', color: '#f59e0b' },
   drague: { name: 'Drague de rue', short: 'Drague', icon: '💘', color: '#ec4899', unit: 'approches' },
+  menage: { name: 'Tâche ménagère', short: 'Ménage', icon: '🧹', color: '#84cc16' },
   admin: { name: 'Administratif', short: 'Admin', icon: '📄', color: '#64748b' },
   rappel: { name: 'Rappel', short: 'Rappel', icon: '🔔', color: '#10b981' },
 };
 
-export const TYPE_ORDER = ['appel', 'video', 'micro', 'maxime', 'drague', 'admin', 'rappel'];
+export const TYPE_ORDER = ['appel', 'video', 'micro', 'maxime', 'drague', 'menage', 'admin', 'rappel'];
 
 /** Les genres de rappel : de quoi il s'agit, d'un coup d'œil. « perso » est celui d'un rappel
  *  qui n'en porte pas. Mêmes clés et mêmes couleurs que sur le téléphone (lib/types.dart). */

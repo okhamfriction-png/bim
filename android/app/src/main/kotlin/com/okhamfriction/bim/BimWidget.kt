@@ -44,12 +44,14 @@ class BimWidget : AppWidgetProvider() {
             "micro" -> Pair("🎤", 0xFF0EA5E9.toInt())
             "maxime" -> Pair("🪧", 0xFFF59E0B.toInt())
             "drague" -> Pair("💘", 0xFFEC4899.toInt())
+            "menage" -> Pair("🧹", 0xFF84CC16.toInt())
             "rappel" -> Pair("🔔", 0xFF10B981.toInt())
             else -> Pair("📄", 0xFF94A3B8.toInt())
         }
         private val typeNames = mapOf(
             "appel" to "Appel", "video" to "Vidéo", "micro" to "Micro",
-            "maxime" to "Maxime", "drague" to "Drague", "rappel" to "Rappel", "admin" to "Admin"
+            "maxime" to "Maxime", "drague" to "Drague", "menage" to "Ménage",
+            "rappel" to "Rappel", "admin" to "Admin"
         )
         private val agendaIds = intArrayOf(R.id.a1, R.id.a2, R.id.a3)
         fun refresh(context: Context) {

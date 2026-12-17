@@ -253,6 +253,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
     'micro': 'Contenu',
     'maxime': 'Contenu',
     'drague': 'Personnel',
+    'menage': 'Personnel',
     'admin': 'Mission',
     'appel': 'Mission',
     'rappel': 'Personnel',
