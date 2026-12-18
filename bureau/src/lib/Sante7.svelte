@@ -6,14 +6,17 @@
   const SIMPLE = 'M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z';
   const DOUBLE = 'M18 7l-1.41-1.41-6.34 6.34 1.41 1.41L18 7zm4.24-1.41L11.66 16.17 7.48 12l-1.41 1.41L11.66 19l12-12-1.42-1.41zM.41 13.41L6 19l1.41-1.41L1.83 12 .41 13.41z';
   // Santé des sept derniers jours : une fenêtre qui glisse, pas une semaine du lundi au
-  // dimanche. Aujourd'hui en bas, en évidence ; un clic donne un panier, un deuxième en donne deux.
+  // dimanche. Aujourd'hui en bas, teinté de vert, hier juste au-dessus, teinté de gris bleuté ;
+  // un clic donne un panier, un deuxième en donne deux.
   import { app, ymd, addDays, health, healthLevel, cycleHealth, HEALTH_MAX, HEALTH } from './store.svelte.js';
 
   const SHORT = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'];
   const today = $derived(new Date(new Date(app.now).setHours(0, 0, 0, 0)));
-  // Replié, on ne voit que la journée ; un clic sur l'en-tête ouvre les sept jours.
+  // Replié, on voit hier et aujourd'hui ; un clic sur l'en-tête ouvre les sept jours.
   let open = $state(false);
-  const days = $derived(open ? Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)) : [today]);
+  const n = $derived(open ? 7 : 2);
+  const days = $derived(Array.from({ length: n }, (_, i) => addDays(today, i - n + 1)));
+  const hier = $derived(ymd(addDays(today, -1)));
   const short = (d) => SHORT[(d.getDay() + 6) % 7];
   const score = $derived(
     days.reduce((n, d) => n + HEALTH.reduce((m, [k]) => m + healthLevel(ymd(d), k), 0), 0),
@@ -23,7 +26,7 @@
 
 <div class="card">
   <button class="top" onclick={() => (open = !open)}>
-    <b>🌱 Santé · {open ? '7 derniers jours' : "aujourd'hui"}</b>
+    <b>🌱 Santé{open ? ' · 7 derniers jours' : ''}</b>
     <span><span class="count">{score}/{days.length * HEALTH_MAX * HEALTH.length}</span> {open ? '▴' : '▾'}</span>
   </button>
   <div class="line head">
@@ -41,8 +44,8 @@
   {#each days as day}
     {@const d = ymd(day)}
     {@const now = d === ymd(today)}
-    <div class="line" class:now={now && open}>
-      <span class="day">{now ? "Aujourd'hui" : `${short(day)} ${day.getDate()}`}</span>
+    <div class="line" class:now class:hier={d === hier}>
+      <span class="day">{now ? "Aujourd'hui" : d === hier ? 'Hier' : `${short(day)} ${day.getDate()}`}</span>
       {#each HEALTH as [k, name, color]}
         {@const v = healthLevel(d, k)}
         <span>
@@ -71,7 +74,9 @@
           font-size: 13.5px; line-height: 1.35; background: color-mix(in srgb, var(--c) 12%, transparent);
           border: none; border-left: 3px solid var(--c); color: inherit; cursor: pointer; }
   .now { background: color-mix(in srgb, #22c55e 10%, transparent); }
-  .now .day { font-weight: 900; font-size: 12.5px; }
+  .hier { background: color-mix(in srgb, #64748b 8%, transparent); }
+  .now .day, .hier .day { font-weight: 900; }
+  .now .day { font-size: 12.5px; }
   .box { width: 30px; height: 30px; border-radius: 9px; border: 2px solid var(--line); font-weight: 900; font-size: 16px; line-height: 1; cursor: pointer; }
   .box { display: grid; place-items: center; padding: 0; background: none; color: var(--c);
           transition: background-color .22s ease-out, border-color .22s ease-out; }

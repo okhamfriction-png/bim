@@ -18,6 +18,7 @@
   import Task from './Task.svelte';
   import Note from './Note.svelte';
   import Sante7 from './Sante7.svelte';
+  import Bloc from './Bloc.svelte';
 
   const now = $derived(new Date(app.now));
   const minutes = $derived(now.getHours() * 60 + now.getMinutes());
@@ -47,6 +48,7 @@
     ...googleOn(now).map((e) => ({ start: e.j ? -1 : e.s, end: e.e, label: e.t, google: e })),
   ].sort((a, b) => a.start - b.start));
   let shown = $state(null); // l'événement Google dont on lit le détail
+  let block = $state(null); // { id, orig } : le bloc fixe ouvert
   // Les rappels arrivent dans l'agenda, le jour dit : ceux d'avant restés ouverts, puis ceux
   // du jour, cochés ou non.
   const reminders = $derived(remindersNow());
@@ -124,6 +126,7 @@
         <span class="ico">{#if l.google}<i class="sq"></i>{:else}{icon}{/if}</span>
         <span class="h" class:day={l.start < 0}>{l.start < 0 ? 'Journée' : hm(l.start)}</span>
         {#if l.google}<button class="lbl" onclick={() => (shown = l.google)}>{l.label}</button>
+        {:else if l.type === 'bloc' || l.type === 'repere'}<button class="lbl" onclick={() => (block = { id: l.id, orig: l.orig })}>{l.label}</button>
         {:else}<span class="lbl">{l.label}</span>{/if}
       </div>
     {/each}
@@ -294,6 +297,7 @@
 {/if}
 {#if past}<Historique close={() => (past = false)} />{/if}
 {#if shown}<Evenement event={shown} close={() => (shown = null)} {said} />{/if}
+{#if block}{#key block}<Bloc id={block.id} orig={block.orig} close={() => (block = null)} {said} />{/key}{/if}
 
 <style>
   .refus { display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 14px; font-size: 13.5px; border-top: 1px solid var(--line); }

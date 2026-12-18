@@ -509,8 +509,8 @@ class _Lines extends CustomPainter {
 }
 
 /// Santé des sept derniers jours : une fenêtre qui glisse avec le temps, pas une semaine
-/// du lundi au dimanche. Aujourd'hui en bas, en évidence ; un appui donne un panier, un deuxième
-/// en donne deux.
+/// du lundi au dimanche. Aujourd'hui en bas, teinté de vert, hier juste au-dessus, teinté de gris
+/// bleuté ; un appui donne un panier, un deuxième en donne deux.
 class SanteSept extends StatefulWidget {
   const SanteSept({super.key});
   @override
@@ -518,15 +518,18 @@ class SanteSept extends StatefulWidget {
 }
 
 class _SanteSeptState extends State<SanteSept> {
-  /// Replié, on ne voit que la journée ; un appui sur l'en-tête ouvre les sept jours.
+  /// Replié, on voit hier et aujourd'hui ; un appui sur l'en-tête ouvre les sept jours.
   bool open = false;
+
+  /// Teinte de la ligne d'hier, pour la distinguer d'un coup d'œil de celle d'aujourd'hui.
+  static const _hier = Color(0xFF64748B);
 
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     final n = DateTime.now();
     final today = DateTime(n.year, n.month, n.day);
-    final days = open ? [for (var i = 6; i >= 0; i--) _plus(today, -i)] : [today];
+    final days = [for (var i = open ? 6 : 1; i >= 0; i--) _plus(today, -i)];
     var held = 0;
     for (final d in days) {
       for (final k in _keys) {
@@ -538,7 +541,7 @@ class _SanteSeptState extends State<SanteSept> {
       header: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => setState(() => open = !open),
-        child: PanelHead(open ? 'Santé · 7 derniers jours' : 'Santé · aujourd\'hui',
+        child: PanelHead(open ? 'Santé · 7 derniers jours' : 'Santé',
             icon: Icons.spa_rounded,
             color: santeP,
             count: '$held/${days.length * healthMax * _keys.length}',
@@ -564,8 +567,13 @@ class _SanteSeptState extends State<SanteSept> {
           Builder(builder: (context) {
             final d = ymd(day);
             final now = d == ymd(today);
+            final hier = d == ymd(_plus(today, -1));
             return Container(
-              color: now && open ? santeColor.withValues(alpha: .10) : null,
+              color: now
+                  ? santeColor.withValues(alpha: .10)
+                  : hier
+                      ? _hier.withValues(alpha: .08)
+                      : null,
               padding: const EdgeInsets.only(left: 14, right: 8),
               child: Row(children: [
                 SizedBox(
@@ -574,10 +582,15 @@ class _SanteSeptState extends State<SanteSept> {
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
-                    child: Text(now ? 'Aujourd\'hui' : '${_short[day.weekday - 1]} ${day.day}',
+                    child: Text(
+                        now
+                            ? 'Aujourd\'hui'
+                            : hier
+                                ? 'Hier'
+                                : '${_short[day.weekday - 1]} ${day.day}',
                         style: TextStyle(
                             fontSize: now ? 12.5 : 14.5,
-                            fontWeight: now ? FontWeight.w900 : FontWeight.w600,
+                            fontWeight: now || hier ? FontWeight.w900 : FontWeight.w600,
                             color: p.ink)),
                   ),
                 ),

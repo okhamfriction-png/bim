@@ -1666,6 +1666,67 @@ class Store extends ChangeNotifier {
     _saveSchedule();
   }
 
+  /// Crée un bloc fixe (ou un repère), ou corrige celui donné : nom, heures, jours, semaines.
+  Block saveBlock(Block? b,
+      {required String label,
+      required int start,
+      required int end,
+      required List<int> days,
+      required String week}) {
+    if (b == null) {
+      b = Block(id: newId());
+      schedule.blocks.add(b);
+    }
+    b
+      ..label = label.trim()
+      ..start = start
+      ..end = b.fixed ? end : start
+      ..days = (days.toSet().toList()..sort())
+      ..week = week;
+    _touchBlocks();
+    return b;
+  }
+
+  /// Supprime des blocs pour de bon, tous leurs jours avec.
+  void removeBlocks(Iterable<String> ids) {
+    final gone = ids.toSet();
+    schedule.blocks.removeWhere((b) => gone.contains(b.id));
+    schedule.moves.removeWhere((m) => gone.contains('${m['key']}'.split('|').first));
+    _touchBlocks();
+  }
+
+  /// Retire un bloc ce jour-là seulement : les autres jours, il reste.
+  void skipDay(Occ o) {
+    schedule.moves.removeWhere((m) => m['key'] == o.key);
+    schedule.moves.add({'key': o.key, 'toDate': '', 'toStart': 0});
+    _touchBlocks();
+  }
+
+  /// Annule une suppression : les blocs reviennent tels qu'ils étaient.
+  void restoreBlocks(List<Block> blocks) {
+    final have = schedule.blocks.map((b) => b.id).toSet();
+    schedule.blocks.addAll(blocks.where((b) => !have.contains(b.id)));
+    _touchBlocks();
+  }
+
+  /// Annule un retrait d'un jour : le bloc revient ce jour-là, à sa place. On ne retire pas la
+  /// ligne (la fusion réunit les déplacements, le retrait reviendrait du dépôt) : on la remplace.
+  void unskipDay(Occ o) {
+    schedule.moves.removeWhere((m) => m['key'] == o.key);
+    schedule.moves.add({'key': o.key, 'toDate': o.date, 'toStart': o.start});
+    _touchBlocks();
+  }
+
+  /// Les blocs qui portent le même nom (« Rue » : un par semaine et par horaire).
+  List<Block> blocksNamed(String label) => schedule.blocks
+      .where((b) => b.label.trim().toLowerCase() == label.trim().toLowerCase())
+      .toList();
+
+  void _touchBlocks() {
+    schedule.blocksAt = nowMs();
+    _saveSchedule();
+  }
+
   /// Déplace un bloc dans la même semaine (entretien de mission à son heure).
   void move(Occ o, String toDate, int toStart) {
     schedule.moves.removeWhere((m) => m['key'] == o.key);
@@ -1753,6 +1814,9 @@ class Store extends ChangeNotifier {
     _mergeSchedule(remote.schedule);
   }
 
+  @visibleForTesting
+  void mergeSchedule(Schedule r) => _mergeSchedule(r);
+
   /// Fusionne l'agenda sans jamais rien perdre : un agenda local vide ne peut pas
   /// effacer les blocs du dépôt, et les appuis « J'y suis », déplacements, sprints
   /// et heures de fin des deux côtés sont réunis.
@@ -1764,6 +1828,8 @@ class Store extends ChangeNotifier {
     // Réglages (blocs, dates, alternance) : le côté le plus récent qui a des blocs.
     final cfg = newer.blocks.isNotEmpty ? newer : (older.blocks.isNotEmpty ? older : newer);
     final other = identical(cfg, l) ? r : l;
+    // Blocs touchés à la main : le côté qui les a modifiés en dernier, même vidés.
+    final blk = l.blocksAt == r.blocksAt ? cfg : (l.blocksAt > r.blocksAt ? l : r);
     // Rappels : réunis des deux côtés ; pour un même rappel, la modification la plus récente.
     final raps = <String, Map<String, dynamic>>{};
     for (final e in [...l.events, ...r.events].where((e) => e['rappel'] == true)) {
@@ -1798,7 +1864,8 @@ class Store extends ChangeNotifier {
       anchor: cfg.anchor,
       nameA: cfg.nameA,
       nameB: cfg.nameB,
-      blocks: cfg.blocks,
+      blocks: blk.blocks,
+      blocksAt: blk.blocksAt,
       events: events,
       moves: moves.values.toList(),
       checks: checks,

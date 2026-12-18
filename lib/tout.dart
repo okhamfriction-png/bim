@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'ajout.dart';
+import 'blocs.dart';
 import 'evenement.dart';
 import 'google.dart';
 import 'jours.dart';
@@ -589,18 +590,20 @@ class _Agenda extends StatelessWidget {
     final occs = s.occs(now)..sort((a, b) => a.start.compareTo(b.start));
     final events = s.eventsOn(now)
       ..sort((a, b) => (a['start'] as num).compareTo(b['start'] as num));
-    // (début, fin, nom, tenu, l'événement Google si c'en est un). Une journée entière est en tête.
-    final lines = <(int, int, String, bool, Map<String, dynamic>?)>[
-      for (final o in occs) (o.start, o.end, s.labelOf(o), s.statusOf(o) == 'tenu', null),
+    // (début, fin, nom, tenu, l'événement Google si c'en est un, le bloc si c'en est un).
+    // Une journée entière est en tête.
+    final lines = <(int, int, String, bool, Map<String, dynamic>?, Occ?)>[
+      for (final o in occs) (o.start, o.end, s.labelOf(o), s.statusOf(o) == 'tenu', null, o),
       for (final e in events)
-        ((e['start'] as num).toInt(), (e['start'] as num).toInt(), '${e['label']}', false, null),
+        ((e['start'] as num).toInt(), (e['start'] as num).toInt(), '${e['label']}', false, null, null),
       for (final e in agendas.on(now))
         (
           e['j'] == true ? -1 : (e['s'] as num).toInt(),
           (e['e'] as num).toInt(),
           '${e['t']}',
           false,
-          e
+          e,
+          null
         ),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     // Les rappels arrivent ici, le jour dit : ceux d'avant restés ouverts, puis ceux du jour.
@@ -626,8 +629,13 @@ class _Agenda extends StatelessWidget {
             final past = l.$2 <= m;
             final (icon, color) =
                 g == null ? blockLook(l.$3) : (Icons.event_rounded, agendas.colorOf('${g['a']}'));
+            final o = l.$6;
             return InkWell(
-              onTap: g == null ? null : () => openGoogle(context, g),
+              onTap: g != null
+                  ? () => openGoogle(context, g)
+                  : o != null
+                      ? () => openBlock(context, o.block, occ: o)
+                      : null,
               child: Container(
               color: cur ? color.withValues(alpha: .13) : null,
               padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'blocs.dart';
 import 'evenement.dart';
 import 'google.dart';
 import 'models.dart';
@@ -111,8 +112,8 @@ String _range(DateTime monday) {
 
 const _kids = Color(0xFFEC4899);
 const _solo = Color(0xFF0EA5E9);
-bool _isKids(String w) => store.schedule.nameOf(w).toLowerCase().contains('avec');
-Color _weekColor(String w) => _isKids(w) ? _kids : _solo;
+bool isKidsWeek(String w) => store.schedule.nameOf(w).toLowerCase().contains('avec');
+Color weekColor(String w) => isKidsWeek(w) ? _kids : _solo;
 
 /// Bandeau qui dit clairement si la semaine est avec ou sans enfants.
 class _Legend extends StatelessWidget {
@@ -125,9 +126,9 @@ class _Legend extends StatelessWidget {
               width: 16,
               height: 16,
               decoration: BoxDecoration(
-                  color: _weekColor(w).withValues(alpha: .35),
+                  color: weekColor(w).withValues(alpha: .35),
                   borderRadius: BorderRadius.circular(5),
-                  border: Border.all(color: _weekColor(w), width: 1.5))),
+                  border: Border.all(color: weekColor(w), width: 1.5))),
           const SizedBox(width: 7),
           Text(store.schedule.nameOf(w),
               style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
@@ -147,8 +148,8 @@ class WeekBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final w = store.schedule.weekOf(day);
-    final kids = _isKids(w);
-    final c = _weekColor(w);
+    final kids = isKidsWeek(w);
+    final c = weekColor(w);
     return Container(
       padding: const EdgeInsets.fromLTRB(9, 6, 12, 6),
       decoration: BoxDecoration(
@@ -183,7 +184,7 @@ class _MonthGrid extends StatelessWidget {
     for (var m = Schedule.mondayOf(DateTime(year, month, 1));
         m.isBefore(DateTime(year, month + 1, 1));
         m = _day(m, 7)) {
-      final c = _weekColor(s.weekOf(m));
+      final c = weekColor(s.weekOf(m));
       rows.add(Container(
         margin: EdgeInsets.symmetric(vertical: big ? 2.5 : 1),
         decoration: BoxDecoration(
@@ -482,9 +483,7 @@ class _TimeGrid extends StatelessWidget {
                     return box(s.labelOf(o), _blockColor(o.block.label), o.start, o.end,
                         alpha: st == 'manque' || st == 'hors' ? .4 : 1,
                         icon: st == 'tenu' ? Icons.check_circle : _blockIcon(o.block.label),
-                        onTap: st == 'attente'
-                            ? () => sheet(context, MoveSheet(o, Schedule.mondayOf(d)))
-                            : null);
+                        onTap: () => openBlock(context, o.block, occ: o));
                   }(),
                 for (final e in s.eventsOn(d))
                   box('${e['label']}', const Color(0xFFCA8A04), (e['start'] as num).toInt(),
@@ -526,6 +525,9 @@ class _TimeGrid extends StatelessWidget {
                     top: y(h.start) - (wide ? 9 : 7),
                     left: 2,
                     right: 2,
+                    child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => openBlock(context, h),
                     child: Row(children: [
                       Icon(Icons.family_restroom_rounded, size: wide ? 16 : 13, color: _kids),
                       Expanded(
@@ -542,6 +544,7 @@ class _TimeGrid extends StatelessWidget {
                             : Container(height: 2, color: _kids),
                       ),
                     ]),
+                    ),
                   ),
                 // Rappels : une étiquette à l'heure dite (une cloche seule en vue semaine).
                 for (final e in s.remindersOn(d))
@@ -824,9 +827,7 @@ class _MoveSheetState extends State<MoveSheet> {
       Text('Déplacer « ${o.block.label} »',
           style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
       const SizedBox(height: 6),
-      Text(
-          'Un bloc ne se supprime pas. Si un entretien de mission tombe à cette heure, '
-          'dis où le remettre cette semaine.',
+      Text('Si un entretien de mission tombe à cette heure, dis où le remettre cette semaine.',
           style: TextStyle(color: p.sub)),
       const SizedBox(height: 16),
       Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [

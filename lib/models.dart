@@ -555,6 +555,16 @@ class Block {
       };
 }
 
+/// Les jours d'un bloc, dits simplement : « tous les jours », « lun. → ven. », « lun., mer., ven. ».
+String daysSay(List<int> days) {
+  const n = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
+  final d = days.toSet().toList()..sort();
+  if (d.isEmpty) return 'aucun jour';
+  if (d.length == 7) return 'tous les jours';
+  if (d.length > 2 && d.last - d.first == d.length - 1) return '${n[d.first - 1]} → ${n[d.last - 1]}';
+  return d.map((x) => n[x - 1]).join(', ');
+}
+
 /// Un bloc fixe à une date précise (éventuellement déplacé ou raccourci).
 class Occ {
   final Block block;
@@ -576,12 +586,17 @@ class Schedule {
   String nameB;
   List<Block> blocks;
 
+  /// Dernière modification des blocs à la main (ms) : à la fusion, le côté qui les a touchés
+  /// en dernier garde les siens, même si l'autre a bougé autre chose depuis.
+  int blocksAt;
+
   /// Dates ponctuelles : {id, date, start, label, blockId, cutEnd}. Un rappel est une date
   /// avec `rappel: true`, `done` et `at` (instant de la dernière modification).
   /// `blockId` est le bloc raccourci ce jour-là, `cutEnd` l'heure choisie (minutes) ou null.
   List<Map<String, dynamic>> events;
 
-  /// Blocs déplacés pour un entretien : {key, toDate, toStart}.
+  /// Blocs déplacés pour un entretien : {key, toDate, toStart}. Un `toDate` vide retire le bloc
+  /// ce jour-là seulement.
   List<Map<String, dynamic>> moves;
 
   /// Appuis sur « J'y suis » : clé du bloc → heure de l'appui (ms).
@@ -609,6 +624,7 @@ class Schedule {
     this.nameA = 'Semaine A',
     this.nameB = 'Semaine B',
     List<Block>? blocks,
+    this.blocksAt = 0,
     List<Map<String, dynamic>>? events,
     List<Map<String, dynamic>>? moves,
     Map<String, int>? checks,
@@ -646,6 +662,7 @@ class Schedule {
         blocks: ((j['blocks'] ?? []) as List)
             .map((e) => Block.fromJson(e as Map<String, dynamic>))
             .toList(),
+        blocksAt: ((j['blocksAt'] ?? 0) as num).toInt(),
         events: _maps(j['events']),
         moves: _maps(j['moves']),
         checks: ((j['checks'] ?? {}) as Map)
@@ -676,6 +693,7 @@ class Schedule {
         'blocks': (blocks.toList()..sort((a, b) => a.id.compareTo(b.id)))
             .map((b) => b.toJson())
             .toList(),
+        if (blocksAt > 0) 'blocksAt': blocksAt,
         'events': events,
         'moves': moves.toList()..sort((a, b) => '${a['key']}'.compareTo('${b['key']}')),
         'checks': Map.fromEntries(

@@ -6,6 +6,7 @@
   import Rappel from './Rappel.svelte';
   import Evenement from './Evenement.svelte';
   import Edition from './Edition.svelte';
+  import Bloc from './Bloc.svelte';
   import { googleOn, colorOf, writable } from './google.svelte.js';
   import { genreOf } from './types.js';
 
@@ -13,6 +14,7 @@
   let editing = $state(null); // { event } ou { day } : la fiche de rappel ouverte
   let shown = $state(null); // l'événement Google dont on lit le détail
   let making = $state(null); // { day } : le nouvel événement qu'on écrit
+  let block = $state(null); // { id, orig } : le bloc fixe ouvert (orig : le jour touché)
   const due = $derived(remindersNow());
   const fmtDue = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'numeric' });
   const overdue = (e) => !e.done && (e.date < ymd(today) || e.start <= today.getHours() * 60 + today.getMinutes());
@@ -108,17 +110,28 @@
         {/each}
         {#each dayItems(d) as it}
           {#if it.type === 'repere'}
-            <div class="hint" style="top: {top(it.start)}px" title="{hm(it.start)} · {it.label}">
+            <button class="hint" style="top: {top(it.start)}px" title="{hm(it.start)} · {it.label}"
+              onclick={() => (block = { id: it.id })}>
               <span>{hm(it.start)} · {it.label}</span>
-            </div>
+            </button>
+          {:else if it.type === 'bloc'}
+            <button
+              class="ev"
+              style="top: {top(it.start)}px; height: {Math.max(22, ((it.end - it.start) / 60) * PX - 2)}px; background: {color(it)}"
+              title="{hm(it.start)} – {hm(it.end)} · {it.label}"
+              onclick={() => (block = { id: it.id, orig: it.orig })}
+            >
+              <b>{it.label}</b>
+              <small>{hm(it.start)} – {hm(it.end)}</small>
+            </button>
           {:else}
             <div
               class="ev"
               style="top: {top(it.start)}px; height: {Math.max(22, ((it.end - it.start) / 60) * PX - 2)}px; background: {color(it)}"
-              title="{hm(it.start)} – {hm(it.end)} · {it.label}"
+              title="{hm(it.start)} · {it.label}"
             >
               <b>{it.label}</b>
-              <small>{hm(it.start)}{it.type === 'bloc' ? ` – ${hm(it.end)}` : ''}</small>
+              <small>{hm(it.start)}</small>
             </div>
           {/if}
         {/each}
@@ -145,6 +158,7 @@
 {#if editing}{#key editing}<Rappel event={editing.event} day={editing.day} close={() => (editing = null)} done={said} />{/key}{/if}
 {#if shown}<Evenement event={shown} close={() => (shown = null)} {said} />{/if}
 {#if making}<Edition day={making.day} close={() => (making = null)} {said} />{/if}
+{#if block}{#key block}<Bloc id={block.id} orig={block.orig} close={() => (block = null)} {said} />{/key}{/if}
 
 <style>
   .bell { font-weight: 800; }
@@ -191,6 +205,8 @@
     position: absolute; left: 3px; right: 3px; border-radius: 8px; color: #fff; padding: 3px 6px;
     overflow: hidden; display: flex; flex-direction: column; line-height: 1.2; z-index: 1;
   }
+  button.ev { text-align: left; align-items: flex-start; justify-content: flex-start; border: none; font: inherit; cursor: pointer; }
+  button.ev:hover { filter: brightness(1.06); }
   .ev.g { left: 22px; text-align: left; border: 1.5px solid var(--card); }
   .ev.g.wide { left: 38%; }
   .ev.g b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
@@ -198,7 +214,8 @@
             font-size: 11.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ev b { font-size: 12.5px; }
   .ev small { font-size: 11px; opacity: .9; }
-  .hint { position: absolute; left: 0; right: 0; border-top: 2px dashed #ec4899; z-index: 1; }
+  .hint { position: absolute; left: 0; right: 0; border: none; border-top: 2px dashed #ec4899; z-index: 1;
+          height: 16px; padding: 0; background: none; cursor: pointer; }
   .hint span {
     position: absolute; top: 1px; left: 3px; right: 3px; font-size: 10.5px; color: #ec4899; font-weight: 700;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
