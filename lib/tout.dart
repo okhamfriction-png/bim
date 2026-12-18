@@ -600,7 +600,7 @@ class _Agenda extends StatelessWidget {
         (
           e['j'] == true ? -1 : (e['s'] as num).toInt(),
           (e['e'] as num).toInt(),
-          '${e['t']}',
+          eventGenre('${e['t']}').name,
           false,
           e,
           null
@@ -627,8 +627,14 @@ class _Agenda extends StatelessWidget {
             final g = l.$5;
             final cur = l.$1 >= 0 && l.$1 <= m && m < l.$2;
             final past = l.$2 <= m;
-            final (icon, color) =
-                g == null ? blockLook(l.$3) : (Icons.event_rounded, agendas.colorOf('${g['a']}'));
+            // Un événement porte l'icône de son genre (spectacle, répétition, appel…), sinon la
+            // couleur de son agenda.
+            final kind = g == null ? null : reminderGenres[eventGenre('${g['t']}').genre];
+            final (icon, color) = g == null
+                ? blockLook(l.$3)
+                : kind != null
+                    ? (kind.$3, kind.$4)
+                    : (Icons.event_rounded, agendas.colorOf('${g['a']}'));
             final o = l.$6;
             return InkWell(
               onTap: g != null
@@ -708,6 +714,7 @@ class _Agenda extends StatelessWidget {
                             decoration: done ? TextDecoration.lineThrough : null,
                             color: done ? p.sub : p.ink)),
                   ),
+                  if (!done) CallButton(e),
                   if ('${e['repeat'] ?? ''}'.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(left: 6),

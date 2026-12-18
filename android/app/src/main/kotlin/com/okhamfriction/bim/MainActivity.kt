@@ -1,10 +1,15 @@
 package com.okhamfriction.bim
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.provider.ContactsContract.CommonDataKinds.Phone
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var picking: MethodChannel.Result? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // L'appli prévient le widget d'écran d'accueil quand ses données changent.
@@ -33,5 +38,42 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        // Un numéro pris dans les contacts : le carnet d'Android s'ouvre, et seul le contact
+        // choisi revient (pas besoin de la permission de lire tout le carnet).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "bim/contacts")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "pick") return@setMethodCallHandler result.notImplemented()
+                picking?.success(null)
+                picking = result
+                try {
+                    startActivityForResult(Intent(Intent.ACTION_PICK, Phone.CONTENT_URI), PICK)
+                } catch (e: ActivityNotFoundException) {
+                    picking = null
+                    result.success(null)
+                }
+            }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK) return
+        val result = picking ?: return
+        picking = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) return result.success(null)
+        try {
+            contentResolver.query(uri, arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    return result.success(mapOf("name" to (c.getString(0) ?: ""), "tel" to (c.getString(1) ?: "")))
+                }
+            }
+        } catch (e: Exception) {
+            // Rien de lisible : comme s'il avait renoncé.
+        }
+        result.success(null)
+    }
+
+    companion object {
+        private const val PICK = 4207
     }
 }

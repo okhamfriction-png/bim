@@ -1030,7 +1030,7 @@ const domIn = (y, m, dom) => new Date(y, m, Math.min(dom, new Date(y, m + 1, 0).
  *  7 = dimanche), un ou plusieurs. Chaque mois : `dom`, le jour du mois. `genre` : enfant,
  *  admin, medical, travail ou perso. Un réglage laissé à null reste tel qu'il est. La date
  *  est celle du premier passage : si le jour donné n'en est pas un, le rappel part au suivant. */
-export function saveReminder(e, label, day, start, repeat = '', { genre = null, days = null, dom = null } = {}) {
+export function saveReminder(e, label, day, start, repeat = '', { genre = null, days = null, dom = null, tel = null } = {}) {
   const sc = (app.doc.schedule ??= {});
   if (!e) {
     sc.events = [...(sc.events ?? []), { id: newId(), blockId: null, cutEnd: null, rappel: true, done: false }];
@@ -1054,6 +1054,11 @@ export function saveReminder(e, label, day, start, repeat = '', { genre = null, 
   if (genre !== null) {
     if (genre && genre !== 'perso') e.genre = genre;
     else delete e.genre;
+  }
+  // Le numéro d'un rappel d'appel, à composer d'un clic.
+  if (tel !== null) {
+    if (tel.trim()) e.tel = tel.trim();
+    else delete e.tel;
   }
   touchReminder(e);
   return e;

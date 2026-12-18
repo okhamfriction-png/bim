@@ -22,6 +22,9 @@ ev=[{"a":"bbbb2222","u":"1","d":d(0),"s":870,"e":915,"t":"Exemple · Entretien E
     {"a":"aaaa1111","u":"2","d":d(0),"s":1140,"e":1200,"t":"Exemple · Réunion troupe"},
     {"a":"bbbb2222","u":"3","d":d(1),"s":600,"e":630,"t":"Exemple · Point recruteur","i":1},
     {"a":"aaaa1111","u":"4","d":d(1),"s":0,"e":1440,"t":"Exemple · Journée entière","j":True},
+    {"a":"aaaa1111","u":"6","d":d(0),"s":1290,"e":1380,"t":"🎭 Exemple · Spectacle","l":"8 rue Pradier, 75019 Paris"},
+    {"a":"aaaa1111","u":"7","d":d(0),"s":660,"e":675,"t":"📞 Exemple · Appeler le théâtre","l":"01 23 45 67 89"},
+    {"a":"bbbb2222","u":"8","d":d(1),"s":1080,"e":1200,"t":"Exemple · Répétition","l":"Studio Exemple, Paris"},
     *({"a":"aaaa1111","u":"5","o":S(n,15),"d":d(n),"s":990,"e":1050,"t":"Exemple · Muscu"} for n in range(0,60,2))]
 et={"aaaa1111":{"ok":True,"nom":"x","ecrit":True},"bbbb2222":{"ok":True,"nom":"x","ecrit":True}}
 ge={"refus":{"ok":False,"erreur":"Introuvable dans le Calendrier du Mac","op":"modif","t":"Exemple · Dentiste","le":int(time.time()*1000)}}

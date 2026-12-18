@@ -13,7 +13,7 @@
   import Historique from './Historique.svelte';
   import Evenement from './Evenement.svelte';
   import { googleOn, colorOf, refusals, hush } from './google.svelte.js';
-  import { TYPE_ORDER, TYPE_FIELDS, genreOf, typeOf, typeName, typeIcon, typeColor, filledFields } from './types.js';
+  import { TYPE_ORDER, TYPE_FIELDS, genreOf, typeOf, typeName, typeIcon, typeColor, filledFields, GENRES, eventGenre, telUrl } from './types.js';
   import Textes from './Textes.svelte';
   import Task from './Task.svelte';
   import Note from './Note.svelte';
@@ -45,7 +45,7 @@
   // Les créneaux et les événements Google, par heure ; une journée entière est en tête.
   const lines = $derived([
     ...dayItems(now),
-    ...googleOn(now).map((e) => ({ start: e.j ? -1 : e.s, end: e.e, label: e.t, google: e })),
+    ...googleOn(now).map((e) => ({ start: e.j ? -1 : e.s, end: e.e, label: eventGenre(e.t).name, google: e })),
   ].sort((a, b) => a.start - b.start));
   let shown = $state(null); // l'événement Google dont on lit le détail
   let block = $state(null); // { id, orig } : le bloc fixe ouvert
@@ -120,10 +120,11 @@
         Google. {r.erreur}.</span><button onclick={() => hush(r.id)} title="J'ai lu" aria-label="J'ai lu">×</button></p>
     {/each}
     {#each lines as l}
-      {@const [icon, color] = l.google ? ['', colorOf(l.google.a)] : look(l.label)}
+      {@const kind = l.google ? GENRES[eventGenre(l.google.t).genre] : null}
+      {@const [icon, color] = l.google ? [kind?.icon ?? '', kind?.color ?? colorOf(l.google.a)] : look(l.label)}
       {@const on = l.start >= 0 && l.start <= minutes && minutes < l.end}
       <div class="row ag" class:on class:past={l.end <= minutes} style="--c: {color}">
-        <span class="ico">{#if l.google}<i class="sq"></i>{:else}{icon}{/if}</span>
+        <span class="ico">{#if l.google && !icon}<i class="sq"></i>{:else}{icon}{/if}</span>
         <span class="h" class:day={l.start < 0}>{l.start < 0 ? 'Journée' : hm(l.start)}</span>
         {#if l.google}<button class="lbl" onclick={() => (shown = l.google)}>{l.label}</button>
         {:else if l.type === 'bloc' || l.type === 'repere'}<button class="lbl" onclick={() => (block = { id: l.id, orig: l.orig })}>{l.label}</button>
@@ -137,6 +138,7 @@
         <span class="ico">{g.icon}</span>
         <span class="h" class:red={e.date !== ymd(now)}>{e.date === ymd(now) ? hm(e.start) : 'En retard'}</span>
         <span class="lbl">{e.label}</span>
+        {#if e.tel && !e.done}<a class="tel" href={telUrl(e.tel)} title="Appeler {e.tel}">📞</a>{/if}
         {#if e.repeat}<span class="rep" title={repeatSay(e)}>↻</span>{/if}
         <button class="x" onclick={() => removeReminder(e)} aria-label="Supprimer le rappel" title="Supprimer">×</button>
         <button class="check" style="--c: {g.color}" onclick={() => toggleReminder(e)}
@@ -334,6 +336,7 @@
   .row.ag.rem.fini .lbl { text-decoration: line-through; color: var(--sub); }
   .row.ag.rem.fini .ico { opacity: .5; }
   .rep { color: var(--sub); }
+  .tel { text-decoration: none; font-size: 15px; }
   .check { width: 28px; height: 28px; border-radius: 50%; border: none; background: none; color: var(--c);
            font-size: 20px; line-height: 1; cursor: pointer; flex: none; }
   .x { border: none; background: none; color: var(--sub); font-size: 18px; cursor: pointer; opacity: .5; }

@@ -1,7 +1,9 @@
 // Rappels de l'agenda : une phrase, un jour, une heure. Pas un créneau : un repère à l'heure dite,
 // qu'on coche quand c'est fait. « Préparer la tablette dimanche 11h » se range tout seul.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import 'contacts.dart';
 import 'models.dart';
 import 'store.dart';
 import 'types.dart';
@@ -175,21 +177,55 @@ class RepeatPicker extends StatelessWidget {
   }
 }
 
-/// De quoi il s'agit : enfant, administratif, médical, travail, perso.
+/// De quoi il s'agit : des icônes seules, sur une ligne ; le nom de celle qui est choisie se lit
+/// en tête de la fiche. `clearable` (un événement) : toucher celle qui est choisie la retire.
 class GenrePicker extends StatelessWidget {
-  final String genre;
-  final ValueChanged<String> onChanged;
-  const GenrePicker(this.genre, this.onChanged, {super.key});
+  final String? genre;
+  final ValueChanged<String?> onChanged;
+  final List<String> order;
+  final bool clearable;
+  const GenrePicker(this.genre, this.onChanged,
+      {this.order = genreOrder, this.clearable = false, super.key});
   @override
-  Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final k in genreOrder)
-          Pick(reminderGenres[k]!.$2, genre == k, () => onChanged(k),
-              color: reminderGenres[k]!.$4, icon: reminderGenres[k]!.$3),
-      ]);
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final size = (box.maxWidth / order.length - 6).clamp(30.0, 42.0);
+        return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          for (final k in order)
+            () {
+              final (name, _, icon, color) = reminderGenres[k]!;
+              final on = genre == k;
+              return Tooltip(
+                message: name,
+                child: Semantics(
+                  button: true,
+                  selected: on,
+                  label: name,
+                  child: GestureDetector(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      onChanged(on && clearable ? null : k);
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      width: size,
+                      height: size,
+                      decoration: BoxDecoration(
+                          shape: BoxShape.circle, color: on ? color : color.withValues(alpha: .11)),
+                      child: Icon(icon, size: size * .52, color: on ? Colors.white : color),
+                    ),
+                  ),
+                ),
+              );
+            }(),
+        ]);
+      });
 }
 
 void openReminder(BuildContext context, {Map<String, dynamic>? event, DateTime? day}) =>
     sheet(context, ReminderSheet(event: event, day: day));
+
+/// « Appeler Noémie », « rappeler le garage » : un rappel d'appel.
+final _calling = RegExp(r'^\s*(appeler|rappeler|appel)(?![a-zà-ÿ])', caseSensitive: false);
 
 class ReminderSheet extends StatefulWidget {
   final Map<String, dynamic>? event;
@@ -201,10 +237,13 @@ class ReminderSheet extends StatefulWidget {
 
 class _ReminderSheetState extends State<ReminderSheet> {
   late final text = TextEditingController(text: '${widget.event?['label'] ?? ''}');
+  late final tel = TextEditingController(text: '${widget.event?['tel'] ?? ''}');
   late DateTime day;
   late int minutes;
   bool dayPicked = false, timePicked = false; // choisi à la main : la phrase ne le change plus
+  bool genrePicked = false;
   late String repeat = '${widget.event?['repeat'] ?? ''}';
+  late bool repeating = repeat.isNotEmpty; // la répétition reste repliée tant qu'on n'en veut pas
   late List<int> days = widget.event == null ? [] : reminderDays(widget.event!);
   late int dom = widget.event == null ? 0 : reminderDom(widget.event!);
   late String genre = '${widget.event?['genre'] ?? 'perso'}';
@@ -218,6 +257,13 @@ class _ReminderSheetState extends State<ReminderSheet> {
     minutes = e != null ? (e['start'] as num).toInt() : defaultReminderTime(day);
   }
 
+  @override
+  void dispose() {
+    text.dispose();
+    tel.dispose();
+    super.dispose();
+  }
+
   void typed(String _) {
     final r = parseReminder(text.text);
     setState(() {
@@ -228,6 +274,8 @@ class _ReminderSheetState extends State<ReminderSheet> {
         }
       }
       if (r.minutes != null && !timePicked) minutes = r.minutes!;
+      // « Appeler Noémie » : c'est un appel, le champ du numéro arrive.
+      if (widget.event == null && !genrePicked) genre = _calling.hasMatch(text.text) ? 'appel' : 'perso';
     });
   }
 
@@ -259,11 +307,28 @@ class _ReminderSheetState extends State<ReminderSheet> {
     }
   }
 
+  /// Un contact choisi dans le carnet : son numéro, et son nom si la phrase ne dit pas encore qui.
+  Future<void> pickFromContacts() async {
+    final c = await pickContact();
+    if (c == null || !mounted) return;
+    setState(() {
+      tel.text = c.tel;
+      final said = text.text.trim();
+      if (c.name.isNotEmpty && (said.isEmpty || RegExp(r'^(appeler|rappeler|appel)$', caseSensitive: false).hasMatch(said))) {
+        text.text = 'Appeler ${c.name}';
+      }
+    });
+  }
+
   void save() {
     final label = parseReminder(text.text).text;
     if (label.isEmpty) return;
     final e = store.saveReminder(widget.event, label, day, minutes,
-        repeat: repeat, genre: genre, days: days, dom: dom);
+        repeat: repeating ? repeat : '',
+        genre: genre,
+        days: days,
+        dom: dom,
+        tel: genre == 'appel' ? tel.text : '');
     final at = dateOf('${e['date']}'); // un rappel qui revient part à son premier passage
     final messenger = ScaffoldMessenger.of(context);
     Navigator.pop(context);
@@ -278,24 +343,25 @@ class _ReminderSheetState extends State<ReminderSheet> {
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     final e = widget.event;
-    Widget chip(IconData icon, String label, VoidCallback onTap, {int flex = 2}) => Expanded(
-          flex: flex,
-          child: OutlinedButton.icon(
-              onPressed: onTap,
-              icon: Icon(icon, size: 19, color: rappelColor),
-              label: Text(label,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
-              style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13),
-                  side: BorderSide(color: p.line, width: 1.5))),
-        );
+    final (name, _, icon, color) = reminderGenres[genre] ?? reminderGenres['perso']!;
+    Widget chip(Widget label, VoidCallback onTap, {bool on = false}) => OutlinedButton(
+        onPressed: onTap,
+        style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13),
+            backgroundColor: on ? rappelColor.withValues(alpha: .12) : null,
+            side: BorderSide(color: on ? rappelColor : p.line, width: 1.5)),
+        child: label);
+    Text bold(String s) => Text(s,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontWeight: FontWeight.w800, color: p.ink));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       Row(children: [
-        const Icon(Icons.notifications_active_rounded, color: rappelColor, size: 26),
+        AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            child: Icon(icon, key: ValueKey(genre), color: color, size: 26)),
         const SizedBox(width: 10),
         Expanded(
-          child: Text(e == null ? 'Nouveau rappel' : 'Rappel',
+          child: Text(genre != 'perso' ? name : e == null ? 'Nouveau rappel' : 'Rappel',
               style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
         ),
         if (e != null)
@@ -308,6 +374,11 @@ class _ReminderSheetState extends State<ReminderSheet> {
               icon: Icon(Icons.delete_outline_rounded, color: prioColors[0])),
       ]),
       const SizedBox(height: 12),
+      GenrePicker(genre, (g) => setState(() {
+            genre = g ?? 'perso';
+            genrePicked = true;
+          })),
+      const SizedBox(height: 14),
       TextField(
         controller: text,
         autofocus: e == null,
@@ -319,31 +390,86 @@ class _ReminderSheetState extends State<ReminderSheet> {
         onSubmitted: (_) => save(),
         style: const TextStyle(fontSize: 17),
         decoration: InputDecoration(
-            hintText: 'Préparer la tablette dimanche 11h', hintStyle: TextStyle(color: p.sub)),
+            hintText: genre == 'appel' ? 'Appeler Noémie demain 15h' : 'Préparer la tablette dimanche 11h',
+            hintStyle: TextStyle(color: p.sub)),
       ),
-      const SizedBox(height: 6),
-      Text('Écris le jour et l\'heure dans la phrase, ou choisis-les ici.',
-          style: TextStyle(fontSize: 13, color: p.sub)),
+      // Un appel : son numéro, pris dans les contacts d'un appui.
+      if (genre == 'appel') ...[
+        const SizedBox(height: 10),
+        TextField(
+          controller: tel,
+          keyboardType: TextInputType.phone,
+          onChanged: (_) => setState(() {}),
+          style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
+          decoration: InputDecoration(
+              hintText: 'Numéro',
+              hintStyle: TextStyle(color: p.sub, fontWeight: FontWeight.w400),
+              prefixIcon: IconButton(
+                  tooltip: 'Appeler',
+                  onPressed: isPhone(tel.text) ? () => callNumber(tel.text) : null,
+                  icon: Icon(Icons.call_rounded, color: isPhone(tel.text) ? color : p.sub)),
+              suffixIcon: canPickContact
+                  ? IconButton(
+                      tooltip: 'Choisir dans mes contacts',
+                      onPressed: pickFromContacts,
+                      icon: Icon(Icons.contacts_rounded, color: color))
+                  : null),
+        ),
+      ],
       const SizedBox(height: 12),
       Row(children: [
-        chip(Icons.event_rounded,
-            '${cap(dayNames[day.weekday - 1].substring(0, 3))}. ${day.day} ${monthNames[day.month - 1]}', pickDay, flex: 3),
+        Expanded(
+          flex: 3,
+          child: chip(
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.event_rounded, size: 19, color: rappelColor),
+                const SizedBox(width: 7),
+                Flexible(
+                    child: bold(
+                        '${cap(dayNames[day.weekday - 1].substring(0, 3))}. ${day.day} ${shortMonths[day.month - 1]}')),
+              ]),
+              pickDay),
+        ),
         const SizedBox(width: 10),
-        chip(Icons.schedule_rounded, hm(minutes), pickTime),
+        Expanded(
+          flex: 2,
+          child: chip(
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.schedule_rounded, size: 19, color: rappelColor),
+                const SizedBox(width: 7),
+                Flexible(child: bold(hm(minutes))),
+              ]),
+              pickTime),
+        ),
+        const SizedBox(width: 10),
+        // Répéter : replié tant qu'on n'en veut pas.
+        Tooltip(
+          message: repeating ? 'Ne plus répéter' : 'Répéter',
+          child: chip(const Icon(Icons.repeat_rounded, size: 21, color: rappelColor), () {
+            setState(() {
+              repeating = !repeating;
+              if (repeating && repeat.isEmpty) {
+                repeat = 'semaine';
+                if (days.isEmpty) days = [day.weekday];
+              }
+            });
+          }, on: repeating),
+        ),
       ]),
-      const SizedBox(height: 14),
-      RepeatPicker(
-          repeat: repeat,
-          days: days,
-          dom: dom,
-          from: day,
-          onChanged: (r, d, m) => setState(() {
-                repeat = r;
-                days = d;
-                dom = m;
-              })),
-      const SizedBox(height: 12),
-      GenrePicker(genre, (g) => setState(() => genre = g)),
+      if (repeating) ...[
+        const SizedBox(height: 12),
+        RepeatPicker(
+            repeat: repeat,
+            days: days,
+            dom: dom,
+            from: day,
+            onChanged: (r, d, m) => setState(() {
+                  repeat = r;
+                  days = d;
+                  dom = m;
+                  if (r.isEmpty) repeating = false;
+                })),
+      ],
       const SizedBox(height: 18),
       Row(children: [
         if (e != null) ...[
@@ -368,6 +494,22 @@ class _ReminderSheetState extends State<ReminderSheet> {
         ),
       ]),
     ]);
+  }
+}
+
+/// Le bouton d'appel d'un rappel qui porte un numéro.
+class CallButton extends StatelessWidget {
+  final Map<String, dynamic> e;
+  const CallButton(this.e, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final t = '${e['tel'] ?? ''}';
+    if (!isPhone(t)) return const SizedBox.shrink();
+    return IconButton(
+        tooltip: 'Appeler $t',
+        visualDensity: VisualDensity.compact,
+        onPressed: () => callNumber(t),
+        icon: Icon(Icons.call_rounded, size: 21, color: reminderGenres['appel']!.$4));
   }
 }
 
@@ -419,6 +561,7 @@ class RemindersPanel extends StatelessWidget {
                             color: done ? p.sub : p.ink,
                             decoration: done ? TextDecoration.lineThrough : null)),
                   ),
+                  if (!done) CallButton(e),
                   const SizedBox(width: 8),
                   Text(when,
                       style: TextStyle(

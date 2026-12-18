@@ -1492,7 +1492,7 @@ class Store extends ChangeNotifier {
   /// donné n'en est pas un, le rappel part au suivant. Un rappel qui revient se repose tout
   /// seul à son passage suivant quand on le coche.
   Map<String, dynamic> saveReminder(Map<String, dynamic>? e, String label, DateTime day, int start,
-      {String repeat = '', String? genre, List<int>? days, int? dom}) {
+      {String repeat = '', String? genre, List<int>? days, int? dom, String? tel}) {
     if (e == null) {
       e = {'id': newId(), 'blockId': null, 'cutEnd': null, 'rappel': true, 'done': false};
       schedule.events.add(e);
@@ -1528,6 +1528,14 @@ class Store extends ChangeNotifier {
         e.remove('genre');
       } else {
         e['genre'] = genre;
+      }
+    }
+    // Le numéro d'un rappel d'appel, à composer d'un appui.
+    if (tel != null) {
+      if (tel.trim().isEmpty) {
+        e.remove('tel');
+      } else {
+        e['tel'] = tel.trim();
       }
     }
     e['at'] = nowMs();

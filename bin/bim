@@ -515,7 +515,7 @@ def cmd_courses(a):
 
 
 # Les genres de rappel : les mêmes que dans l'appli (lib/types.dart, bureau/src/lib/types.js).
-GENRES = ("enfant", "admin", "medical", "travail", "perso")
+GENRES = ("appel", "spectacle", "repet", "travail", "medical", "enfant", "admin", "perso")
 
 
 def cmd_rappel(a):
@@ -554,9 +554,13 @@ def cmd_rappel(a):
         label = a.texte.strip()
         label = label[:1].upper() + label[1:]
         genre = (a.type or "").strip().lower().replace("é", "e")
-        genre = {"administratif": "admin", "enfants": "enfant", "boulot": "travail", "sante": "medical"}.get(genre, genre)
+        genre = {"administratif": "admin", "enfants": "enfant", "boulot": "travail", "sante": "medical",
+                 "repetition": "repet", "telephone": "appel"}.get(genre, genre)
         if genre and genre not in GENRES:
             sys.exit(f"Genre inconnu. Choix : {', '.join(GENRES)}")
+        tel = (a.tel or "").strip()
+        if tel and not genre:
+            genre = "appel"
 
         def fn(doc):
             sc = doc.setdefault("schedule", {})
@@ -566,7 +570,8 @@ def cmd_rappel(a):
             sc.setdefault("events", []).append({
                 "id": new_id(), "date": day, "start": start, "label": label, "blockId": None,
                 "cutEnd": None, "rappel": True, "done": False, "at": now_ms(),
-                **({"genre": genre} if genre and genre != "perso" else {})})
+                **({"genre": genre} if genre and genre != "perso" else {}),
+                **({"tel": tel} if tel and genre == "appel" else {})})
             sc["updatedAt"] = now_ms()
             return True
 
@@ -580,7 +585,8 @@ def cmd_rappel(a):
     for e in items:
         print(("[x] " if e.get("done") else "[ ] ")
               + f"{e['date']} {e['start'] // 60:02d}:{e['start'] % 60:02d}  {e['label']}"
-              + (f"  ({e['genre']})" if e.get("genre") else ""))
+              + (f"  ({e['genre']})" if e.get("genre") else "")
+              + (f"  {e['tel']}" if e.get("tel") else ""))
 
 
 def main():
@@ -636,7 +642,9 @@ def main():
     ra.add_argument("texte", nargs="?")
     ra.add_argument("-j", "--jour", help="jour, au format 2026-11-29 (aujourd'hui par défaut)")
     ra.add_argument("-H", "--heure", help="heure, 11:00 ou 11h30 (9 h par défaut)")
-    ra.add_argument("-t", "--type", help="genre du rappel : enfant, admin, medical, travail (perso par défaut)")
+    ra.add_argument("-t", "--type", help="genre du rappel : appel, spectacle, repet, travail, medical, enfant, "
+                    "admin (perso par défaut)")
+    ra.add_argument("--tel", help="numéro à appeler (un rappel d'appel)")
     ra.add_argument("--fait", help="cocher le rappel qui commence ainsi")
     ra.set_defaults(fn=cmd_rappel)
     args = p.parse_args()

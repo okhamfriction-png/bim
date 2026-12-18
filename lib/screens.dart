@@ -196,7 +196,9 @@ class _MonthGrid extends StatelessWidget {
                 final d = _day(m, i);
                 if (d.month != month) return SizedBox(height: big ? 52 : 19);
                 final isToday = ymd(d) == today;
-                final event = s.eventsOn(d).isNotEmpty;
+                // Pastille jaune : un spectacle, noté dans Bim ou venu de Google (🎭).
+                final event = s.eventsOn(d).isNotEmpty ||
+                    agendas.on(d).any((e) => eventGenre('${e['t']}').genre == 'spectacle');
                 final n = big ? s.occs(d).length : 0;
                 final bell = big && s.remindersOn(d).any((e) => e['done'] != true);
                 final meets = big ? agendas.on(d) : const <Map<String, dynamic>>[];
@@ -381,6 +383,22 @@ class _TimeGrid extends StatelessWidget {
                 border: inset > 0 ? Border.all(color: p.card, width: 1.5) : null,
                 borderRadius: BorderRadius.circular(7)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              // Un événement court dit son genre devant son nom ; les autres, au-dessus.
+              if (icon != null && line && wide)
+                Flexible(
+                  child: Row(children: [
+                    Icon(icon, size: 15, color: Colors.white),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: size, height: 1.15, fontWeight: FontWeight.w800, color: Colors.white)),
+                    ),
+                  ]),
+                )
+              else ...[
               if (icon != null && !tiny)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 2),
@@ -396,6 +414,7 @@ class _TimeGrid extends StatelessWidget {
                         fontWeight: FontWeight.w800,
                         color: Colors.white)),
               ),
+              ],
             ]),
           ),
         ),
@@ -491,10 +510,14 @@ class _TimeGrid extends StatelessWidget {
                       icon: Icons.star_rounded, onTap: () => _askCut(context, e)),
                 // Google : posés en retrait, pour que le créneau qu'ils recouvrent se voie encore.
                 for (final e in agendas.on(d).where((e) => e['j'] != true))
-                  box('${e['t']}', agendas.colorOf('${e['a']}'), (e['s'] as num).toInt(),
-                      (e['e'] as num).toInt(),
-                      inset: wide ? 96 : 9,
-                      onTap: () => openGoogle(context, e)),
+                  () {
+                    final g = eventGenre('${e['t']}');
+                    return box(g.name, agendas.colorOf('${e['a']}'), (e['s'] as num).toInt(),
+                        (e['e'] as num).toInt(),
+                        icon: reminderGenres[g.genre]?.$3,
+                        inset: wide ? 96 : 9,
+                        onTap: () => openGoogle(context, e));
+                  }(),
                 for (final (i, e) in agendas.on(d).where((e) => e['j'] == true).indexed)
                   Positioned(
                     top: 2 + i * 20,

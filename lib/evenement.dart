@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'contacts.dart';
 import 'gestes.dart';
 import 'google.dart';
 import 'models.dart';
+import 'rappels.dart';
+import 'types.dart';
 import 'ui.dart';
 
 /// Un événement, à un appui : quand, où, quel compte, et de quoi le changer ou rejoindre la visio.
@@ -37,22 +40,69 @@ class _EventCard extends StatelessWidget {
     final guests = (e['i'] as num?)?.toInt() ?? 0;
     final waits = agendas.waits(e);
     final can = agendas.writes('${e['a']}') && '${e['u'] ?? ''}'.isNotEmpty && !waits;
-    Widget line(IconData icon, String text) => Padding(
+    final g = eventGenre('${e['t']}');
+    final kind = reminderGenres[g.genre];
+    // Le lieu : une adresse s'ouvre dans Google Maps, un numéro s'appelle.
+    final place = '${e['l'] ?? ''}'.trim();
+    final tel = isPhone(place);
+    final visio = '${e['v'] ?? ''}'.startsWith('https://');
+    Widget line(IconData icon, String text, {VoidCallback? onTap, Color? tint}) => Padding(
           padding: const EdgeInsets.only(top: 12),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, size: 20, color: p.sub),
+            Icon(icon, size: 20, color: tint ?? p.sub),
             const SizedBox(width: 12),
             Expanded(
-                child: SelectableText(text,
-                    style: TextStyle(fontSize: 15, height: 1.3, color: p.ink))),
+                child: onTap == null
+                    ? SelectableText(text, style: TextStyle(fontSize: 15, height: 1.3, color: p.ink))
+                    : GestureDetector(
+                        onTap: onTap,
+                        child: Text(text,
+                            style: TextStyle(
+                                fontSize: 15,
+                                height: 1.3,
+                                fontWeight: FontWeight.w700,
+                                color: tint,
+                                decoration: TextDecoration.underline,
+                                decorationColor: tint)))),
           ]),
         );
+    final edit = can && guests != 2;
+    final buttons = <Widget>[
+      if (edit)
+        OutlinedButton.icon(
+            onPressed: () {
+              final nav = Navigator.of(context);
+              nav.pop();
+              openEvent(nav.context, event: e);
+            },
+            icon: const Icon(Icons.edit_rounded, size: 20),
+            style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+            label: const Text('Modifier', style: TextStyle(fontWeight: FontWeight.w800))),
+      if (visio)
+        FilledButton.icon(
+            onPressed: () => launchUrl(Uri.parse('${e['v']}'), mode: LaunchMode.externalApplication),
+            icon: const Icon(Icons.videocam_rounded),
+            style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+            label: const Text('Rejoindre', style: TextStyle(fontWeight: FontWeight.w800)))
+      else if (place.isNotEmpty && tel)
+        FilledButton.icon(
+            onPressed: () => callNumber(place),
+            icon: const Icon(Icons.call_rounded),
+            style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+            label: const Text('Appeler', style: TextStyle(fontWeight: FontWeight.w800)))
+      else if (place.isNotEmpty)
+        FilledButton.icon(
+            onPressed: () => goTo(place),
+            icon: const Icon(Icons.directions_rounded),
+            style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+            label: const Text('Y aller', style: TextStyle(fontWeight: FontWeight.w800))),
+    ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       Row(children: [
-        Icon(Icons.event_rounded, color: agendas.colorOf('${e['a']}'), size: 26),
+        Icon(kind?.$3 ?? Icons.event_rounded, color: kind?.$4 ?? agendas.colorOf('${e['a']}'), size: 26),
         const SizedBox(width: 10),
         Expanded(
-          child: Text('${e['t']}',
+          child: Text(g.name,
               style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: p.ink)),
         ),
         if (can)
@@ -63,43 +113,32 @@ class _EventCard extends StatelessWidget {
       ]),
       line(Icons.schedule_rounded, when),
       if (e['o'] != null) line(Icons.repeat_rounded, 'Se répète'),
-      if ('${e['l'] ?? ''}'.isNotEmpty) line(Icons.place_rounded, '${e['l']}'),
+      if (place.isNotEmpty)
+        tel
+            ? line(Icons.call_rounded, place,
+                onTap: () => callNumber(place), tint: reminderGenres['appel']!.$4)
+            : line(Icons.place_rounded, place,
+                onTap: () => openPlace(place), tint: const Color(0xFF2563EB)),
       line(Icons.account_circle_rounded, agendas.nameOf('${e['a']}')),
       if (waits) line(Icons.sync_rounded, 'Part dans Google d\'ici une minute, ton Mac allumé'),
       if (can && guests == 2)
         line(Icons.group_rounded, 'Quelqu\'un d\'autre l\'organise : lui seul peut le modifier'),
-      if (can && guests != 2 || '${e['v'] ?? ''}'.startsWith('https://')) const SizedBox(height: 18),
-      Row(children: [
-        if (can && guests != 2)
-          Expanded(
-            child: OutlinedButton.icon(
-                onPressed: () {
-                  final nav = Navigator.of(context);
-                  nav.pop();
-                  openEvent(nav.context, event: e);
-                },
-                icon: const Icon(Icons.edit_rounded, size: 20),
-                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
-                label: const Text('Modifier', style: TextStyle(fontWeight: FontWeight.w800))),
-          ),
-        if (can && guests != 2 && '${e['v'] ?? ''}'.startsWith('https://')) const SizedBox(width: 10),
-        if ('${e['v'] ?? ''}'.startsWith('https://'))
-          Expanded(
-            child: FilledButton.icon(
-                onPressed: () =>
-                    launchUrl(Uri.parse('${e['v']}'), mode: LaunchMode.externalApplication),
-                icon: const Icon(Icons.videocam_rounded),
-                style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
-                label: const Text('Rejoindre', style: TextStyle(fontWeight: FontWeight.w800))),
-          ),
-      ]),
+      if (buttons.isNotEmpty) ...[
+        const SizedBox(height: 18),
+        Row(children: [
+          for (final (i, b) in buttons.indexed) ...[
+            if (i > 0) const SizedBox(width: 10),
+            Expanded(child: b),
+          ],
+        ]),
+      ],
     ]);
   }
 
   Future<void> _delete(BuildContext context) async {
     final guests = (e['i'] as num?)?.toInt() ?? 0;
     final rest = await askWhich(context,
-        title: 'Supprimer « ${e['t']} » ?',
+        title: 'Supprimer « ${eventGenre('${e['t']}').name} » ?',
         text: 'Il disparaît aussi de Google.'
             '${guests == 1 ? ' Les invités seront prévenus.' : guests == 2 ? ' La personne qui l\'organise verra que tu ne viens pas.' : ''}',
         series: e['o'] != null,
@@ -143,7 +182,10 @@ class EventSheet extends StatefulWidget {
 
 class _EventSheetState extends State<EventSheet> {
   late final Map<String, dynamic>? was = widget.event == null ? null : whole(widget.event!);
-  late final title = TextEditingController(text: '${was?['t'] ?? ''}');
+  // Son genre : l'émoji en tête de son nom (ou deviné) ; le champ ne montre que le nom.
+  late final g0 = eventGenre('${was?['t'] ?? ''}');
+  late String? genre = g0.genre;
+  late final title = TextEditingController(text: was == null ? '' : g0.name);
   late final place = TextEditingController(text: '${was?['l'] ?? ''}');
   final focus = FocusNode();
   bool need = false; // « Enregistrer » pressé alors que rien n'est écrit
@@ -218,8 +260,12 @@ class _EventSheetState extends State<EventSheet> {
       return;
     }
     final l = place.text.trim();
+    final name = widget.event == null ? cap(s) : s;
+    // Le genre part dans Google avec le nom, en émoji. Un genre seulement deviné, qu'on n'a pas
+    // changé, ne touche pas au nom.
+    final t = genre == g0.genre && !g0.mark && widget.event != null ? name : withGenre(name, genre);
     final ev = <String, dynamic>{
-      't': widget.event == null ? cap(s) : s,
+      't': t,
       'l': l.length > 200 ? l.substring(0, 200) : l,
       if (all) 'j': true,
       'd': ymd(from),
@@ -258,6 +304,7 @@ class _EventSheetState extends State<EventSheet> {
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
+    final kind = reminderGenres[genre];
     final red = need
         ? OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
@@ -292,12 +339,18 @@ class _EventSheetState extends State<EventSheet> {
         );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       Row(children: [
-        Icon(Icons.edit_calendar_rounded, color: agendas.colorOf(agenda), size: 26),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 180),
+          child: Icon(kind?.$3 ?? Icons.edit_calendar_rounded,
+              key: ValueKey(genre), color: kind?.$4 ?? agendas.colorOf(agenda), size: 26),
+        ),
         const SizedBox(width: 10),
-        Text(widget.event == null ? 'Nouvel événement' : 'Modifier',
+        Text(kind?.$1 ?? (widget.event == null ? 'Nouvel événement' : 'Modifier'),
             style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
       ]),
       const SizedBox(height: 12),
+      GenrePicker(genre, (k) => setState(() => genre = k), order: eventGenreOrder, clearable: true),
+      const SizedBox(height: 14),
       TextField(
         controller: title,
         focusNode: focus,
@@ -330,12 +383,38 @@ class _EventSheetState extends State<EventSheet> {
                   if (!v && !to.isAfter(from)) to = from.add(const Duration(hours: 1));
                 })),
       ]),
-      TextField(
-        controller: place,
-        textCapitalization: TextCapitalization.sentences,
-        decoration: InputDecoration(
-            hintText: 'Lieu', hintStyle: TextStyle(color: p.sub), prefixIcon: const Icon(Icons.place_rounded)),
-      ),
+      // Un appel : le numéro (pris dans les contacts) ; sinon l'adresse, qui s'ouvrira dans Maps.
+      if (genre == 'appel')
+        TextField(
+          controller: place,
+          keyboardType: TextInputType.phone,
+          decoration: InputDecoration(
+              hintText: 'Numéro',
+              hintStyle: TextStyle(color: p.sub),
+              prefixIcon: const Icon(Icons.call_rounded),
+              suffixIcon: canPickContact
+                  ? IconButton(
+                      tooltip: 'Choisir dans mes contacts',
+                      onPressed: () async {
+                        final c = await pickContact();
+                        if (c == null || !mounted) return;
+                        setState(() {
+                          place.text = c.tel;
+                          if (title.text.trim().isEmpty && c.name.isNotEmpty) title.text = 'Appeler ${c.name}';
+                        });
+                      },
+                      icon: Icon(Icons.contacts_rounded, color: kind?.$4))
+                  : null),
+        )
+      else
+        TextField(
+          controller: place,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: InputDecoration(
+              hintText: 'Adresse',
+              hintStyle: TextStyle(color: p.sub),
+              prefixIcon: const Icon(Icons.place_rounded)),
+        ),
       // Dans quel agenda : on ne change pas d'agenda un événement qui existe déjà.
       if (widget.event == null && agendas.writable.length > 1) ...[
         const SizedBox(height: 12),

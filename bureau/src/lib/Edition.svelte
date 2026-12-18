@@ -6,6 +6,8 @@
   import { colorOf, createEvent, editEvent, google, writable } from './google.svelte.js';
   import { daysBetween, plusDays, whole } from './gestes.js';
   import { focusNow } from './focus.js';
+  import { GENRES, EVENT_GENRE_ORDER, eventGenre, withGenre } from './types.js';
+  import Genres from './Genres.svelte';
 
   let { event = null, day = null, close, said = () => {} } = $props();
   const was = event ? whole(event) : null;
@@ -19,7 +21,11 @@
   const s0 = late ? (day ? 540 : 0) : (now.getHours() + 1) * 60;
   const start = was ?? { t: '', l: '', d: d0, s: s0, f: s0 === 1380 ? plusDays(d0, 1) : d0, e: (s0 + 60) % 1440 };
 
-  let t = $state(start.t);
+  // Son genre : l'émoji en tête de son nom (ou deviné) ; le champ ne montre que le nom.
+  const g0 = eventGenre(start.t);
+  let genre = $state(g0.genre);
+  const kind = $derived(GENRES[genre]);
+  let t = $state(was ? g0.name : '');
   let l = $state(start.l);
   let all = $state(!!start.j);
   let d = $state(start.d);
@@ -57,11 +63,16 @@
       e = clock(end % 1440);
     }
   }
-  const made = () => ({
-    t: event ? t.trim() : t.trim()[0].toUpperCase() + t.trim().slice(1),
-    l: l.trim().slice(0, 200), ...(all ? { j: true } : {}),
-    d, s: all ? 0 : minutes(s), f, e: all ? 0 : minutes(e),
-  });
+  const made = () => {
+    const name = event ? t.trim() : t.trim()[0].toUpperCase() + t.trim().slice(1);
+    return {
+      // Le genre part dans Google avec le nom, en émoji. Un genre seulement deviné, qu'on n'a pas
+      // changé, ne touche pas au nom.
+      t: event && genre === g0.genre && !g0.mark ? name : withGenre(name, genre),
+      l: l.trim().slice(0, 200), ...(all ? { j: true } : {}),
+      d, s: all ? 0 : minutes(s), f, e: all ? 0 : minutes(e),
+    };
+  };
   function save(rest = null) {
     if (!t.trim()) {
       need = true;
@@ -86,7 +97,8 @@
 <svelte:window onkeydown={(k) => k.key === 'Escape' && close()} />
 <div class="veil" onclick={close} role="presentation"></div>
 <form class="card" onsubmit={(x) => { x.preventDefault(); save(); }}>
-  <h3><i style="background: {colorOf(a)}"></i>{event ? 'Modifier' : 'Nouvel événement'}</h3>
+  <h3>{#if kind}<span>{kind.icon}</span>{:else}<i style="background: {colorOf(a)}"></i>{/if}{kind?.name ?? (event ? 'Modifier' : 'Nouvel événement')}</h3>
+  <Genres bind:genre order={EVENT_GENRE_ORDER} clearable />
   <input class="text" class:need bind:this={field} use:focusNow bind:value={t} oninput={() => (need = false)} aria-label="Son nom"
     placeholder={need ? "Écris d'abord son nom ici" : 'Son nom'} />
   <div class="when">
@@ -100,7 +112,12 @@
     {#if !all}<input type="time" value={e} onchange={(x) => setEnd(f, x.currentTarget.value)} aria-label="Heure de la fin" />{/if}
   </div>
   <label><input type="checkbox" checked={all} onchange={toggle} /> Toute la journée</label>
-  <input bind:value={l} placeholder="Lieu" aria-label="Lieu" />
+  <!-- Un appel : le numéro ; sinon l'adresse, qui s'ouvrira dans Google Maps. -->
+  {#if genre === 'appel'}
+    <input type="tel" bind:value={l} placeholder="📞 Numéro" aria-label="Numéro" />
+  {:else}
+    <input bind:value={l} placeholder="📍 Adresse" aria-label="Adresse" />
+  {/if}
   <!-- Dans quel agenda : on ne change pas d'agenda un événement qui existe déjà. -->
   {#if !event && writable().length > 1}
     <div class="which">

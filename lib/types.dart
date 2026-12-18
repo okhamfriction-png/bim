@@ -36,21 +36,82 @@ const typeShorts = <String, String>{
 };
 String typeShort(String k) => typeShorts[k] ?? 'Admin';
 
-/// Les genres de rappel : de quoi il s'agit, d'un coup d'œil. Nom, nom court, icône, couleur.
-/// « perso » est celui d'un rappel qui n'en porte pas. Mêmes clés et mêmes couleurs qu'au
-/// bureau (types.js).
+/// Les genres des rappels et des événements de l'agenda : de quoi il s'agit, d'un coup d'œil.
+/// Nom, nom court, icône, couleur. « perso » est celui d'un rappel qui n'en porte pas ; un
+/// événement sans genre n'en a pas. Mêmes clés, mêmes couleurs qu'au bureau (types.js).
 const reminderGenres = <String, (String, String, IconData, Color)>{
+  'appel': ('Appel', 'Appel', Icons.call_rounded, Color(0xFFF97316)),
+  'spectacle': ('Spectacle', 'Spectacle', Icons.theater_comedy_rounded, Color(0xFFA855F7)),
+  'repet': ('Répétition', 'Répét', Icons.groups_rounded, Color(0xFFEAB308)),
+  'travail': ('Travail', 'Travail', Icons.work_rounded, Color(0xFF3B82F6)),
+  'medical': ('Médical', 'Médical', Icons.medical_services_rounded, Color(0xFFEF4444)),
   'enfant': ('Enfant', 'Enfant', Icons.child_care_rounded, Color(0xFFEC4899)),
   'admin': ('Administratif', 'Admin', Icons.description_rounded, Color(0xFF64748B)),
-  'medical': ('Médical', 'Médical', Icons.medical_services_rounded, Color(0xFFEF4444)),
-  'travail': ('Travail', 'Travail', Icons.work_rounded, Color(0xFF3B82F6)),
   'perso': ('Perso', 'Perso', Icons.notifications_active_rounded, Color(0xFF10B981)),
 };
-const genreOrder = ['enfant', 'admin', 'medical', 'travail', 'perso'];
+const genreOrder = ['appel', 'spectacle', 'repet', 'travail', 'medical', 'enfant', 'admin', 'perso'];
+
+/// Les genres d'un événement : les mêmes, sans « perso » (un événement sans genre).
+const eventGenreOrder = ['spectacle', 'repet', 'appel', 'travail', 'medical', 'enfant', 'admin'];
+
+/// L'émoji d'un genre : posé en tête du nom d'un événement, il porte son genre jusque dans
+/// Google (« 🎭 Spectacle Destiny »), et Bim le relit de là.
+const genreEmoji = <String, String>{
+  'appel': '📞',
+  'spectacle': '🎭',
+  'repet': '👥',
+  'travail': '💼',
+  'medical': '🩺',
+  'enfant': '🧒',
+  'admin': '📄',
+  'perso': '🔔',
+};
 
 /// Le genre d'un rappel : (nom, nom court, icône, couleur).
 (String, String, IconData, Color) genreOf(Map<String, dynamic>? e) =>
     reminderGenres['${e?['genre'] ?? ''}'] ?? reminderGenres['perso']!;
+
+/// Les mots qui disent le genre d'un événement venu d'ailleurs, sans émoji.
+final _guess = <String, RegExp>{
+  'spectacle': RegExp(r'(?<![a-zà-ÿ])(spectacle|repr[ée]sentation)', caseSensitive: false),
+  'repet': RegExp(r'(?<![a-zà-ÿ])r[ée]p[ée]t', caseSensitive: false),
+  'appel': RegExp(r'^(appel|appeler|rappeler|call)(?![a-zà-ÿ])', caseSensitive: false),
+  'travail': RegExp(r'(?<![a-zà-ÿ])(entretien|r[ée]union|meeting)', caseSensitive: false),
+  'medical': RegExp(
+      r'(?<![a-zà-ÿ])(m[ée]decin|docteur|dentiste|kin[ée]|ost[ée]o|ophtalmo|h[ôo]pital|prise de sang|vaccin)',
+      caseSensitive: false),
+};
+
+/// Le genre d'un événement Google : l'émoji en tête de son nom, sinon deviné de quelques mots.
+/// `name` est le nom sans l'émoji ; `mark` dit si l'émoji y était.
+({String? genre, String name, bool mark}) eventGenre(String title) {
+  final t = title.trim();
+  for (final k in eventGenreOrder) {
+    final em = genreEmoji[k]!;
+    if (t.startsWith(em)) {
+      final name = t.substring(em.length).replaceFirst(RegExp('^\uFE0F'), '').trim();
+      return (genre: k, name: name.isEmpty ? t : name, mark: true);
+    }
+  }
+  for (final MapEntry(:key, :value) in _guess.entries) {
+    if (value.hasMatch(t)) return (genre: key, name: t, mark: false);
+  }
+  return (genre: null, name: t, mark: false);
+}
+
+/// Le nom à donner à un événement : l'émoji de son genre, puis son nom.
+String withGenre(String name, String? genre) =>
+    genre == null || !genreEmoji.containsKey(genre) ? name : '${genreEmoji[genre]} $name';
+
+/// Un lieu qui est un numéro de téléphone (l'événement d'un appel) plutôt qu'une adresse.
+bool isPhone(String s) => RegExp(r'^\+?[0-9][0-9 .()-]{7,}$').hasMatch(s.trim());
+
+/// Les liens qui vont avec : appeler, ouvrir l'adresse dans Google Maps, y aller.
+Uri telUri(String tel) => Uri.parse('tel:${tel.replaceAll(RegExp(r'[^0-9+]'), '')}');
+Uri mapsUri(String place) =>
+    Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(place)}');
+Uri routeUri(String place) =>
+    Uri.parse('https://www.google.com/maps/dir/?api=1&destination=${Uri.encodeComponent(place)}');
 
 String typeName(String k) => taskTypes[k]?.$1 ?? 'Administratif';
 IconData typeIcon(String k) => taskTypes[k]?.$2 ?? Icons.description_rounded;

@@ -8,7 +8,7 @@
   import Edition from './Edition.svelte';
   import Bloc from './Bloc.svelte';
   import { googleOn, colorOf, writable } from './google.svelte.js';
-  import { genreOf } from './types.js';
+  import { genreOf, eventLabel, telUrl } from './types.js';
 
   let { said = () => {} } = $props();
   let editing = $state(null); // { event } ou { day } : la fiche de rappel ouverte
@@ -78,6 +78,7 @@
         <button class="tick" onclick={() => toggleReminder(e)} title={e.done ? 'À refaire' : "C'est fait"}>{e.done ? '✓' : ''}</button>
         <span class="genre" title={genreOf(e).name}>{genreOf(e).icon}</span>
         <button class="lab" onclick={() => (editing = { event: e })}>{e.label}</button>
+        {#if e.tel && !e.done}<a class="tel" href={telUrl(e.tel)} title="Appeler {e.tel}">📞</a>{/if}
         <span class:late={overdue(e)}>{e.date === ymd(today) ? '' : `${fmtDue.format(dateOf(e.date))} · `}{hm(e.start)}</span>
       </div>
     {/each}
@@ -91,7 +92,7 @@
       <span class="dh" class:today={ymd(d) === ymd(today)}>
         {DAYS[(d.getDay() + 6) % 7]} <b>{d.getDate()}</b>
         {#each googleOn(d).filter((e) => e.j) as e}
-          <button class="allday" style="background: {colorOf(e.a)}" title={e.t} onclick={() => (shown = e)}>{e.t}</button>
+          <button class="allday" style="background: {colorOf(e.a)}" title={eventLabel(e.t)} onclick={() => (shown = e)}>{eventLabel(e.t)}</button>
         {/each}
       </span>
     {/each}
@@ -137,9 +138,9 @@
         {/each}
         <!-- Google : posés en retrait, pour que le créneau qu'ils recouvrent se voie encore. -->
         {#each googleOn(d).filter((e) => !e.j) as e}
-          <button class="ev g" class:wide={!week} title="{hm(e.s)} – {hm(e.e)} · {e.t}" onclick={() => (shown = e)}
+          <button class="ev g" class:wide={!week} title="{hm(e.s)} – {hm(e.e)} · {eventLabel(e.t)}" onclick={() => (shown = e)}
             style="top: {top(e.s)}px; height: {Math.max(22, ((e.e - e.s) / 60) * PX - 2)}px; background: {colorOf(e.a)}">
-            <b>{e.t}</b><small>{hm(e.s)} – {hm(e.e)}</small>
+            <b>{eventLabel(e.t)}</b><small>{hm(e.s)} – {hm(e.e)}</small>
           </button>
         {/each}
         {#each remindersOn(d) as e (e.id)}
@@ -171,6 +172,7 @@
   .rem.done .tick { background: #0d9488; }
   .rem .genre { font-size: 14px; }
   .rem .lab { flex: 1; text-align: left; font-weight: 700; }
+  .rem .tel { text-decoration: none; font-size: 15px; }
   .rem.done .lab { text-decoration: line-through; color: var(--sub); }
   .rem span { font-weight: 800; color: var(--sub); white-space: nowrap; }
   .rem span.late { color: var(--p0); }

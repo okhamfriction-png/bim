@@ -2,9 +2,10 @@
   // Fiche d'un rappel : une phrase, un jour, une heure. Comme lib/rappels.dart sur le téléphone.
   import { ymd, dateOf, saveReminder, toggleReminder, removeReminder } from './store.svelte.js';
   import { parseReminder, defaultTime, when } from './rappel.js';
-  import { GENRES, GENRE_ORDER } from './types.js';
+  import { GENRES, isPhone, telUrl } from './types.js';
   import { focusNow } from './focus.js';
   import Rythme from './Rythme.svelte';
+  import Genres from './Genres.svelte';
 
   let { event = null, day = null, close, done = () => {} } = $props();
   let text = $state(event?.label ?? '');
@@ -16,7 +17,11 @@
   let repeat = $state(event?.repeat ?? '');
   let days = $state([...(event?.days ?? [])]);
   let dom = $state(event?.dom ?? 0);
+  let tel = $state(event?.tel ?? '');
+  let repeating = $state(!!event?.repeat); // la répétition reste repliée tant qu'on n'en veut pas
   let datePicked = false, timePicked = false; // choisi à la main : la phrase ne le change plus
+  let genrePicked = false;
+  const g = $derived(GENRES[genre] ?? GENRES.perso);
 
   function typed() {
     const r = parseReminder(text);
@@ -25,13 +30,27 @@
       if (r.minutes == null && !timePicked && !event) time = clock(defaultTime(r.day));
     }
     if (r.minutes != null && !timePicked) time = clock(r.minutes);
+    // « Appeler Noémie » : c'est un appel, le champ du numéro arrive.
+    if (!event && !genrePicked) genre = /^\s*(appeler|rappeler|appel)(?![a-zà-ÿ])/i.test(text) ? 'appel' : 'perso';
+  }
+  // « Une fois » choisi dans la répétition : elle se replie.
+  $effect(() => {
+    if (repeating && repeat === '') repeating = false;
+  });
+  function toggleRepeat() {
+    repeating = !repeating;
+    if (repeating && !repeat) {
+      repeat = 'semaine';
+      if (!days.length) days = [((dateOf(date).getDay() + 6) % 7) + 1];
+    }
   }
   function save(e) {
     e?.preventDefault();
     const label = parseReminder(text).text;
     if (!label || !date || !time) return;
     const [h, m] = time.split(':').map(Number);
-    saveReminder(event, label, dateOf(date), h * 60 + m, repeat, { genre, days, dom });
+    saveReminder(event, label, dateOf(date), h * 60 + m, repeating ? repeat : '',
+      { genre, days, dom, tel: genre === 'appel' ? tel : '' });
     done(`Rappel ${when(dateOf(date), h * 60 + m)} : ${label}`);
     close();
   }
@@ -39,21 +58,23 @@
 
 <div class="veil" onclick={close} role="presentation"></div>
 <form class="card" onsubmit={save}>
-  <h3>🔔 {event ? 'Rappel' : 'Nouveau rappel'}</h3>
-  <input class="text" use:focusNow bind:value={text} oninput={typed} placeholder="Préparer la tablette dimanche 11h" />
-  <span class="muted small">Écris le jour et l'heure dans la phrase, ou choisis-les ici.</span>
+  <h3>{g.icon} {genre !== 'perso' ? g.name : event ? 'Rappel' : 'Nouveau rappel'}</h3>
+  <Genres bind:genre onpick={() => (genrePicked = true)} />
+  <input class="text" use:focusNow bind:value={text} oninput={typed}
+    placeholder={genre === 'appel' ? 'Appeler Noémie demain 15h' : 'Préparer la tablette dimanche 11h'} />
+  {#if genre === 'appel'}
+    <div class="tel">
+      <input type="tel" bind:value={tel} placeholder="Numéro" aria-label="Numéro" />
+      {#if isPhone(tel)}<a class="btn call" href={telUrl(tel)} title="Appeler">📞 Appeler</a>{/if}
+    </div>
+  {/if}
   <div class="row">
     <input type="date" bind:value={date} onchange={() => (datePicked = true)} aria-label="Jour" />
     <input type="time" bind:value={time} onchange={() => (timePicked = true)} aria-label="Heure" />
+    <button type="button" class="rep" class:on={repeating} onclick={toggleRepeat}
+      title={repeating ? 'Ne plus répéter' : 'Répéter'} aria-label="Répéter" aria-pressed={repeating}>🔁</button>
   </div>
-  <Rythme bind:repeat bind:days bind:dom from={dateOf(date)} />
-  <div class="genres">
-    {#each GENRE_ORDER as k}
-      <button type="button" class="genre" class:on={genre === k} style="--c: {GENRES[k].color}" onclick={() => (genre = k)}>
-        {GENRES[k].icon} {GENRES[k].name}
-      </button>
-    {/each}
-  </div>
+  {#if repeating}<Rythme bind:repeat bind:days bind:dom from={dateOf(date)} />{/if}
   <div class="actions">
     {#if event}
       <button type="button" class="btn del" onclick={() => { removeReminder(event); close(); }}>Supprimer</button>
@@ -74,12 +95,11 @@
   }
   h3 { margin: 0; font-size: 18px; }
   .text { font-size: 16px; }
-  .small { font-size: 12.5px; }
-  .row { display: flex; gap: 10px; }
-  .row input { flex: 1; font-weight: 700; }
-  .genres { display: flex; flex-wrap: wrap; gap: 6px; }
-  .genre { border: 1.5px solid var(--line); border-radius: 99px; padding: 5px 12px; font-size: 13px; font-weight: 700; color: var(--sub); }
-  .genre.on { border-color: var(--c); color: var(--ink); background: color-mix(in srgb, var(--c) 16%, transparent); }
+  .row, .tel { display: flex; gap: 10px; }
+  .row input, .tel input { flex: 1; min-width: 0; font-weight: 700; }
+  .rep { width: 46px; flex: none; border: 1.5px solid var(--line); border-radius: 10px; font-size: 17px; opacity: .55; }
+  .rep.on { opacity: 1; border-color: #0d9488; background: color-mix(in srgb, #0d9488 14%, transparent); }
+  .call { text-decoration: none; white-space: nowrap; }
   .actions { display: flex; align-items: center; gap: 8px; padding-top: 6px; }
   .grow { flex: 1; }
   .del { color: var(--p0); }
