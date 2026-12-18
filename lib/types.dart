@@ -10,6 +10,7 @@ const taskTypes = <String, (String, IconData, Color)>{
   'video': ('Vidéo', Icons.movie_creation_rounded, Color(0xFF8B5CF6)),
   'micro': ('Micro-trottoir', Icons.record_voice_over_rounded, Color(0xFF0EA5E9)),
   'maxime': ('Maxime de rue', Icons.signpost_rounded, Color(0xFFF59E0B)),
+  'theatre': ('Théâtre', Icons.theater_comedy_rounded, Color(0xFFD946EF)),
   'drague': ('Drague de rue', Icons.favorite_rounded, Color(0xFFEC4899)),
   'menage': ('Tâche ménagère', Icons.cleaning_services_rounded, Color(0xFF84CC16)),
   'admin': ('Administratif', Icons.description_rounded, Color(0xFF64748B)),
@@ -17,7 +18,9 @@ const taskTypes = <String, (String, IconData, Color)>{
   'rappel': ('Rappel', Icons.notifications_active_rounded, Color(0xFF10B981)),
 };
 
-const typeOrder = ['appel', 'video', 'micro', 'maxime', 'drague', 'menage', 'admin', 'rappel'];
+const typeOrder = [
+  'appel', 'video', 'micro', 'maxime', 'theatre', 'drague', 'menage', 'admin', 'rappel'
+];
 
 /// Ce qu'une tâche compte d'office quand on lui donne ce type : la drague de rue se note en
 /// approches, une par personne abordée. Les autres ne comptent que si on le leur demande.
@@ -28,6 +31,7 @@ const typeShorts = <String, String>{
   'video': 'Vidéo',
   'micro': 'Micro',
   'maxime': 'Maxime',
+  'theatre': 'Théâtre',
   'drague': 'Drague',
   'menage': 'Ménage',
   'admin': 'Admin',
@@ -118,7 +122,7 @@ IconData typeIcon(String k) => taskTypes[k]?.$2 ?? Icons.description_rounded;
 Color typeColor(String k) => taskTypes[k]?.$3 ?? const Color(0xFF64748B);
 
 /// Le type d'une tâche : celui qu'elle porte, sinon celui qu'on devine de son type de points,
-/// de son appel ou de sa catégorie. Aucune ancienne tâche ne se retrouve sans couleur.
+/// de son appel ou de sa catégorie (Destiny, c'est le théâtre). Aucune ancienne tâche ne se retrouve sans couleur.
 String typeOf(Task t) {
   final k = '${t.meta['type'] ?? ''}';
   if (taskTypes.containsKey(k)) return k;
@@ -136,7 +140,8 @@ String typeOf(Task t) {
     case 'echauffement':
       return 'micro';
   }
-  if (t.cat == 'Contenu' || t.cat == 'Destiny') return 'video';
+  if (t.cat == 'Destiny') return 'theatre';
+  if (t.cat == 'Contenu') return 'video';
   return 'admin';
 }
 

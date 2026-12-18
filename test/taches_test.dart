@@ -73,6 +73,22 @@ void main() {
     expect(typeShorts.keys.toSet(), taskTypes.keys.toSet());
   });
 
+  test('le théâtre est un type à part, et une tâche Destiny sans type en est', () {
+    final t = Task.fromJson({
+      'id': 'th',
+      'title': 'Répétition Destiny',
+      'domain': 'Destiny',
+      'meta': {'type': 'theatre'},
+    });
+    expect(typeOf(t), 'theatre');
+    expect(t.pointsType, 'theatre');
+    expect(pointTypes['theatre']!.$3, 1);
+    expect(typeOf(Task.fromJson({'id': 'd', 'title': 'Caler la date', 'domain': 'Destiny'})),
+        'theatre');
+    expect(typeOf(Task.fromJson({'id': 'c', 'title': 'Monter le teaser', 'domain': 'Contenu'})),
+        'video');
+  });
+
   test('une tâche qui compte sans revenir est faite une fois son compte noté', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     SharedPreferences.setMockInitialValues({});

@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
 import android.text.SpannableString
+import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
@@ -20,8 +21,9 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Widget d'écran d'accueil : le To do à gauche (4/6), l'agenda du jour à droite (2/6). Il montre
- * la même chose que l'ordre du jour de l'appli : les points en pastille verte, ce qui reste à faire.
+ * Widget d'écran d'accueil : le To do à gauche (4/6), l'agenda du jour à droite (2/6), la santé
+ * d'hier en bas. Il montre la même chose que l'ordre du jour de l'appli : les points en pastille
+ * verte, ce qui reste à faire.
  * Il lit le résumé que l'appli écrit dans ses préférences sous la clé « widget ».
  */
 class BimWidget : AppWidgetProvider() {
@@ -43,6 +45,7 @@ class BimWidget : AppWidgetProvider() {
             "video" -> Pair("🎬", 0xFF8B5CF6.toInt())
             "micro" -> Pair("🎤", 0xFF0EA5E9.toInt())
             "maxime" -> Pair("🪧", 0xFFF59E0B.toInt())
+            "theatre" -> Pair("🎭", 0xFFD946EF.toInt())
             "drague" -> Pair("💘", 0xFFEC4899.toInt())
             "menage" -> Pair("🧹", 0xFF84CC16.toInt())
             "rappel" -> Pair("🔔", 0xFF10B981.toInt())
@@ -50,10 +53,18 @@ class BimWidget : AppWidgetProvider() {
         }
         private val typeNames = mapOf(
             "appel" to "Appel", "video" to "Vidéo", "micro" to "Micro",
-            "maxime" to "Maxime", "drague" to "Drague", "menage" to "Ménage",
+            "maxime" to "Maxime", "theatre" to "Théâtre", "drague" to "Drague", "menage" to "Ménage",
             "rappel" to "Rappel", "admin" to "Admin"
         )
         private val agendaIds = intArrayOf(R.id.a1, R.id.a2, R.id.a3)
+        /** Les cinq cases santé, dans l'ordre de l'appli : clé, icône, couleur de la colonne. */
+        private val healthLook = listOf(
+            Triple("p", "💚", 0xFF22C55E.toInt()),
+            Triple("m", "🧠", 0xFF8B5CF6.toInt()),
+            Triple("r", "⏰", 0xFFF59E0B.toInt()),
+            Triple("l", "📖", 0xFF0EA5E9.toInt()),
+            Triple("t", "📱", 0xFF14B8A6.toInt())
+        )
         fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, BimWidget::class.java))
@@ -172,6 +183,31 @@ class BimWidget : AppWidgetProvider() {
                     if (day == null) "Ouvre Bim" else if (all == null || all.length() == 0) "Rien de fixe" else "Plus rien de fixe"
                 )
                 views.setViewVisibility(agendaIds[0], View.VISIBLE)
+            }
+
+            // En bas : la santé d'hier, case par case. Deux coches pour deux paniers, une pour un,
+            // une croix rouge pour ce qui n'a pas été tenu.
+            val eve = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }.time
+            val health = data?.optJSONObject("sante")
+                ?.optJSONObject(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(eve))
+            if (health == null) {
+                views.setViewVisibility(R.id.sante, View.GONE)
+                views.setViewVisibility(R.id.sante_line, View.GONE)
+            } else {
+                val line = SpannableStringBuilder("Hier")
+                for ((k, icon, color) in healthLook) {
+                    val level = health.optInt(k, 0)
+                    line.append("   ").append(icon).append(" ")
+                    val at = line.length
+                    line.append(if (level >= 2) "✓✓" else if (level == 1) "✓" else "✗")
+                    line.setSpan(
+                        ForegroundColorSpan(if (level > 0) color else 0xFFEF4444.toInt()),
+                        at, line.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                }
+                views.setTextViewText(R.id.sante, line)
+                views.setViewVisibility(R.id.sante, View.VISIBLE)
+                views.setViewVisibility(R.id.sante_line, View.VISIBLE)
             }
             return views
         }

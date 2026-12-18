@@ -8,13 +8,14 @@ export const TYPES = {
   video: { name: 'Vidéo', short: 'Vidéo', icon: '🎬', color: '#8b5cf6' },
   micro: { name: 'Micro-trottoir', short: 'Micro', icon: '🎤', color: '#0ea5e9' },
   maxime: { name: 'Maxime de rue', short: 'Maxime', icon: '🪧', color: '#f59e0b' },
+  theatre: { name: 'Théâtre', short: 'Théâtre', icon: '🎭', color: '#d946ef' },
   drague: { name: 'Drague de rue', short: 'Drague', icon: '💘', color: '#ec4899', unit: 'approches' },
   menage: { name: 'Tâche ménagère', short: 'Ménage', icon: '🧹', color: '#84cc16' },
   admin: { name: 'Administratif', short: 'Admin', icon: '📄', color: '#64748b' },
   rappel: { name: 'Rappel', short: 'Rappel', icon: '🔔', color: '#10b981' },
 };
 
-export const TYPE_ORDER = ['appel', 'video', 'micro', 'maxime', 'drague', 'menage', 'admin', 'rappel'];
+export const TYPE_ORDER = ['appel', 'video', 'micro', 'maxime', 'theatre', 'drague', 'menage', 'admin', 'rappel'];
 
 /** Les genres des rappels et des événements de l'agenda : de quoi il s'agit, d'un coup d'œil.
  *  « perso » est celui d'un rappel qui n'en porte pas ; un événement sans genre n'en a pas.
@@ -81,7 +82,8 @@ export function typeOf(t) {
   if (kind === 'recap' || kind === 'rangement') return 'admin';
   if (kind === 'echauffement') return 'micro';
   const cat = catOf(t);
-  return cat === 'Contenu' || cat === 'Destiny' ? 'video' : 'admin';
+  if (cat === 'Destiny') return 'theatre'; // Destiny, c'est le théâtre
+  return cat === 'Contenu' ? 'video' : 'admin';
 }
 
 export const typeName = (k) => TYPES[k]?.name ?? 'Administratif';

@@ -252,6 +252,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
     'video': 'Contenu',
     'micro': 'Contenu',
     'maxime': 'Contenu',
+    'theatre': 'Destiny',
     'drague': 'Personnel',
     'menage': 'Personnel',
     'admin': 'Mission',
@@ -383,13 +384,19 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                     child: Column(children: [
                       TypeDot(k, size: type == k ? 34 : 30),
                       const SizedBox(height: 3),
-                      Text(typeShort(k),
-                          maxLines: 1,
-                          overflow: TextOverflow.clip,
-                          style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              color: type == k ? typeColor(k) : p.sub)),
+                      // Neuf types côte à côte : un nom trop long se resserre plutôt que d'être coupé.
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 1.5),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(typeShort(k),
+                              maxLines: 1,
+                              style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: type == k ? typeColor(k) : p.sub)),
+                        ),
+                      ),
                     ]),
                   ),
                 ),

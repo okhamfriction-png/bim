@@ -1020,6 +1020,12 @@ class Store extends ChangeNotifier {
               }
           ],
           'days': days,
+          // La santé, case par case (0, 1 ou 2 paniers), d'hier et d'aujourd'hui : le widget montre
+          // la veille du jour où il s'affiche, même si l'appli n'a pas été rouverte depuis minuit.
+          'sante': {
+            for (final d in [ymd(DateTime(now.year, now.month, now.day - 1)), ymd(now)])
+              d: {for (final k in healthNames.keys) k: healthLevel(d, k)},
+          },
         }));
     try {
       await const MethodChannel('bim/widget').invokeMethod('refresh');

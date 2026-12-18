@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:bim/models.dart';
 import 'package:bim/store.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -47,5 +50,19 @@ void main() {
     expect(store.healthLevel('2026-12-15', 'p'), 0);
     store.cycleHealth('2026-12-15', 'p');
     expect(store.healthLevel('2026-12-15', 'p'), 1);
+  });
+
+  test('le widget reçoit la santé d\'hier et d\'aujourd\'hui, case par case', () async {
+    final now = DateTime.now();
+    final eve = ymd(DateTime(now.year, now.month, now.day - 1));
+    store.cycleHealth(eve, 'p');
+    store.cycleHealth(eve, 'p');
+    store.cycleHealth(eve, 'l');
+    store.cycleHealth(ymd(now), 'r');
+    await store.feedWidget();
+    final prefs = await SharedPreferences.getInstance();
+    final sante = jsonDecode(prefs.getString('widget')!)['sante'] as Map;
+    expect(sante[eve], {'p': 2, 'm': 0, 'r': 0, 'l': 1, 't': 0});
+    expect(sante[ymd(now)], {'p': 0, 'm': 0, 'r': 1, 'l': 0, 't': 0});
   });
 }

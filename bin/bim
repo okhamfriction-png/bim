@@ -287,7 +287,7 @@ TYPE_NAMES = {"video": "Vidéo", "micro": "Micro-trottoir", "maxime": "Maxime de
 def type_of(t):
     """Le type d'une tâche, comme l'appli le lit : celui qu'elle porte, sinon deviné."""
     k = (t.get("meta") or {}).get("type")
-    if k in ("video", "micro", "maxime", "drague", "menage", "admin", "appel", "rappel"):
+    if k in ("video", "micro", "maxime", "theatre", "drague", "menage", "admin", "appel", "rappel"):
         return k
     if t.get("call"):
         return "appel"
@@ -300,7 +300,9 @@ def type_of(t):
         return "admin"
     if kind == "echauffement":
         return "micro"
-    return "video" if t.get("domain") in ("Contenu", "Destiny") else "admin"
+    if t.get("domain") == "Destiny":
+        return "theatre"
+    return "video" if t.get("domain") == "Contenu" else "admin"
 
 
 def scheme_of(kind):

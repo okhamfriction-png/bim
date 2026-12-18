@@ -36,7 +36,7 @@
   const LETTERS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
   const NAMES = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
   // La catégorie d'une tâche posée d'ici, d'après son type.
-  const HOMES = { video: 'Contenu', micro: 'Contenu', maxime: 'Contenu', drague: 'Personnel', menage: 'Personnel', admin: 'Mission', appel: 'Mission', rappel: 'Personnel' };
+  const HOMES = { video: 'Contenu', micro: 'Contenu', maxime: 'Contenu', theatre: 'Destiny', drague: 'Personnel', menage: 'Personnel', admin: 'Mission', appel: 'Mission', rappel: 'Personnel' };
 
   /** Il reste toujours un jour : sans aucun, elle ne reviendrait jamais. */
   function flip(d) {
@@ -143,9 +143,9 @@
   .days button { flex: 1; height: 36px; border-radius: 10px; border: 1.5px solid var(--line); font-weight: 900; font-size: 13.5px; color: var(--sub); }
   .days button.on { border-color: var(--c); color: var(--ink); background: color-mix(in srgb, var(--c) 18%, transparent); }
   .types { display: flex; gap: 4px; }
-  .pick { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; opacity: .45; color: var(--sub); }
+  .pick { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; opacity: .45; color: var(--sub); }
   .pick.on { opacity: 1; color: var(--c); }
-  .pick small { font-size: 10.5px; font-weight: 800; }
+  .pick small { font-size: 10.5px; font-weight: 800; white-space: nowrap; }
   .dot { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--c); display: grid; place-items: center;
          font-size: 14px; background: color-mix(in srgb, var(--c) 10%, transparent); }
   .actions { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
