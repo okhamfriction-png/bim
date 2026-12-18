@@ -80,8 +80,11 @@ const monthNames = [
 
 String cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
-/// Ce qu'une liste laisse libre en bas, pour que sa fin passe au-dessus des icônes qui flottent.
-const dockSpace = 104.0;
+/// Ce qu'une liste laisse libre en bas : sa fin s'arrête au-dessus du fondu, bien lisible.
+const dockSpace = 28.0;
+
+/// La hauteur du fondu où ce qui défile s'efface, juste au-dessus des icônes du bas.
+const dockFade = 22.0;
 String longDate(DateTime d) =>
     '${cap(dayNames[d.weekday - 1])} ${d.day} ${monthNames[d.month - 1]}';
 String hm(int minutes) {

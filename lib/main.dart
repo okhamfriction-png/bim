@@ -165,8 +165,8 @@ class _ShellState extends State<Shell> {
     return ListenableBuilder(
       listenable: Listenable.merge([store, notes, consignes, agendas]),
       builder: (context, _) => Scaffold(
-        // L'écran va jusqu'en bas : les icônes flottent par-dessus, sans bande derrière elles.
-        extendBody: true,
+        // Les icônes du bas ont leur place à elles, sur le fond de l'appli : l'écran s'arrête
+        // au-dessus, rien ne défile jamais derrière elles.
         body: SafeArea(
           bottom: false,
           child: Stack(children: [
@@ -249,17 +249,39 @@ class _ShellState extends State<Shell> {
                 ),
                 const ConsignesBanner(),
                 Expanded(
-                  // Changer de vue : la nouvelle apparaît en fondu, à peine agrandie.
-                  child: Arrive(
-                    index: tab,
-                    child: IndexedStack(index: tab, children: [
-                      // Non const : chaque écran se redessine quand le store change.
-                      ToutScreen(key: const ValueKey('tout')),
-                      AgendaScreen(key: const ValueKey('agenda')),
-                      NotesScreen(key: const ValueKey('notes')),
-                      KpiPage(key: const ValueKey('kpi'), tab: true),
-                    ]),
-                  ),
+                  child: Stack(children: [
+                    Positioned.fill(
+                      // Changer de vue : la nouvelle apparaît en fondu, à peine agrandie.
+                      child: Arrive(
+                        index: tab,
+                        child: IndexedStack(index: tab, children: [
+                          // Non const : chaque écran se redessine quand le store change.
+                          ToutScreen(key: const ValueKey('tout')),
+                          AgendaScreen(key: const ValueKey('agenda')),
+                          NotesScreen(key: const ValueKey('notes')),
+                          KpiPage(key: const ValueKey('kpi'), tab: true),
+                        ]),
+                      ),
+                    ),
+                    // Ce qui défile s'efface juste au-dessus des icônes, au lieu d'être coupé net.
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      height: dockFade,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [p.bg.withValues(alpha: 0), p.bg],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ]),
                 ),
               ]),
             ),
@@ -267,11 +289,11 @@ class _ShellState extends State<Shell> {
           const Positioned.fill(child: PanierOverlay()),
           ]),
         ),
-        // Les quatre vues et le « + » : des icônes qui survolent l'écran, les mêmes qu'au bureau.
+        // Les quatre vues et le « + » : des ronds posés sur le fond, sous l'écran, pas par-dessus.
         bottomNavigationBar: SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
             child: Center(
               heightFactor: 1,
               child: FittedBox(
