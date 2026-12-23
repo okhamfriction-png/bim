@@ -107,7 +107,7 @@
   </div>
 
   <div class="box">
-    <h4>Créées et faites par semaine <small>Si les créées dépassent les faites, le backlog grossit</small></h4>
+    <h4>Créées et faites par semaine <small>Si les créées dépassent les faites, la liste grossit</small></h4>
     <div class="pad"><Bars {labels} series={[k.created, k.done]} colors={['var(--sub)', 'var(--ok)']} /></div>
     <p class="legend"><i style="background: var(--sub)"></i>Créées <i style="background: var(--ok)"></i>Faites</p>
   </div>

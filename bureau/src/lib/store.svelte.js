@@ -3,7 +3,9 @@
 // l'agenda est lu tel quel. Seul réglage partagé qu'il écrit : le barème des points par type.
 import { blankDaily, keepDay, keptOn, rollTo, subsOn, tickedPast } from './jours.js';
 
-export const PRIO = ['P0', 'P1', 'P2', 'P3', 'P4'];
+export const PRIO = ['P0', 'P1', 'P2', 'P3'];
+/** La priorité d'une tâche, telle qu'elle se lit partout. Une ancienne P4 est une P3. */
+export const prioOf = (t) => Math.min(t.priority ?? 2, 3);
 export const LANES = ['Non négociable', 'Important', 'Si le temps', 'Petite tâche', 'Parking'];
 export const CATS = ['Mission', 'Contenu', 'Destiny', 'Personnel', 'Parking'];
 export const CAT_ICON = { Mission: '💼', Contenu: '🎬', Destiny: '🎭', Personnel: '📘', Parking: '🅿️' };
@@ -49,6 +51,7 @@ export const app = $state({
     lightFrom: 7, // et de retour en clair
     focus: 'jour', // la vue affichée : jour | agenda | notes | kpi
     agendaView: 'semaine', // jour | semaine
+    todoPrios: [0], // les priorités cochées dans le filtre du To do
     kpiPeriod: 'now', // la période du tableau de bord : now | last | 4 | 12
     ...read('bim.ui', {}),
   },
@@ -109,10 +112,6 @@ export const catOf = (t) =>
   CATS.includes(t.domain) ? t.domain : t.domain === 'Travail' ? 'Mission' : 'Personnel';
 export const parked = (t) => catOf(t) === 'Parking';
 export const isOpen = (t) => !t.deleted && t.status === 'todo';
-/** Au backlog : ni dans Today ni dans To do, elle attend qu'il la place (`meta.backlog`). Une tâche
- *  qui revient n'y est jamais : elle est éphémère. */
-export const shelved = (t) => t.meta?.backlog === true && !repeats(t);
-
 /** Type de points : celui choisi, sinon celui annoncé au début du titre. */
 export function kindOf(t) {
   if (KINDS[t.kind]) return t.kind;
@@ -508,8 +507,8 @@ export function deadlineLabel(t) {
  *  qu'elles ne sont pas faites (la compta). Rien n'attend ailleurs : il n'y a pas de « plus
  *  tard ». Ce qui est fait s'en va aussitôt : on le retrouve dans l'historique.
  *  D'abord Today : les appels, ce qui arrive à échéance, ce qui revient, ce qu'il a mis dans sa
- *  journée. Puis To do : ce qui a une date, par échéance, puis le reste ; le parking ferme la
- *  marche. `stays` dit de quel côté est une tâche. */
+ *  journée. Puis To do, par priorité (P0 à P3) ; dans chacune, ce qui a une date, par échéance,
+ *  puis le reste ; le parking ferme la marche. `stays` dit de quel côté est une tâche. */
 export function todayTasks(day = new Date(app.now)) {
   const back = [];
   const rep = [];
@@ -519,21 +518,21 @@ export function todayTasks(day = new Date(app.now)) {
       if (dueOn(t, day) && !isDone(t, day)) rep.push(t);
       continue;
     }
-    // Le backlog attend à part, dans le récap : il n'est ni dans Today ni dans To do.
-    if (isOpen(t) && !shelved(t)) back.push(t);
+    if (isOpen(t)) back.push(t);
   }
   const rank = (t) => (t.call ? 0 : parked(t) ? 3 : runs(t) ? 1 : 2);
-  back.sort((a, b) =>
+  const line = (a, b) =>
     rank(a) - rank(b)
     || (runs(a) && runs(b) && deadlineOf(a) !== deadlineOf(b) ? (deadlineOf(a) < deadlineOf(b) ? -1 : 1) : 0)
-    || order(a, b));
+    || order(a, b);
+  back.sort(line);
   rep.sort(order);
   const now = back.filter((t) => !stays(t));
   return [
     ...now.filter((t) => t.call || pressing(t)),
     ...rep,
     ...now.filter((t) => !t.call && !pressing(t)),
-    ...back.filter(stays),
+    ...back.filter(stays).sort((a, b) => prioOf(a) - prioOf(b) || line(a, b)),
   ];
 }
 
@@ -616,22 +615,10 @@ export function toggleDone(t, day = new Date(app.now)) {
   touch(t);
 }
 
-/** Met une tâche dans la journée, ou l'en retire. Mise dans la journée, elle quitte le backlog. */
+/** Met une tâche dans la journée, ou l'en retire. */
 export function toggleToday(t) {
   const today = ymd(new Date(app.now));
   t.pickedOn = t.pickedOn === today ? null : today;
-  if (t.pickedOn && t.meta?.backlog) {
-    const { backlog: _, ...meta } = t.meta;
-    t.meta = meta;
-  }
-  touch(t);
-}
-
-/** La met au backlog (elle sort de Today et de To do), ou l'en sort : elle revient dans To do. */
-export function shelve(t, on) {
-  const { backlog: _, ...meta } = t.meta ?? {};
-  t.meta = on ? { ...meta, backlog: true } : meta;
-  if (on) t.pickedOn = null;
   touch(t);
 }
 
@@ -658,7 +645,6 @@ export function setRepeat(t, mode, { days = null, dates = null } = {}) {
   delete meta.dates;
   if (mode) {
     meta.repete = mode;
-    delete meta.backlog; // elle revient : c'est une éphémère
     meta.depuis = meta.depuis ?? ymd(new Date(app.now));
     if (mode === 'jours') meta.jours = (days ?? []).slice().sort();
     if (mode === 'dates') meta.dates = (dates ?? []).slice().sort();
@@ -668,7 +654,6 @@ export function setRepeat(t, mode, { days = null, dates = null } = {}) {
   touch(t);
 }
 
-export const backlog = () => app.doc.tasks.filter(isOpen).sort(order);
 export const doneThisWeek = () => {
   const m = mondayOf(new Date(app.now)).getTime();
   return app.doc.tasks
@@ -1180,6 +1165,11 @@ export function addTask(title, { priority = 2, domain = 'Contenu', sprint = null
   });
   changed();
   return app.doc.tasks.at(-1);
+}
+export function setPrio(t, p) {
+  if (t.priority === p) return;
+  t.priority = p;
+  touch(t);
 }
 export function complete(t) {
   t.doneAt = Date.now();

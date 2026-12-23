@@ -168,7 +168,7 @@ class _ReceiveLinkSheetState extends State<ReceiveLinkSheet> {
       nav.pop(true);
       messenger.showSnackBar(SnackBar(
           duration: const Duration(seconds: 6),
-          content: Text('Relié : ${store.backlog.length} tâches dans le Backlog. '
+          content: Text('Relié : ${store.openTasks.length} tâches. '
               '${notes.exists ? 'Le coffre de notes s\'ouvre avec ton code habituel.' : ''}')));
     } on LiaisonError catch (e) {
       setState(() => error = e.message);

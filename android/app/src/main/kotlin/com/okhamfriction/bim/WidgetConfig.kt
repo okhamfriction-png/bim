@@ -18,21 +18,20 @@ object WidgetPrefs {
     private fun prefs(c: Context) = c.getSharedPreferences("bim_widget", Context.MODE_PRIVATE)
     fun isSet(c: Context) = prefs(c).contains("alpha")
     fun alpha(c: Context) = prefs(c).getInt("alpha", 100).coerceIn(0, 100)
+    /** Les priorités du To do montrées : P0 seule tant qu'il n'en a pas choisi d'autres. */
     fun prios(c: Context): List<Int> =
-        (prefs(c).getString("prios", null) ?: "0,1,2,3,4").split(",").mapNotNull { it.trim().toIntOrNull() }
-            .filter { it in 0..4 }.ifEmpty { listOf(0, 1, 2, 3, 4) }
+        (prefs(c).getString("todo", null) ?: "0").split(",").mapNotNull { it.trim().toIntOrNull() }
+            .filter { it in 0..3 }.ifEmpty { listOf(0) }
     fun save(c: Context, alpha: Int, prios: List<Int>) {
         prefs(c).edit().putInt("alpha", alpha.coerceIn(0, 100))
-            .putString("prios", prios.sorted().joinToString(",")).apply()
+            .putString("todo", prios.sorted().joinToString(",")).apply()
         BimWidget.refresh(c)
     }
 }
 
 /** Écran « Paramètres » ouvert par un appui long sur le widget. */
 class WidgetConfigActivity : Activity() {
-    private val names = arrayOf(
-        "P0 · Non négociable", "P1 · Important", "P2 · Si le temps", "P3 · Petite tâche", "P4 · Parking"
-    )
+    private val names = arrayOf("P0 · Non négociable", "P1 · Important", "P2 · Si le temps", "P3 · Petite tâche")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,7 +63,7 @@ class WidgetConfigActivity : Activity() {
         col.addView(alphaLabel)
         col.addView(seek)
 
-        col.addView(label("Priorités affichées", 17f, 24))
+        col.addView(label("Priorités du To do affichées", 17f, 24))
         val current = WidgetPrefs.prios(this)
         val boxes = names.mapIndexed { i, n ->
             CheckBox(this).apply {
@@ -77,7 +76,7 @@ class WidgetConfigActivity : Activity() {
         boxes.forEach { col.addView(it) }
 
         fun save() {
-            val chosen = boxes.indices.filter { boxes[it].isChecked }.ifEmpty { listOf(0, 1, 2, 3, 4) }
+            val chosen = boxes.indices.filter { boxes[it].isChecked }.ifEmpty { listOf(0) }
             WidgetPrefs.save(this, seek.progress * 5, chosen)
         }
         // Chaque réglage s'applique tout de suite : le widget change pendant qu'on règle.

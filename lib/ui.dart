@@ -34,9 +34,8 @@ const prioColors = [
   Color(0xFFF97316),
   Color(0xFF3B82F6),
   Color(0xFF64748B),
-  Color(0xFFCBD5E1),
 ];
-const prioNames = ['P0', 'P1', 'P2', 'P3', 'P4'];
+const prioNames = ['P0', 'P1', 'P2', 'P3'];
 
 const domains = <String, Color>{
   'Mission': Color(0xFF3B82F6),
@@ -229,7 +228,13 @@ class Counter extends StatelessWidget {
   }
 }
 
-/// Étiquette de priorité P0 à P4.
+/// Des priorités, dites dans l'ordre : « P0 », « P1 et P2 », « P0, P1 et P3 ».
+String prioList(Set<int> prios) {
+  final l = [for (final i in prios.toList()..sort()) prioNames[i]];
+  return l.length < 2 ? l.join() : '${l.take(l.length - 1).join(', ')} et ${l.last}';
+}
+
+/// Étiquette de priorité P0 à P3.
 class PrioChip extends StatelessWidget {
   final int priority;
   const PrioChip(this.priority, {super.key});
@@ -248,6 +253,29 @@ class PrioChip extends StatelessWidget {
               color: priority == 0 ? Colors.white : Color.lerp(c, Pal.of(context).ink, .45))),
     );
   }
+}
+
+/// Un message court en bas de l'écran, avec de quoi revenir en arrière. Il s'en va tout seul :
+/// sans `persist: false`, Flutter garderait à l'écran un message qui porte un bouton.
+void sayUndo(ScaffoldMessengerState says, String text, VoidCallback undo) => says
+  ..hideCurrentSnackBar()
+  ..showSnackBar(SnackBar(
+    duration: const Duration(seconds: 4),
+    persist: false,
+    content: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
+    action: SnackBarAction(label: 'Annuler', onPressed: undo),
+  ));
+
+/// Choisir une priorité, de P0 à P3, côte à côte.
+class PrioPicks extends StatelessWidget {
+  final int prio;
+  final ValueChanged<int> onChanged;
+  const PrioPicks(this.prio, this.onChanged, {super.key});
+  @override
+  Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 8, children: [
+        for (var i = 0; i < prioNames.length; i++)
+          Pick(prioNames[i], prio == i, () => onChanged(i), color: prioColors[i]),
+      ]);
 }
 
 /// Titre de section au-dessus des boîtes.
@@ -484,12 +512,14 @@ class TaskSheet extends StatefulWidget {
   final String draft, draftType;
   final bool today;
   final List<int> draftDays; // les jours où elle reviendra ; vide : une seule fois
+  final int draftPrio;
   const TaskSheet(
       {this.task,
       this.draft = '',
       this.draftType = '',
       this.today = false,
       this.draftDays = const [],
+      this.draftPrio = 2,
       super.key});
   @override
   State<TaskSheet> createState() => _TaskSheetState();
@@ -500,7 +530,7 @@ class _TaskSheetState extends State<TaskSheet> {
   late final note = TextEditingController(text: widget.task?.note ?? '');
   late final links = TextEditingController(text: (widget.task?.links ?? []).join('\n'));
   late final result = TextEditingController(text: widget.task?.result ?? '');
-  late int priority = widget.task?.priority ?? 2;
+  late int priority = widget.task?.prio ?? widget.draftPrio;
   late String domain = widget.task?.cat ?? 'Mission';
   late bool call = widget.task?.call ?? false;
   late bool more = widget.task != null;
@@ -641,11 +671,7 @@ class _TaskSheetState extends State<TaskSheet> {
               color: d.value, icon: iconOf(d.key)),
       ]),
       _label(context, 'PRIORITÉ'),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        for (var i = 0; i <= 4; i++)
-          Pick(prioNames[i], priority == i, () => setState(() => priority = i),
-              color: prioColors[i]),
-      ]),
+      PrioPicks(priority, (i) => setState(() => priority = i)),
       _label(context, 'QUAND ELLE REVIENT'),
       Wrap(spacing: 8, runSpacing: 8, children: [
         for (final r in const [
@@ -996,10 +1022,10 @@ class _SyncSheetState extends State<SyncSheet> {
         Stepper2('Opacité du fond (%)', store.widgetOpacity, store.setWidgetOpacity,
             step: 10, max: 100),
         const SizedBox(height: 6),
-        Text('Priorités affichées', style: TextStyle(fontSize: 15, color: p.ink)),
+        Text('Priorités du To do affichées', style: TextStyle(fontSize: 15, color: p.ink)),
         const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          for (var i = 0; i <= 4; i++)
+          for (var i = 0; i < prioNames.length; i++)
             Pick(prioNames[i], store.widgetPrios.contains(i), () => store.toggleWidgetPrio(i),
                 color: prioColors[i]),
         ]),
@@ -1078,8 +1104,8 @@ class _SyncSheetState extends State<SyncSheet> {
                     final blocks = store.schedule.blocks.where((b) => b.fixed).length;
                     messenger.showSnackBar(SnackBar(
                         duration: const Duration(seconds: 6),
-                        content: Text('Relié à GitHub : ${store.backlog.length} tâches dans le '
-                            'Backlog, $blocks blocs fixes dans l\'Agenda.')));
+                        content: Text('Relié à GitHub : ${store.openTasks.length} tâches, '
+                            '$blocks blocs fixes dans l\'Agenda.')));
                   },
             style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
             child: Text(

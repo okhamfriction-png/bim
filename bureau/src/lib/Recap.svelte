@@ -1,11 +1,9 @@
 <script>
-  // Le récap : tout ce qui est programmé. Trois onglets : ce qui revient (les éphémères, avec leurs
-  // jours qu'on change d'un clic), ce qui reste tant que ce n'est pas fait (les persistantes, avec
-  // leur date limite), et le backlog : ce qui n'est nulle part, en attendant qu'il le place.
-  // Même fenêtre que sur le téléphone (lib/recap.dart).
+  // Le récap : tout ce qui est programmé. Deux onglets : ce qui revient (les éphémères, avec leurs
+  // jours qu'on change d'un clic), et ce qui reste tant que ce n'est pas fait (les persistantes, avec
+  // leur date limite). Même fenêtre que sur le téléphone (lib/recap.dart).
   import { app, ymd, addDays, todayTasks, repeats, repeatOf, repeatLabel, repeatDays, repeatKidDays, splitsOnKids,
-    nextDue, flipDay, setDeadline, deadlineOf, runs, parked, stays, pressing, toggleToday, backlog, shelved,
-    shelve } from './store.svelte.js';
+    nextDue, flipDay, setDeadline, deadlineOf, runs, parked, stays, pressing, toggleToday } from './store.svelte.js';
   import { typeOf, typeIcon, typeColor } from './types.js';
   import Saisie from './Saisie.svelte';
   import Task from './Task.svelte';
@@ -25,8 +23,7 @@
   const place = (x) => (order.includes(x.t.id) ? order.indexOf(x.t.id) : order.length);
   const back = $derived(coming().sort((a, b) => place(a) - place(b)));
   const stay = $derived(todayTasks(now).filter((t) => !repeats(t)));
-  const shelf = $derived(backlog().filter(shelved));
-  const tip = $derived(tab === 'e' ? 'Nouvelle éphémère' : tab === 'b' ? 'Nouvelle au backlog' : 'Nouvelle persistante');
+  const tip = $derived(tab === 'e' ? 'Nouvelle éphémère' : 'Nouvelle persistante');
   const groups = $derived([
     ['Avec une date', stay.filter(runs).sort((a, b) => (deadlineOf(a) < deadlineOf(b) ? -1 : 1))],
     ['Sans date', stay.filter((t) => !runs(t) && !parked(t))],
@@ -52,7 +49,6 @@
   <div class="seg">
     <button class:on={tab === 'e'} onclick={() => (tab = 'e')}>Éphémères · {back.length}</button>
     <button class:on={tab === 'p'} onclick={() => (tab = 'p')}>Persistantes · {stay.length}</button>
-    <button class:on={tab === 'b'} onclick={() => (tab = 'b')}>Backlog · {shelf.length}</button>
   </div>
   <div class="list">
     {#if tab === 'e'}
@@ -84,27 +80,6 @@
       {:else}
         <p class="vide">Aucune tâche ne revient.</p>
       {/each}
-    {:else if tab === 'b'}
-      <!-- Le backlog : nulle part. Un clic la place dans To do, le soleil directement dans Today ; sa
-           fiche la rend éphémère. -->
-      {#each shelf as t (t.id)}
-        <div class="one">
-          <div class="row">
-            <button class="name" onclick={() => flip(t)} title="Tout régler">
-              <span class="dot" style="--c: {typeColor(typeOf(t))}">{typeIcon(typeOf(t))}</span><b>{t.title}</b>
-            </button>
-            {#if runs(t)}<span class="when" class:late={pressing(t)}>{deadlineOf(t).split('-').reverse().slice(0, 2).join('/')}</span>{/if}
-            <button class="sun" onclick={() => toggleToday(t)} title="Mettre dans Today" aria-label="Mettre {t.title} dans Today">☀️</button>
-            <button class="out" onclick={() => shelve(t, false)} title="Mettre dans To do" aria-label="Mettre {t.title} dans To do">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM3 4h18v4H3zM12 18v-7M9 14l3-3 3 3" /></svg>
-            </button>
-            <button class="tune" onclick={() => flip(t)} title="Tout régler" aria-label="Régler {t.title}">⚙️</button>
-          </div>
-          {#if editing === t.id}<Task {t} bare drag={false} onclose={() => (editing = null)} />{/if}
-        </div>
-      {:else}
-        <p class="vide">Rien au backlog.</p>
-      {/each}
     {:else}
       {#each groups as [name, list] (name)}
         <h4>{name}</h4>
@@ -121,9 +96,6 @@
               <!-- Dans Today d'office quand c'est un appel ou le dernier jour : rien à basculer. -->
               <button class="sun" class:on={today} disabled={forced} onclick={() => toggleToday(t)}
                 title={today ? 'Dans Today' : 'Mettre dans Today'} aria-label={today ? 'Dans Today' : 'Mettre dans Today'}>☀️</button>
-              <button class="in" onclick={() => shelve(t, true)} title="Mettre au backlog" aria-label="Mettre {t.title} au backlog">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM3 4h18v4H3zM12 11v7M9 15l3 3 3-3" /></svg>
-              </button>
               <button class="tune" onclick={() => flip(t)} title="Tout régler" aria-label="Régler {t.title}">⚙️</button>
             </div>
             {#if editing === t.id}<Task {t} bare drag={false} onclose={() => (editing = null)} />{/if}
@@ -167,11 +139,6 @@
   .sun { filter: grayscale(1); opacity: .45; }
   .sun.on { filter: none; opacity: 1; }
   .sun:disabled { cursor: default; }
-  .in, .out { display: grid; place-items: center; padding: 5px 6px; border-radius: 8px; color: var(--sub); }
-  .out { color: var(--accent); }
-  .in:hover, .out:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
-  .in svg, .out svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .when.late { color: var(--p0); }
   .days { display: flex; gap: 6px; align-items: center; padding: 5px 0 3px; }
   .days i { width: 32px; font-style: normal; font-size: 16px; }
   .days button { flex: 1; height: 34px; border-radius: 10px; border: 1.5px solid var(--line); font-weight: 900; font-size: 13.5px; color: var(--sub); }

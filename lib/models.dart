@@ -202,7 +202,7 @@ class Sub {
       };
 }
 
-/// Une tâche du backlog. Format partagé avec la commande `bin/bim`.
+/// Une tâche. Format partagé avec la commande `bin/bim`.
 /// Les mois en court, pour les échéances lues sur une ligne.
 const shortMonths = [
   'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
@@ -214,7 +214,7 @@ class Task {
   String title;
   String note;
   String domain; // catégorie
-  int priority; // P0 (le plus urgent) à P4
+  int priority; // P0 (le plus urgent) à P3 ; d'anciennes tâches portent encore 4 (voir `prio`)
   String source; // conversation ou agent qui a créé la tâche
   List<String> links; // liens, vidéos, images
   double rank;
@@ -318,10 +318,6 @@ class Task {
   bool get parked => cat == 'Parking';
   bool get open => !deleted && status == 'todo';
 
-  /// Au backlog : ni dans Today ni dans To do, elle attend qu'il la place (`meta.backlog`).
-  /// Une tâche qui revient n'y est jamais : elle est éphémère.
-  bool get shelved => meta['backlog'] == true && !repeats;
-
   /// Terminée pour de bon : cochée, et toutes ses sous-tâches aussi.
   bool get complete => status == 'done' && subs.every((s) => s.done);
 
@@ -347,6 +343,9 @@ class Task {
 
   /// Unités à livrer : une par sous-tâche, sinon la tâche elle-même.
   bool get whole => wholeKinds.contains(kindOf);
+
+  /// Sa priorité, telle qu'elle se lit partout : de P0 à P3. Une ancienne P4 est une P3.
+  int get prio => min(priority, 3);
 
   /// La ligne du barème qui la paie : le type qu'il lui a donné, un appel, sinon « autre ».
   String get pointsType {

@@ -18,29 +18,10 @@ void main() {
   tearDownAll(() => debugDefaultTargetPlatformOverride = null);
   setUp(() => store.tasks.clear());
 
-  test('au backlog, une tâche n\'est ni dans Today ni dans To do', () {
-    final t = Task(title: 'Ranger la cave', domain: 'Personnel', meta: {'type': 'admin'});
+  test('une tâche mise au backlog par une ancienne version se retrouve dans To do', () {
+    final t = Task(title: 'Ranger la cave', domain: 'Personnel', meta: {'type': 'admin', 'backlog': true});
     store.add(t);
-    expect(store.todayTasks(), contains(t));
-    store.shelve(t, true);
-    expect((t.shelved, store.todayTasks().contains(t)), (true, false));
-    expect(store.backlog.where((x) => x.shelved), [t]);
-    // Le soleil la met dans Today, et elle quitte le backlog.
-    store.toggleToday(t);
-    expect((t.shelved, Store.stays(t), store.todayTasks().contains(t)), (false, false, true));
-    store.shelve(t, true);
-    expect(t.pickedOn, isNull);
-    // Placée : elle revient dans To do.
-    store.shelve(t, false);
-    expect((t.shelved, Store.stays(t), store.todayTasks().contains(t)), (false, true, true));
-  });
-
-  test('une tâche qui revient n\'est jamais au backlog', () {
-    final t = Task(title: 'Lire', meta: {'type': 'admin', 'backlog': true});
-    store.add(t);
-    expect(t.shelved, isTrue);
-    store.setRepeat(t, 'jours', days: [1, 2, 3, 4, 5, 6, 7]);
-    expect((t.shelved, t.meta.containsKey('backlog')), (false, false));
+    expect((Store.stays(t), store.todayTasks().contains(t)), (true, true));
   });
 
   test('une drague notée après coup : faite la veille, avec ses approches', () {

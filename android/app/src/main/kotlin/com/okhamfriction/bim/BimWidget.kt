@@ -96,14 +96,15 @@ class BimWidget : AppWidgetProvider() {
                 views.setViewVisibility(R.id.score, View.VISIBLE)
             }
 
-            // Gauche : le To do, dans l'ordre de l'appli. Ce qui est fait n'y est plus.
+            // Gauche : Today en entier, puis le To do, dont on ne voit que les priorités choisies
+            // (P0 d'office, comme dans l'appli). Ce qui est fait n'y est plus.
             val prios = WidgetPrefs.prios(context)
             val every = data?.optJSONArray("tasks")
             val tasks = ArrayList<JSONObject>()
             if (every != null) {
                 for (i in 0 until every.length()) {
                     val t = every.optJSONObject(i) ?: continue
-                    if (t.optInt("p", 2) in prios) tasks.add(t)
+                    if (!t.optBoolean("stay") || t.optInt("p", 2) in prios) tasks.add(t)
                 }
             }
             for (i in taskIds.indices) {
@@ -134,7 +135,12 @@ class BimWidget : AppWidgetProvider() {
                 views.setViewVisibility(taskIds[i], View.VISIBLE)
             }
             if (data == null || tasks.isEmpty()) {
-                views.setTextViewText(taskIds[0], if (data == null) "Ouvre Bim pour remplir le widget" else "✅  Tout est fait")
+                views.setTextViewText(taskIds[0], when {
+                    data == null -> "Ouvre Bim pour remplir le widget"
+                    // Il reste des tâches, mais dans des priorités qu'on ne montre pas.
+                    (every?.length() ?: 0) > 0 -> "✅  Rien en ${prios.joinToString(", ") { "P$it" }}"
+                    else -> "✅  Tout est fait"
+                })
                 views.setViewVisibility(taskIds[0], View.VISIBLE)
             }
 

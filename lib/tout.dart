@@ -77,15 +77,8 @@ void openLegend(BuildContext context) {
 }
 
 /// Ce qui est fait quitte la liste : on le dit, et on peut revenir dessus aussitôt.
-void saidDone(ScaffoldMessengerState says, Task t, VoidCallback undo) {
-  says
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      duration: const Duration(seconds: 4),
-      content: Text('Fait : ${t.title}', maxLines: 1, overflow: TextOverflow.ellipsis),
-      action: SnackBarAction(label: 'Annuler', onPressed: undo),
-    ));
-}
+void saidDone(ScaffoldMessengerState says, Task t, VoidCallback undo) =>
+    sayUndo(says, 'Fait : ${t.title}', undo);
 
 /// L'historique, à un appui de l'en-tête des tâches : ce qui a été fait, et ce qui ne l'a pas été.
 Future<void> openHistory(BuildContext context) => showModalBottomSheet<void>(
@@ -746,9 +739,9 @@ class _Agenda extends StatelessWidget {
 }
 
 /// 2. LES TÂCHES, en deux boîtes nettes. Today : ce qu'il y a à faire aujourd'hui. To do : ce
-/// qu'il y a à faire à terme. Chacune se referme d'un appui sur son en-tête, et reste comme il
-/// l'a laissée. Les rappels sont dans l'agenda du jour ; on ajoute par le « + » à droite
-/// des quatre vues (ajout.dart), et tout ce qui est programmé se lit dans le récap
+/// qu'il y a à faire à terme, dans les priorités cochées par son filtre. Chacune se referme d'un
+/// appui sur son en-tête, et reste comme il l'a laissée. Les rappels sont dans l'agenda du jour ;
+/// on ajoute par le « + » à droite des quatre vues (ajout.dart), et tout ce qui est programmé se lit dans le récap
 /// (recap.dart).
 class _Journee extends StatelessWidget {
   const _Journee();
@@ -760,6 +753,9 @@ class _Journee extends StatelessWidget {
         final p = Pal.of(context);
         // Ce qui reste à faire. Ce qui est coché s'en va : on le retrouve dans l'historique.
         final all = store.todayTasks();
+        final today = [for (final t in all) if (!Store.stays(t)) t];
+        final later = [for (final t in all) if (Store.stays(t)) t];
+        final shown = [for (final t in later) if (store.shownPrios.contains(t.prio)) t];
         return Column(children: [
           _box(
             context,
@@ -767,7 +763,7 @@ class _Journee extends StatelessWidget {
             title: 'Today',
             icon: Icons.wb_sunny_rounded,
             color: p.accent,
-            tasks: [for (final t in all) if (!Store.stays(t)) t],
+            tasks: today,
             empty: store.history(from: DateTime.now()).isEmpty
                 ? 'Rien de prévu aujourd\'hui.'
                 : 'Tout est fait pour aujourd\'hui.',
@@ -780,8 +776,17 @@ class _Journee extends StatelessWidget {
             title: 'To do',
             icon: Icons.task_alt_rounded,
             color: const Color(0xFF3B82F6),
-            tasks: [for (final t in all) if (Store.stays(t)) t],
-            empty: 'Rien en attente.',
+            tasks: shown,
+            // Plusieurs priorités à la fois : chaque ligne dit la sienne.
+            showPrio: store.shownPrios.length > 1,
+            // Rien à montrer, mais des tâches cachées par le filtre : on le dit.
+            empty: later.isEmpty
+                ? 'Rien en attente.'
+                : store.shownPrios.isEmpty
+                    ? 'Coche une priorité dans le filtre.'
+                    : 'Rien en ${prioList(store.shownPrios)}. '
+                        '${later.length} tâche${later.length > 1 ? 's' : ''} en ${prioList({for (final t in later) t.prio})}.',
+            filter: _PrioFilter(later),
             tool: ('Les types', Icons.palette_rounded, () => openLegend(context)),
           ),
         ]);
@@ -793,7 +798,9 @@ class _Journee extends StatelessWidget {
       required IconData icon,
       required Color color,
       required List<Task> tasks,
+      bool showPrio = false,
       required String empty,
+      Widget? filter,
       required (String, IconData, VoidCallback) tool}) {
     final p = Pal.of(context);
     final fold = 'plie-$key'; // présent : la boîte est refermée
@@ -814,6 +821,7 @@ class _Journee extends StatelessWidget {
               color: color,
               count: '${tasks.length}',
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                ?filter,
                 IconButton(
                   onPressed: tool.$3,
                   tooltip: tool.$1,
@@ -834,8 +842,85 @@ class _Journee extends StatelessWidget {
             child: Text(empty, style: TextStyle(fontSize: 14.5, height: 1.4, color: p.sub)),
           ),
         if (open)
-          for (final t in tasks) TaskLine(t, key: ValueKey(t.id), onDone: () {}),
+          for (final t in tasks)
+            TaskLine(t, key: ValueKey(t.id), showPrio: showPrio, onDone: () {}),
       ],
+    );
+  }
+}
+
+/// Le filtre du To do : « Tout » et « Aucun », puis une case par priorité, avec ce qu'elle porte. On coche ce qu'on veut voir ;
+/// le menu reste ouvert pour en cocher plusieurs. L'entonnoir est en couleur quand des tâches
+/// sont cachées.
+class _PrioFilter extends StatelessWidget {
+  final List<Task> tasks; // tout le To do, montré ou non
+  const _PrioFilter(this.tasks);
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final hides = tasks.any((t) => !store.shownPrios.contains(t.prio));
+    return MenuAnchor(
+      consumeOutsideTap: true, // l'appui qui ferme le menu ne touche rien d'autre
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(p.card),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        shape: WidgetStatePropertyAll(RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14), side: BorderSide(color: p.line))),
+      ),
+      menuChildren: [
+        // Tout ou rien, d'un appui.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+          child: Row(children: [
+            for (final (name, on) in const [('Tout', true), ('Aucun', false)]) ...[
+              if (!on) const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    store.showAllPrios(on);
+                  },
+                  style: OutlinedButton.styleFrom(
+                      foregroundColor: p.ink,
+                      side: BorderSide(color: p.line, width: 1.5),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      minimumSize: const Size(0, 40)),
+                  child: Text(name,
+                      maxLines: 1,
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+                ),
+              ),
+            ],
+          ]),
+        ),
+        Divider(height: 1, thickness: 1, color: p.line),
+        for (var i = 0; i < prioNames.length; i++)
+          CheckboxMenuButton(
+            value: store.shownPrios.contains(i),
+            closeOnActivate: false,
+            onChanged: (_) {
+              HapticFeedback.selectionClick();
+              store.togglePrio(i);
+            },
+            trailingIcon: Text('${tasks.where((t) => t.prio == i).length}',
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: p.sub)),
+            child: Padding(
+              padding: const EdgeInsets.only(left: 4, right: 22),
+              // L'étiquette garde sa largeur, même quand les deux boutons élargissent le menu.
+              child: Align(alignment: Alignment.centerLeft, child: PrioChip(i)),
+            ),
+          ),
+      ],
+      builder: (context, menu, _) => IconButton(
+        onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+        tooltip: 'Filtrer par priorité',
+        icon: Icon(Icons.filter_alt_rounded,
+            size: 21, color: hides ? const Color(0xFF3B82F6) : p.sub),
+        visualDensity: VisualDensity.compact,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 36, minHeight: 32),
+      ),
     );
   }
 }
@@ -1053,7 +1138,8 @@ class DeadlineChip extends StatelessWidget {
 class TaskLine extends StatefulWidget {
   final Task task;
   final VoidCallback onDone;
-  const TaskLine(this.task, {required this.onDone, super.key});
+  final bool showPrio; // son étiquette de priorité au bout de la ligne
+  const TaskLine(this.task, {required this.onDone, this.showPrio = false, super.key});
   @override
   State<TaskLine> createState() => _TaskLineState();
 }
@@ -1162,6 +1248,8 @@ class _TaskLineState extends State<TaskLine> {
                 padding: const EdgeInsets.only(left: 6),
                 child: Icon(Icons.priority_high_rounded, size: 18, color: prioColors[0]),
               ),
+            if (widget.showPrio)
+              Padding(padding: const EdgeInsets.only(left: 8), child: PrioChip(t.prio)),
           ]),
         ),
       ),
@@ -1176,6 +1264,19 @@ class _TaskLineState extends State<TaskLine> {
               if (t.source.isNotEmpty)
                 InfoChip(Icons.chat_bubble_outline_rounded, t.source, p.sub),
             ]),
+            // Dans To do, sa priorité se change d'un appui : la ligne prend aussitôt sa place, et s'en va
+            // si le filtre ne la montre pas.
+            if (Store.stays(t)) ...[
+              const SizedBox(height: 10),
+              PrioPicks(t.prio, (i) {
+                HapticFeedback.selectionClick();
+                final was = t.priority;
+                if (t.prio == i) return;
+                store.setPrio(t, i);
+                sayUndo(ScaffoldMessenger.of(context), '${prioNames[i]} : ${t.title}',
+                    () => store.setPrio(t, was));
+              }),
+            ],
             // Ce que la tâche porte elle-même : le script du jour, son hook, sa description.
             if (own.any) ...[const SizedBox(height: 2), TextCards(own, c)],
             for (final f in fields) ...[

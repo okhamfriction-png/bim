@@ -1,10 +1,10 @@
 <script>
   // La saisie rapide d'une tâche : ce qu'il y a à faire, son type, et où elle va. Ouverte par le petit
   // plus du récap, elle sait déjà ce qu'on ajoute (`into`) : une éphémère ('e') choisit ses jours, une
-  // persistante ('p') sa boîte, une tâche du backlog ('b') rien de plus. Ouverte par le plus de
+  // persistante ('p') sa boîte. Ouverte par le plus de
   // l'historique (`doneOn`, un jour aaaa-mm-jj), elle note une tâche faite ce jour-là, avec son compte.
   // Comme sur le téléphone (AddTaskSheet, lib/ajout.dart).
-  import { app, ymd, dateOf, addDays, addTask, addDone } from './store.svelte.js';
+  import { app, ymd, dateOf, addDays, addTask, addDone, PRIO } from './store.svelte.js';
   import { TYPE_ORDER, TYPES, typeColor } from './types.js';
   import { focusNow } from './focus.js';
 
@@ -12,11 +12,11 @@
   let text = $state('');
   let type = $state('video');
   let box = $state('todo'); // 'today' | 'todo'
+  let prio = $state(0); // dans To do : P0, que le filtre montre d'office, sauf s'il en choisit une autre
   let days = $state([new Date(app.now).getDay() || 7]); // les jours où une éphémère revient
   let need = $state(false); // « Ajouter » pressé alors que rien n'est écrit
   let field = $state(null);
   let n = $state(1); // ce qu'elle a compté, pour une tâche faite un jour passé
-  const shelf = into === 'b';
   const past = !!doneOn;
 
   // Ce qu'on compte en notant après coup ce qui a été fait : les approches d'une sortie dans la rue,
@@ -53,9 +53,11 @@
     }
     const title = s[0].toUpperCase() + s.slice(1);
     const back = into === 'e';
-    const today = box === 'today' && !back && !shelf && !past;
+    const today = box === 'today' && !back && !past;
     const day = ymd(new Date(app.now));
     const opts = {
+      // Mise dans Today et pas faite, elle retourne dans To do le lendemain : en P0, sous les yeux.
+      priority: back || past ? 2 : today ? 0 : prio,
       domain: HOMES[type] ?? 'Personnel',
       pickedOn: today ? day : null,
       // Un appel du jour passe devant tout ; un appel à passer un jour attend dans To do.
@@ -64,7 +66,6 @@
         type,
         ...(unit ? { compte: unit } : {}),
         ...(back ? { repete: 'jours', depuis: day, jours: [...days] } : {}),
-        ...(shelf ? { backlog: true } : {}),
       },
     };
     // Depuis l'historique, la ligne apparaît sous les yeux : rien à annoncer.
@@ -75,7 +76,7 @@
     const t = addTask(title, opts);
     close();
     if (all) edit(t);
-    else said(`${today ? 'Today' : 'To do'} : ${title}`);
+    else said(`${today ? 'Today' : `To do · ${PRIO[prio]}`} : ${title}`);
   }
 </script>
 
@@ -83,7 +84,7 @@
 <div class="veil" onclick={close} role="presentation"></div>
 <form class="card" onsubmit={(e) => { e.preventDefault(); add(false); }}>
   <h3>{past ? `📅 Fait ${pastDay}`
-    : `✅ ${into === 'e' ? 'Nouvelle éphémère' : into === 'p' ? 'Nouvelle persistante' : shelf ? 'Nouvelle au backlog' : 'Nouvelle tâche'}`}</h3>
+    : `✅ ${into === 'e' ? 'Nouvelle éphémère' : into === 'p' ? 'Nouvelle persistante' : 'Nouvelle tâche'}`}</h3>
   <input class="text" class:need bind:this={field} use:focusNow bind:value={text} oninput={() => (need = false)}
     placeholder={need ? "Écris d'abord ta tâche ici" : 'Écris ta tâche ici'} />
   {#if into === 'e'}
@@ -93,11 +94,18 @@
           aria-label={NAMES[i]} title={NAMES[i]}>{l}</button>
       {/each}
     </div>
-  {:else if !shelf && !past}
+  {:else if !past}
     <div class="seg">
       <button type="button" class:on={box === 'today'} onclick={() => (box = 'today')}>Today</button>
       <button type="button" class:on={box === 'todo'} onclick={() => (box = 'todo')}>To do</button>
     </div>
+    {#if box === 'todo'}
+      <div class="prios">
+        {#each PRIO as name, i}
+          <button type="button" class:on={prio === i} style="--c: var(--p{i})" aria-pressed={prio === i} onclick={() => (prio = i)}>{name}</button>
+        {/each}
+      </div>
+    {/if}
   {/if}
   <div class="types">
     {#each TYPE_ORDER as k}
@@ -115,8 +123,8 @@
     </div>
   {/if}
   <div class="actions">
-    <!-- Une tâche du backlog ou faite un jour passé se règle ensuite depuis sa ligne. -->
-    {#if !shelf && !past}
+    <!-- Une tâche faite un jour passé se règle ensuite depuis sa ligne. -->
+    {#if !past}
       <button type="button" class="btn" onclick={() => add(true)} title="L'ajouter et ouvrir sa fiche">⚙️ Tous les réglages</button>
     {/if}
     <span class="grow"></span>
@@ -142,6 +150,9 @@
   .days { display: flex; gap: 6px; }
   .days button { flex: 1; height: 36px; border-radius: 10px; border: 1.5px solid var(--line); font-weight: 900; font-size: 13.5px; color: var(--sub); }
   .days button.on { border-color: var(--c); color: var(--ink); background: color-mix(in srgb, var(--c) 18%, transparent); }
+  .prios { display: flex; justify-content: center; gap: 8px; }
+  .prios button { padding: 5px 14px; border-radius: 99px; border: 1.5px solid var(--line); font-size: 13px; font-weight: 700; color: var(--sub); }
+  .prios button.on { border-color: var(--c); color: var(--ink); background: color-mix(in srgb, var(--c) 18%, transparent); }
   .types { display: flex; gap: 4px; }
   .pick { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; opacity: .45; color: var(--sub); }
   .pick.on { opacity: 1; color: var(--c); }

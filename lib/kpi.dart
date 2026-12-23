@@ -120,11 +120,11 @@ class Kpi {
         if (d >= 0) {
           done[d]++;
           byCat[t.cat] = (byCat[t.cat] ?? 0) + 1;
-          byPrio[prioNames[t.priority]] = (byPrio[prioNames[t.priority]] ?? 0) + 1;
+          byPrio[prioNames[t.prio]] = (byPrio[prioNames[t.prio]] ?? 0) + 1;
           if (t.createdAt > 0) {
             final days = max(0, t.doneAt! - t.createdAt) / _day;
             lead.add(days);
-            leadByPrio.putIfAbsent(t.priority, () => []).add(days);
+            leadByPrio.putIfAbsent(t.prio, () => []).add(days);
           }
         }
       } else if (t.status == 'dropped') {
@@ -616,7 +616,7 @@ class _KpiPageState extends State<KpiPage> {
                       [for (final t in pointTypes.keys) typeNames[t]!]),
                   chart(
                       'Créées et faites par semaine',
-                      'Si les créées dépassent les faites, le backlog grossit',
+                      'Si les créées dépassent les faites, la liste grossit',
                       SizedBox(
                           height: 170,
                           child: CustomPaint(
@@ -635,7 +635,7 @@ class _KpiPageState extends State<KpiPage> {
                       header: const PanelHead('Délai de réalisation',
                           subtitle: 'De la création à la fin, médiane par priorité'),
                       children: [
-                        for (var i = 0; i <= 4; i++)
+                        for (var i = 0; i < prioNames.length; i++)
                           if (k.leadByPrio[i] != null)
                             Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),

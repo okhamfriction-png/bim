@@ -1,7 +1,7 @@
 <script>
   import { tick } from 'svelte';
   import {
-    PRIO, CATS, iconOf, unitsLabel, dateOf, catOf, unitPoints, ownPoints, setOwnPoints, typePoints, pointsType,
+    PRIO, prioOf, setPrio, CATS, iconOf, unitsLabel, dateOf, catOf, unitPoints, ownPoints, setOwnPoints, typePoints, pointsType,
     repeatOf, setRepeat, repeatLabel, flipDay,
     complete, reopen, toggleSub, subDoneOn, addSub, removeSub, renameSub, duplicate, remove, touch, whole, setPrise, priseSummary, noted, kindOf, BLOCK_FIELDS, blockSummary, hasData, setSubField,
   } from './store.svelte.js';
@@ -139,7 +139,7 @@
         {/if}
       </span>
     </button>
-    <span class="chip" style="background: var(--p{t.priority})">{PRIO[t.priority]}</span>
+    <span class="chip" style="background: var(--p{prioOf(t)})">{PRIO[prioOf(t)]}</span>
     <button
       class="check"
       class:on={done}
@@ -227,7 +227,7 @@
           </select>
         </label>
         <label>Priorité
-          <select bind:value={t.priority} onchange={() => touch(t)}>
+          <select value={prioOf(t)} onchange={(e) => setPrio(t, +e.currentTarget.value)}>
             {#each PRIO as p, i}<option value={i}>{p}</option>{/each}
           </select>
         </label>

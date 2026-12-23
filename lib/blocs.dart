@@ -126,12 +126,7 @@ class _BlockSheetState extends State<BlockSheet> {
     }
     if (!mounted) return;
     Navigator.pop(context);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-          content: Text(said),
-          duration: const Duration(seconds: 5),
-          action: SnackBarAction(label: 'Annuler', onPressed: undo)));
+    sayUndo(messenger, said, undo);
   }
 
   @override

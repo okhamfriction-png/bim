@@ -4,7 +4,7 @@
   // santé repliée sur la journée. On ajoute par les deux icônes en bas à droite (Ajout.svelte). Même ordre et mêmes couleurs que sur le téléphone (lib/tout.dart).
   import {
     app, saveUi, ymd, hm, dayItems, remindersNow, toggleReminder, removeReminder,
-    todayTasks, stays, history, isDone, toggleDone, repeats, repeatLabel, repeatSay,
+    PRIO, prioOf, setPrio, todayTasks, stays, history, isDone, toggleDone, repeats, repeatLabel, repeatSay,
     toggleSub, subDoneOn, subsDoneOn, toggleToday, pickedToday, pressing, counts, countSay, setCount, countGoal, countOn, runs, deadlineLabel,
     daysLeft, dueOn, doneDay, record, addDays, mondayOf, textsFrom, hasScript,
   } from './store.svelte.js';
@@ -89,13 +89,36 @@
     if (!was && isDone(t)) said(`Fait : ${t.title}`, () => toggleSub(t, s));
   }
 
+  // Le filtre du To do : une case par priorité. P0 seule au départ, puis ce qu'il a coché.
+  let filtering = $state(false); // le menu du filtre est-il ouvert ?
+  const shows = (p) => app.ui.todoPrios.includes(p);
+  function showPrios(l) {
+    app.ui.todoPrios = l;
+    saveUi();
+  }
+  const flipPrio = (p) => showPrios(shows(p) ? app.ui.todoPrios.filter((x) => x !== p) : [...app.ui.todoPrios, p].sort());
+  /** « P0 », « P1 et P2 », « P0, P1 et P3 ». */
+  const prioList = (l) => [...new Set(l)].sort().map((p) => PRIO[p]).join(', ').replace(/, (?=[^,]*$)/, ' et ');
+  function rank(t, p) {
+    const was = t.priority;
+    if (prioOf(t) === p) return;
+    setPrio(t, p);
+    said(`${PRIO[p]} : ${t.title}`, () => setPrio(t, was));
+  }
+
   // Ce qui reste à faire, en deux boîtes. Today : aujourd'hui. To do : à terme. Ce qui est coché
   // n'y est plus : c'est dans l'historique.
   const all = $derived(todayTasks(now));
+  const today = $derived(all.filter((t) => !stays(t)));
+  const later = $derived(all.filter(stays));
+  const picked = $derived(later.filter((t) => shows(prioOf(t))));
   const boxes = $derived([
-    { key: 'today', name: '☀️ Today', tasks: all.filter((t) => !stays(t)),
+    { key: 'today', name: '☀️ Today', tasks: today,
       empty: history(now).length ? "Tout est fait pour aujourd'hui." : "Rien de prévu aujourd'hui." },
-    { key: 'todo', name: '✅ To do', tasks: all.filter(stays), empty: 'Rien en attente.' },
+    { key: 'todo', name: '✅ To do', tasks: picked,
+      // Rien à montrer, mais des tâches cachées par le filtre : on le dit.
+      empty: !later.length ? 'Rien en attente.' : !app.ui.todoPrios.length ? 'Coche une priorité dans le filtre.'
+        : `Rien en ${prioList(app.ui.todoPrios)}. ${later.length} tâche${later.length > 1 ? 's' : ''} en ${prioList(later.map(prioOf))}.` },
   ]);
   /** Une boîte refermée le reste, jusqu'au prochain clic sur son en-tête. */
   const folded = (k) => (app.ui.folded ?? []).includes(k);
@@ -149,7 +172,7 @@
 
   <!-- 2. Today, puis To do : deux boîtes, chacune se referme d'un clic sur son en-tête -->
   {#each boxes as b (b.key)}
-  <section class="card">
+  <section class="card" class:loose={filtering && b.key === 'todo'}>
     <div class="top">
       <button class="name" onclick={() => fold(b.key)} aria-expanded={!folded(b.key)} title={folded(b.key) ? 'Ouvrir' : 'Refermer'}>
         <b>{b.name}</b><span class="count">{b.tasks.length}</span>
@@ -158,6 +181,29 @@
         <!-- L'historique : tout ce qui a quitté la liste, jour par jour. -->
         <button class="tool" onclick={() => (past = true)} title="Historique" aria-label="Historique">🕘</button>
       {:else}
+        <div class="filter">
+          <button class="tool" class:hides={picked.length < later.length} onclick={() => (filtering = !filtering)}
+            aria-expanded={filtering} title="Filtrer par priorité" aria-label="Filtrer par priorité">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M3 5h18l-7 8.5V20l-4-2v-4.5z" /></svg>
+          </button>
+          {#if filtering}
+            <button class="veil" onclick={() => (filtering = false)} aria-label="Fermer le filtre"></button>
+            <div class="menu">
+              <!-- Tout ou rien, d'un clic. -->
+              <div class="allno">
+                <button onclick={() => showPrios(PRIO.map((_, p) => p))}>Tout</button>
+                <button onclick={() => showPrios([])}>Aucun</button>
+              </div>
+              {#each PRIO as name, p}
+                <label>
+                  <input type="checkbox" checked={shows(p)} onchange={() => flipPrio(p)} />
+                  <span class="p" class:p0={p === 0} style="--c: var(--p{p})">{name}</span>
+                  <span class="n">{later.filter((t) => prioOf(t) === p).length}</span>
+                </label>
+              {/each}
+            </div>
+          {/if}
+        </div>
         <button class="tool" onclick={() => (legend = !legend)} title="Les types" aria-label="Les types">🎨</button>
       {/if}
       <button class="tool chev" onclick={() => fold(b.key)} aria-label={folded(b.key) ? 'Ouvrir' : 'Refermer'}>{folded(b.key) ? '▾' : '▴'}</button>
@@ -189,6 +235,8 @@
           {#if counts(t)}<span class="when">{countOn(t, now)}{countGoal(t) ? `/${countGoal(t)}` : ''}</span>{/if}
           {#if repeats(t)}<span class="when" title="Elle revient {repeatLabel(t)}">↻</span>{/if}
           {#if (t.subs ?? []).length && !counts(t)}<span class="when">{subsDoneOn(t, now)}/{(t.subs ?? []).length}</span>{/if}
+          <!-- Plusieurs priorités à la fois : chaque ligne dit la sienne. -->
+          {#if b.key === 'todo' && app.ui.todoPrios.length > 1}<span class="p" class:p0={prioOf(t) === 0} style="--c: var(--p{prioOf(t)})">{PRIO[prioOf(t)]}</span>{/if}
         </button>
       </div>
       {#if open === t.id && editing === t.id}
@@ -202,6 +250,15 @@
             {#if repeats(t)}<span class="chip">↻ {cap(repeatLabel(t))}</span>{/if}
             {#if t.source}<span class="chip">💬 {t.source}</span>{/if}
           </div>
+          <!-- Dans To do, sa priorité se change d'un clic : la ligne prend aussitôt sa place, et s'en va si
+               le filtre ne la montre pas. -->
+          {#if stays(t)}
+            <div class="prios">
+              {#each PRIO as name, p}
+                <button class:on={prioOf(t) === p} style="--c: var(--p{p})" aria-pressed={prioOf(t) === p} onclick={() => rank(t, p)}>{name}</button>
+              {/each}
+            </div>
+          {/if}
           <!-- Ce que la tâche porte elle-même : le script du jour, son hook, sa description. -->
           {#if writing === t.id + '|'}
             <Textes {t} onclose={() => wrote('', false)} />
@@ -372,6 +429,28 @@
           border: 1px solid var(--line); font-size: 12px; font-weight: 800; color: var(--sub); }
   .chip.tint { border-color: transparent; color: var(--ink);
                background: color-mix(in srgb, var(--c) 14%, transparent); }
+  .p { font-size: 12px; font-weight: 900; padding: 2px 8px; border-radius: 6px; flex: none;
+       color: color-mix(in srgb, var(--c) 55%, var(--ink)); background: color-mix(in srgb, var(--c) 18%, transparent); }
+  .p.p0 { color: #fff; background: var(--c); }
+  .card.loose { overflow: visible; } /* le menu du filtre dépasse de la boîte */
+  .filter { position: relative; }
+  .filter .tool { color: var(--sub); }
+  .filter .tool.hides { color: #3b82f6; }
+  .filter svg { display: block; }
+  .veil { position: fixed; inset: 0; z-index: 19; background: none; border: none; cursor: default; }
+  .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; padding: 6px; border-radius: 14px;
+          background: var(--card); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0, 0, 0, .28); }
+  .allno { display: flex; gap: 8px; padding: 4px 4px 10px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .allno button { flex: 1; padding: 7px 14px; border-radius: 10px; border: 1.5px solid var(--line); font-size: 13.5px; font-weight: 800; }
+  .allno button:hover { background: var(--soft); }
+  .menu label { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 9px; cursor: pointer; }
+  .menu label:hover { background: var(--soft); }
+  .menu input { width: 17px; height: 17px; margin: 0; accent-color: #3b82f6; cursor: pointer; }
+  .menu .n { min-width: 24px; margin-left: 12px; text-align: right; font-size: 13.5px; font-weight: 800; color: var(--sub); }
+  .prios { display: flex; gap: 8px; margin: 2px 0 8px; }
+  .prios button { padding: 5px 14px; border-radius: 99px; border: 1.5px solid var(--line); background: none; font: inherit;
+                  font-size: 13px; font-weight: 700; color: var(--sub); cursor: pointer; }
+  .prios button.on { border-color: var(--c); color: var(--ink); background: color-mix(in srgb, var(--c) 18%, transparent); }
   .sect { margin: 16px 0 2px; font-size: 13.5px; font-weight: 800; color: var(--ink); }
   .subline { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
   .tick { background: none; border: none; font-size: 20px; line-height: 1; cursor: pointer; padding: 2px; }

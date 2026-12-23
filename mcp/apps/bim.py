@@ -17,7 +17,7 @@ from mcp.types import ToolAnnotations
 
 NOM = "Bim"
 INSTRUCTIONS = (
-    "Bim est l'organisation de Marouane : un backlog de tâches par catégorie et priorité, des sprints d'une "
+    "Bim est l'organisation de Marouane : une liste de tâches par catégorie et priorité, des sprints d'une "
     "semaine (lundi à dimanche, désignés par la date de leur lundi), des points de valeur avec une cible par "
     "sprint, trois tâches par jour au plus, et un échauffement d'impro noté en secondes tenues sans « euh ». "
     "Commence par bim_etat. Chaque outil d'écriture renvoie l'état avant et après : résume-le en une phrase. "
@@ -173,7 +173,7 @@ def vue_sub(i, s):
 
 def vue(doc, t, detail=False):
     prevus, gagnes = points(doc, t)
-    v = {"id": t["id"], "titre": t["title"], "categorie": cat(t), "priorite": f"P{t.get('priority', 2)}",
+    v = {"id": t["id"], "titre": t["title"], "categorie": cat(t), "priorite": f"P{min(t.get('priority', 2), 3)}",
          "statut": statut(t), "sprint": t.get("sprint"), "jour_choisi": t.get("pickedOn")}
     if t.get("call"):
         v["appel_ou_entretien"] = True
@@ -304,7 +304,7 @@ def declare(serveur, journalise):
         Args:
             sprint: lundi du sprint (aaaa-mm-jj), « en_cours », ou « aucun » pour les tâches hors sprint.
             categorie: Mission, Contenu, Destiny, Personnel ou Parking.
-            priorite: 0 (le plus urgent) à 4.
+            priorite: 0 (le plus urgent) à 3.
             statut_tache: a_faire (par défaut), terminee, archivee ou toutes.
             recherche: mots à trouver dans le titre.
         """
@@ -319,7 +319,7 @@ def declare(serveur, journalise):
                 continue
             if categorie and cat(t) != categorie:
                 continue
-            if priorite is not None and t.get("priority", 2) != priorite:
+            if priorite is not None and min(t.get("priority", 2), 3) != priorite:
                 continue
             if recherche and recherche.lower() not in t["title"].lower():
                 continue
@@ -375,22 +375,22 @@ def declare(serveur, journalise):
     def bim_creer_tache(titre: str, categorie: Categorie, priorite: int = 2, description: str = "",
                         sprint: str | None = None, liens: list[str] | None = None,
                         appel_ou_entretien: bool = False, source: str = "Claude") -> dict:
-        """Crée une tâche dans le backlog. Refuse un doublon (même titre qu'une tâche ouverte).
+        """Crée une tâche. Refuse un doublon (même titre qu'une tâche ouverte).
 
         Args:
             titre: court, à l'infinitif, sans horaire ni échéance.
             categorie: Mission, Contenu, Destiny, Personnel ou Parking.
-            priorite: 0 (le plus urgent) à 4 ; 2 par défaut.
+            priorite: 0 (le plus urgent, seul affiché d'office dans To do) à 3 ; 2 par défaut.
             description: texte affiché quand la tâche est dépliée.
-            sprint: lundi du sprint où la ranger (aaaa-mm-jj) ; rien pour le backlog.
+            sprint: lundi du sprint où la ranger (aaaa-mm-jj) ; rien pour la laisser dans To do.
             liens: adresses utiles.
             appel_ou_entretien: vrai pour un appel ou un entretien de mission (passe devant tout).
             source: nom de la conversation d'où vient la tâche.
         """
         if not titre.strip():
             raise ValueError("Il manque le titre.")
-        if not 0 <= priorite <= 4:
-            raise ValueError("La priorité va de 0 à 4.")
+        if not 0 <= priorite <= 3:
+            raise ValueError("La priorité va de 0 à 3.")
 
         def op(doc):
             if sprint and sprint not in (doc.get("schedule", {}).get("sprints") or []):
@@ -413,9 +413,9 @@ def declare(serveur, journalise):
             id: identifiant de la tâche.
             titre: nouveau titre.
             description: nouvelle description (remplace l'ancienne en entier).
-            priorite: 0 (le plus urgent) à 4.
+            priorite: 0 (le plus urgent) à 3.
             categorie: Mission, Contenu, Destiny, Personnel ou Parking (Parking la sort du sprint et du jour).
-            sprint: lundi du sprint (aaaa-mm-jj), ou « aucun » pour la remettre au backlog.
+            sprint: lundi du sprint (aaaa-mm-jj), ou « aucun » pour la remettre dans To do.
             date: jour où la faire (aaaa-mm-jj ou « aujourdhui »), ou « aucune ». Trois tâches par jour au plus.
             statut_tache: a_faire (rouvrir), terminee (clore) ou archivee (clore et ranger aux archives).
         """
@@ -427,8 +427,8 @@ def declare(serveur, journalise):
             if description is not None:
                 t["note"] = description
             if priorite is not None:
-                if not 0 <= priorite <= 4:
-                    raise ValueError("La priorité va de 0 à 4.")
+                if not 0 <= priorite <= 3:
+                    raise ValueError("La priorité va de 0 à 3.")
                 t["priority"] = priorite
             if categorie is not None:
                 t["domain"] = categorie

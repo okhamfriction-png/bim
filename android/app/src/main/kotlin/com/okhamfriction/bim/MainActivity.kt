@@ -31,7 +31,7 @@ class MainActivity : FlutterActivity() {
                         WidgetPrefs.save(
                             applicationContext,
                             call.argument<Int>("alpha") ?: 100,
-                            call.argument<List<Int>>("prios") ?: listOf(0, 1, 2, 3, 4)
+                            call.argument<List<Int>>("prios") ?: listOf(0)
                         )
                         result.success(null)
                     }

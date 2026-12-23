@@ -15,7 +15,7 @@ import 'types.dart';
 
 final store = Store();
 
-/// État de l'appli : backlog, blocs fixes, sauvegarde locale et synchro GitHub.
+/// État de l'appli : tâches, blocs fixes, sauvegarde locale et synchro GitHub.
 /// Colonnes de la santé du jour : clé enregistrée → libellé.
 /// Les paniers d'une case santé tenue au mieux.
 const healthMax = 2;
@@ -51,6 +51,32 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Les priorités cochées dans le filtre du To do : P0 seule au départ, puis ce qu'il a coché,
+  /// gardé d'une ouverture à l'autre.
+  Set<int> shownPrios = {0};
+
+  void togglePrio(int p) {
+    shownPrios.contains(p) ? shownPrios.remove(p) : shownPrios.add(p);
+    _keepPrios();
+  }
+
+  /// « Tout » et « Aucun », en haut du filtre.
+  void showAllPrios(bool all) {
+    shownPrios = all ? {0, 1, 2, 3} : {};
+    _keepPrios();
+  }
+
+  void _keepPrios() {
+    _prefs.setStringList('todoPrios', [for (final x in shownPrios) '$x']);
+    notifyListeners();
+  }
+
+  void setPrio(Task t, int p) {
+    if (t.priority == p) return;
+    t.priority = p;
+    touch(t);
+  }
+
   void setThemeHours({int? dark, int? light}) {
     if (dark != null) darkFrom = dark % 24;
     if (light != null) lightFrom = light % 24;
@@ -59,7 +85,7 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
   int widgetOpacity = 100; // opacité du fond du widget Android, en %
-  Set<int> widgetPrios = {0, 1, 2, 3, 4}; // priorités montrées dans le widget
+  Set<int> widgetPrios = {0}; // priorités du To do montrées dans le widget : P0, comme dans l'appli
   /// Sections dépliées dans « À faire dans le sprint » : doing | todo | done.
   Set<String> openSections = {'doing'};
   String agendaView = 'mois'; // vue de l'agenda à l'ouverture : jour | semaine | mois | annee
@@ -81,9 +107,8 @@ class Store extends ChangeNotifier {
     darkFrom = _prefs.getInt('darkFrom') ?? 19;
     lightFrom = _prefs.getInt('lightFrom') ?? 7;
     widgetOpacity = _prefs.getInt('widgetOpacity') ?? 100;
-    widgetPrios = (_prefs.getStringList('widgetPrios') ?? ['0', '1', '2', '3', '4'])
-        .map(int.parse)
-        .toSet();
+    widgetPrios = (_prefs.getStringList('widgetTodo') ?? ['0']).map(int.parse).toSet();
+    shownPrios = (_prefs.getStringList('todoPrios') ?? ['0']).map(int.parse).toSet();
     final raw = _prefs.getString('doc');
     if (raw != null) {
       try {
@@ -156,7 +181,7 @@ class Store extends ChangeNotifier {
     } else {
       widgetPrios.add(p);
     }
-    _prefs.setStringList('widgetPrios', [for (final x in widgetPrios) '$x']);
+    _prefs.setStringList('widgetTodo', [for (final x in widgetPrios) '$x']);
     notifyListeners();
     _pushWidgetConfig();
   }
@@ -183,7 +208,7 @@ class Store extends ChangeNotifier {
 
   /// Range une tâche dans un couloir de priorité, entre deux voisines du même couloir.
   void placeTask(Task t, int priority, Task? prev, Task? next) {
-    t.priority = priority.clamp(0, 4);
+    t.priority = priority.clamp(0, 3);
     final lo = prev?.rank, hi = next?.rank;
     if (lo != null && hi != null) {
       t.rank = (lo + hi) / 2;
@@ -221,8 +246,8 @@ class Store extends ChangeNotifier {
     touch(t);
   }
 
-  /// Tout le backlog ouvert, Parking compris.
-  List<Task> get backlog => tasks.where((t) => t.open).toList()..sort(_order);
+  /// Toutes les tâches ouvertes, Parking compris.
+  List<Task> get openTasks => tasks.where((t) => t.open).toList()..sort(_order);
 
   /// Les tâches choisies pour aujourd'hui (3 au maximum), faites ou non.
   List<Task> get picks =>
@@ -232,11 +257,11 @@ class Store extends ChangeNotifier {
   List<Task> get todayTodo => picks.where((t) => t.open && !t.parked).toList();
 
   /// Appels et entretiens de mission : ils passent devant tout.
-  List<Task> get calls => backlog.where((t) => t.call && !t.parked).toList();
+  List<Task> get calls => openTasks.where((t) => t.call && !t.parked).toList();
 
   /// Ce qu'on peut encore choisir pour aujourd'hui.
   List<Task> get pickable =>
-      backlog.where((t) => !t.parked && !t.pickedToday && !t.call).toList();
+      openTasks.where((t) => !t.parked && !t.pickedToday && !t.call).toList();
 
   bool get canPick => picks.length < 3;
 
@@ -378,7 +403,7 @@ class Store extends ChangeNotifier {
       switch (choices[t.id]) {
         case 'report':
           t.sprint = next;
-          t.priority = (prios[t.id] ?? t.priority).clamp(0, 4);
+          t.priority = (prios[t.id] ?? t.priority).clamp(0, 3);
           t.meta['reports'] = t.reports + 1;
           t.meta['reporteDe'] = s;
           // Cochée sans ses sous-tâches : elle redevient à faire dans le sprint suivant.
@@ -389,7 +414,7 @@ class Store extends ChangeNotifier {
           }
         case 'parking':
           t.domain = 'Parking';
-          t.priority = 4;
+          t.priority = 3;
           t.sprint = null;
           t.pickedOn = null;
           t.call = false;
@@ -426,7 +451,7 @@ class Store extends ChangeNotifier {
   }
 
   List<Task> sprintTasks(String s) =>
-      backlog.where((t) => !t.parked && sprintOf(t) == s).toList();
+      openTasks.where((t) => !t.parked && sprintOf(t) == s).toList();
 
   /// Tâches du sprint déjà terminées.
   int sprintDone(String s) =>
@@ -470,8 +495,8 @@ class Store extends ChangeNotifier {
   /// qu'elles ne sont pas faites (la compta). Rien n'attend ailleurs : il n'y a pas de
   /// « plus tard ». Ce qui est fait s'en va aussitôt : on le retrouve dans l'historique.
   /// D'abord Today : les appels, ce qui arrive à échéance, ce qui revient, ce qu'il a mis dans
-  /// sa journée. Puis To do : ce qui a une date, par échéance, puis le reste ; le parking ferme
-  /// la marche. `stays` dit de quel côté est une tâche.
+  /// sa journée. Puis To do, par priorité (P0 à P3) ; dans chacune, ce qui a une date, par
+  /// échéance, puis le reste ; le parking ferme la marche. `stays` dit de quel côté est une tâche.
   List<Task> todayTasks([DateTime? day]) {
     final d = day ?? DateTime.now();
     final back = <Task>[];
@@ -482,24 +507,25 @@ class Store extends ChangeNotifier {
         if (t.dueOn(d, kids: kidsOn(d)) && !isDone(t, d)) rep.add(t);
         continue;
       }
-      // Le backlog attend à part, dans le récap : il n'est ni dans Today ni dans To do.
-      if (!t.open || t.shelved) continue;
-      back.add(t);
+      if (t.open) back.add(t);
     }
     int rank(Task t) => t.call ? 0 : (t.parked ? 3 : (t.runs ? 1 : 2));
-    back.sort((a, b) {
+    int line(Task a, Task b) {
       final r = rank(a).compareTo(rank(b));
       if (r != 0) return r;
       if (a.runs && b.runs && a.deadline != b.deadline) return a.deadline.compareTo(b.deadline);
       return _order(a, b);
-    });
+    }
+
+    back.sort(line);
     rep.sort(_order);
     final now = back.where((t) => !stays(t));
     return [
       ...now.where((t) => t.call || pressing(t)),
       ...rep,
       ...now.where((t) => !t.call && !pressing(t)),
-      ...back.where(stays),
+      ...back.where(stays).toList()
+        ..sort((a, b) => a.prio != b.prio ? a.prio.compareTo(b.prio) : line(a, b)),
     ];
   }
 
@@ -539,22 +565,10 @@ class Store extends ChangeNotifier {
     touch(t);
   }
 
-  /// Met une tâche dans la journée, ou l'en retire. Mise dans la journée, elle quitte le backlog.
+  /// Met une tâche dans la journée, ou l'en retire.
   void toggleToday(Task t) {
     final today = ymd(DateTime.now());
     t.pickedOn = t.pickedOn == today ? null : today;
-    if (t.pickedOn != null) t.meta.remove('backlog');
-    touch(t);
-  }
-
-  /// La met au backlog (elle sort de Today et de To do), ou l'en sort : elle revient dans To do.
-  void shelve(Task t, bool on) {
-    if (on) {
-      t.meta['backlog'] = true;
-      t.pickedOn = null;
-    } else {
-      t.meta.remove('backlog');
-    }
     touch(t);
   }
 
@@ -785,7 +799,6 @@ class Store extends ChangeNotifier {
       t.meta.remove('dates');
     } else {
       t.meta['repete'] = mode;
-      t.meta.remove('backlog'); // elle revient : c'est une éphémère
       t.meta['depuis'] = '${t.meta['depuis'] ?? ymd(DateTime.now())}';
       if (days != null) t.meta['jours'] = days;
       if (dates != null) t.meta['dates'] = dates;
@@ -920,7 +933,7 @@ class Store extends ChangeNotifier {
   /// Tâches ouvertes (hors Parking) jamais touchées depuis 7 jours.
   List<Task> get stale {
     final limit = nowMs() - const Duration(days: 7).inMilliseconds;
-    return backlog.where((t) => !t.parked && t.updatedAt < limit).toList();
+    return openTasks.where((t) => !t.parked && t.updatedAt < limit).toList();
   }
 
   // ---- Tâches ----
@@ -1007,7 +1020,7 @@ class Store extends ChangeNotifier {
           'tasks': [
             for (final t in q.take(40))
               {
-                'p': t.priority,
+                'p': t.prio,
                 't': t.title,
                 'c': t.cat,
                 'k': t.kindOf,

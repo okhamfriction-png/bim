@@ -2,7 +2,7 @@
 // et des clôtures. Rien n'est enregistré ici.
 import {
   app, kindOf, catOf, parked, repeats, valueBetween, pointsBetween, firstPointAt, kidsWeek,
-  record, counts, countUnit, mondayOf, addDays, dateOf, PRIO, ymd, health, healthDays, HEALTH,
+  record, counts, countUnit, mondayOf, addDays, dateOf, PRIO, prioOf, ymd, health, healthDays, HEALTH,
 } from './store.svelte.js';
 
 const DAY = 86400000;
@@ -74,11 +74,11 @@ export function kpi(weeks, back = 0) {
       if (d >= 0) {
         k.done[d]++;
         k.byCat[catOf(t)] = (k.byCat[catOf(t)] ?? 0) + 1;
-        k.byPrio[PRIO[t.priority]] = (k.byPrio[PRIO[t.priority]] ?? 0) + 1;
+        k.byPrio[PRIO[prioOf(t)]] = (k.byPrio[PRIO[prioOf(t)]] ?? 0) + 1;
         if (t.createdAt > 0) {
           const n = Math.max(0, t.doneAt - t.createdAt) / DAY;
           k.lead.push(n);
-          (k.leadByPrio[t.priority] ??= []).push(n);
+          (k.leadByPrio[prioOf(t)] ??= []).push(n);
         }
       }
     } else if (t.status === 'dropped') {
