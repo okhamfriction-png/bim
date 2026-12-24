@@ -96,21 +96,25 @@ void main() {
     expect(find.text('Action 2'), findsNothing);
     expect(find.textContaining('💡 Idées'), findsNothing);
     expect(find.byTooltip('Idées'), findsOneWidget);
-    expect(find.byTooltip('Filtrer Today'), findsNothing);
-    expect(find.byIcon(Icons.filter_alt_rounded), findsOneWidget);
-    await tester.tap(find.byTooltip('P1').first);
+    expect(find.byTooltip('Filtrer Today'), findsOneWidget);
+    expect(find.byTooltip('Filtrer par priorité'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'P0'), findsNothing);
+    expect(find.widgetWithText(TextButton, 'Tout'), findsNothing);
+    await tester.tap(find.byTooltip('Filtrer Today'));
     await tester.pumpAndSettle();
-    expect(find.text('Action 2'), findsOneWidget);
-    expect(find.text('Action 0'), findsNothing);
+    expect(find.byType(CheckboxMenuButton), findsNWidgets(6));
+    await tester.tap(find.byType(CheckboxMenuButton).at(1));
+    await tester.pumpAndSettle();
+    for (var i = 2; i < 6; i++) {
+      expect(find.text('Action $i'), findsOneWidget);
+    }
     expect(store.shownPrios, {0});
-    await tester.tap(find.byTooltip('Ponctuelles').first);
+    await tester.tap(find.byType(CheckboxMenuButton).at(5));
     await tester.pumpAndSettle();
-    expect(find.text('Action 2'), findsNothing);
-    await tester.tap(find.byTooltip('Tout').first);
+    expect(find.text('Action 0'), findsNothing);
+    await tester.tap(find.byType(CheckboxMenuButton).at(5));
     await tester.pumpAndSettle();
-    expect(find.text('Action 0'), findsOneWidget);
-    expect(find.text('Action 2'), findsOneWidget);
-    await tester.tap(find.byTooltip('P0').first);
+    await tester.tap(find.byType(CheckboxMenuButton).at(1));
     await tester.pumpAndSettle();
     expect(find.text('Action 2'), findsNothing);
     await tester.pump(const Duration(seconds: 5));

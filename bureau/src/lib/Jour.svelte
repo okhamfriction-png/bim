@@ -145,10 +145,6 @@
     app.ui.todayKinds.includes(Number(repeats(t)))).sort((a,b)=>prioOf(a)-prioOf(b)));
   const later = $derived(all.filter(stays));
   const picked = $derived(later.filter(t => app.ui.todoPrios.includes(prioOf(t))));
-  function quick(p) {
-    app.ui.todayPrios = [p];
-    saveUi();
-  }
   const boxes = $derived([
     { key: 'today', name: '☀️ Today', tasks: visible,
       empty: today.length ? 'Aucune tâche avec ces filtres. Choisis Tout pour les revoir.' :
@@ -212,7 +208,7 @@
   {#each boxes as b (b.key)}
   {@const pool = b.key === 'today' ? today : later}
   {@const key = b.key + 'Prios'}
-  {@const caption = 'Filtrer par priorité'}
+  {@const caption = b.key === 'today' ? 'Filtrer Today' : 'Filtrer par priorité'}
   <section class="card" class:loose={filtering === b.key}>
     <div class="top">
       <button class="name" onclick={() => fold(b.key)} aria-expanded={!folded(b.key)} title={folded(b.key) ? 'Ouvrir' : 'Refermer'}>
@@ -223,7 +219,6 @@
         <!-- L'historique : tout ce qui a quitté la liste, jour par jour. -->
         <button class="tool" onclick={() => (past = true)} title="Historique" aria-label="Historique">🕘</button>
       {/if}
-      {#if b.key === 'todo'}
         <div class="filter">
           <button class="tool" class:hides={b.tasks.length < pool.length} onclick={() => (filtering = filtering === b.key ? '' : b.key)}
             aria-expanded={filtering === b.key} title={caption} aria-label={caption}>
@@ -244,10 +239,18 @@
                   <span class="n">{pool.filter((t) => prioOf(t) === p).length}</span>
                 </label>
               {/each}
-
+              {#if b.key === 'today'}
+                <hr />
+                {#each ['◆ Ponctuelles', '↻ Récurrentes'] as name, i}
+                  <label><input type="checkbox" checked={app.ui.todayKinds.includes(i)} onchange={() => toggle('todayKinds',i)}/>
+                    {name}<span class="n">{pool.filter(t=>Number(repeats(t))===i).length}</span>
+                  </label>
+                {/each}
+              {/if}
             </div>
           {/if}
         </div>
+      {#if b.key === 'todo'}
         <button class="tool" onclick={() => (legend = !legend)} title="Les types" aria-label="Les types">🎨</button>
       {/if}
       <button class="tool chev" onclick={() => fold(b.key)} aria-label={folded(b.key) ? 'Ouvrir' : 'Refermer'}>{folded(b.key) ? '▾' : '▴'}</button>
@@ -257,18 +260,6 @@
       <div class="legend">
         {#each TYPE_ORDER as k}
           <span class="dot" style="--c: {typeColor(k)}">{typeIcon(k)} {typeName(k)}</span>
-        {/each}
-      </div>
-    {/if}
-    {#if b.key === 'today'}
-      <div class="quick" aria-label="Priorités du jour">
-        {#each PRIO as name,p}
-          <button aria-pressed={app.ui.todayPrios.includes(p)} onclick={()=>quick(p)}>{name}<span> · {today.filter(t=>prioOf(t)===p).length}</span></button>
-        {/each}
-        <button aria-pressed={app.ui.todayPrios.length===4 && app.ui.todayKinds.length===2} onclick={()=>choose('todayPrios',[0,1,2,3])}>Tout</button>
-        {#each ['Ponctuelles','Récurrentes'] as label,i}
-          {@const active=app.ui.todayKinds.length===1 && app.ui.todayKinds.includes(i)}
-          <button title={label} aria-label={label} aria-pressed={active} onclick={()=>choose('todayKinds',active?[0,1]:[i])}>{i===0?'◆':'↻'}</button>
         {/each}
       </div>
     {/if}
@@ -431,10 +422,6 @@
   @media(max-width:390px){.card div.top{padding:5px 3px;gap:2px}.top .tool{padding:6px}}
 
   .bulb {background:none;border:0;padding:0;min-width:30px;min-height:40px;font-size:17px;cursor:pointer}
-  .quick{display:flex;gap:4px;padding:4px 10px 8px}
-  @media(max-width:540px){.quick button span{display:none}}
-  .quick button{flex:1;min-height:40px;padding:8px 0;font:inherit;font-weight:650;font-size:12px;border:1px solid var(--line);border-radius:9px;color:var(--sub);background:none;cursor:pointer}
-  .quick button[aria-pressed=true]{color:var(--ink);background:var(--soft);border-color:var(--accent)}
 
   .task .lbl {font-size:14px;font-weight:600}
   .menu hr {border:none;border-top:1px solid var(--line)}
