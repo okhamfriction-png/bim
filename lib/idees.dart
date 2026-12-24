@@ -1,3 +1,4 @@
+import 'fiche.dart';
 import 'package:flutter/material.dart';
 import 'models.dart';
 import 'store.dart';
@@ -171,7 +172,7 @@ class _IdeesState extends State<Idees> {
                 style: const TextStyle(fontSize: 14),
               ),
               children: [
-                Text(i['texte']),
+                Fiche(t, idea:i),
                 if (history)
                   TextButton(
                     onPressed: () {

@@ -1,0 +1,44 @@
+import 'package:bim/fiche.dart';
+import 'package:bim/models.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('Défi proposé à 375 px et variantes en lecture seule', (
+    tester,
+  ) async {
+    final task = Task(
+      title: 'Défi impro',
+      note: '1. Prends le micro.\n2. Teste le son.',
+      meta: {
+        'formatIdees': 'jeu',
+        'idees': [
+          {'texte': 'Deuxième jeu — Rejoue.', 'etat': 'reserve'},
+          {'texte': 'Essai — Ouvre la scène. Écoute.', 'etat': 'prevue'},
+          {'texte': 'Passé', 'etat': 'faite'},
+        ],
+      },
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 375,
+            child: SingleChildScrollView(child: Fiche(task)),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Essai'), findsOneWidget);
+    expect(find.text('Ouvre la scène.'), findsOneWidget);
+    expect(find.text('Écoute.'), findsOneWidget);
+    await tester.tap(find.text('💡 Autres idées (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Deuxième jeu'), findsOneWidget);
+    expect(find.text('Passé'), findsNothing);
+    await tester.tap(find.text('📋 Matériel et déroulé de la sortie'));
+    await tester.pumpAndSettle();
+    expect(find.text('Prends le micro.'), findsOneWidget);
+    expect(task.meta['idees'][1]['etat'], 'prevue');
+  });
+}

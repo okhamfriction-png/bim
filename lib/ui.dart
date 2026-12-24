@@ -1382,7 +1382,8 @@ class _SubListState extends State<SubList> {
 class TaskBody extends StatelessWidget {
   final Task task;
   final TextAlign align;
-  const TaskBody(this.task, {this.align = TextAlign.start, super.key});
+  final bool hideNote;
+  const TaskBody(this.task, {this.hideNote = false, this.align = TextAlign.start, super.key});
 
   static bool _is(String u, List<String> ext) {
     final path = (Uri.tryParse(u)?.path ?? u).toLowerCase();
@@ -1409,8 +1410,8 @@ class TaskBody extends StatelessWidget {
             align == TextAlign.center ? CrossAxisAlignment.center : CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (t.consignes.isNotEmpty) noteBody(context, t.consignes, size: 15.5, align: align),
-          if (t.consignes.length > 160)
+          if (!hideNote && t.consignes.isNotEmpty) noteBody(context, t.consignes, size: 15.5, align: align),
+          if (!hideNote && t.consignes.length > 160)
             Padding(
               padding: const EdgeInsets.only(top: 2),
               child: TextButton.icon(

@@ -1,4 +1,5 @@
 <script>
+  import Fiche from './Fiche.svelte';
   import Idees from './Idees.svelte';
   import { dailyTitle, instructions, suggestions, archiveIdea, archiveVideos } from './idees.js';
   // L'ordre du jour, côté bureau : l'agenda du jour (créneaux, événements Google, rappels), puis
@@ -312,6 +313,7 @@
         <div class="body"><Task {t} bare drag={false} onclose={() => (editing = null)} /></div>
       {:else if open === t.id}
         <div class="body">
+          {#if t.meta?.formatIdees && !fini}<Fiche task={t}/>{/if}
           <!-- Qui elle est, en pastilles : son type, son rythme, d'où elle vient. -->
           <div class="chips">
             <span class="chip tint" style="--c: {typeColor(k)}">{typeIcon(k)} {typeName(k)}</span>
@@ -361,7 +363,7 @@
             <h4>{label}</h4>
             <Note text={String(t.meta[key])} />
           {/each}
-          {#if instructions(t)}<Note text={instructions(t)} />{/if}
+          {#if (!t.meta?.formatIdees || fini) && instructions(t)}<Note text={instructions(t)} />{/if}
           {#if repeats(t) || counts(t)}<p class="sect">🗓️ Cette semaine</p>{/if}
           {#if repeats(t)}
             {@const mon = mondayOf(now)}

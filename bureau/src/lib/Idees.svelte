@@ -1,4 +1,5 @@
 <script>
+  import Fiche from './Fiche.svelte';
   import { onMount } from 'svelte';
   import { app, touch, repeats } from './store.svelte.js';
   import { faceCam, formats, ideas, appendIdea, ideaTitle, suggestions, restoreIdea } from './idees.js';
@@ -48,7 +49,7 @@
           {:else}
           <details>
             <summary>{ideaTitle(i)}</summary>
-            <p>{i.texte}</p>
+            <Fiche task={g.t} idea={i}/>
             {#if history}
               <button onclick={()=>{restoreIdea(g.t,i.texte);touch(g.t)}}>Remettre dans les idées</button>
             {:else if task}

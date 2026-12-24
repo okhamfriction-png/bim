@@ -1,3 +1,4 @@
+import 'fiche.dart';
 // L'ordre du jour : ce qu'il y a à faire aujourd'hui, de haut en bas et en deux secondes.
 // 1. la date et l'agenda du jour, 2. Today puis To do, deux boîtes qui se referment, 3. la
 // santé, repliée sur la journée. On ajoute par le « + » à droite des quatre vues.
@@ -1226,6 +1227,7 @@ class _TaskLineState extends State<TaskLine> {
     final k = typeOf(t);
     final c = typeColor(k);
     final done = store.isDone(t);
+    final showGuide = !done && !t.whole && t.meta['formatIdees'] != null;
     final now = DateTime.now();
     final fields = filledFields(t);
     final own = Texts.ofTask(t);
@@ -1334,6 +1336,7 @@ class _TaskLineState extends State<TaskLine> {
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 0, 14, 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (showGuide) Fiche(t, key: ValueKey(t.id)),
             Wrap(spacing: 6, runSpacing: 6, children: [
               InfoChip(typeIcon(k), typeName(k), c, tint: true),
               if (t.repeats) InfoChip(Icons.autorenew_rounded, cap(t.repeatLabel), p.sub),
@@ -1467,9 +1470,9 @@ class _TaskLineState extends State<TaskLine> {
                     ),
                 ]);
               }),
-            if (t.note.trim().isNotEmpty || t.links.isNotEmpty || t.whole) ...[
+            if ((!showGuide && t.note.trim().isNotEmpty) || t.links.isNotEmpty || t.whole) ...[
               const SizedBox(height: 8),
-              TaskBody(t),
+              TaskBody(t, hideNote: showGuide),
             ],
             if (t.repeats || t.counts) ...[
               const SizedBox(height: 14),
