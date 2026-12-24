@@ -771,7 +771,6 @@ class _Journee extends StatelessWidget {
             color: p.accent,
             tasks: visible,
             total: today.length,
-            filter: _PrioFilter(today, today: true),
             empty: today.isNotEmpty ? 'Aucune tâche avec ces filtres. Choisis Tout pour les revoir.' : store.history(from: DateTime.now()).isEmpty
                 ? 'Rien de prévu aujourd\'hui.'
                 : 'Tout est fait pour aujourd\'hui.',
@@ -855,16 +854,30 @@ class _Journee extends StatelessWidget {
       children: [
         if (open && key == 'today')
           Row(children: [
-            for (var i = 0; i <= 4; i++)
-              Expanded(child: TextButton(
-                style: TextButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  foregroundColor: store.todayPrios.contains(i) ? p.accent : p.sub,
-                ),
-                onPressed: () => store.setTodayFilter(i == 4 ? {0, 1, 2, 3} : {i},
-                    i == 4 ? {0, 1} : store.todayKinds),
-                child: Text(i == 4 ? 'Tout' : 'P$i'),
-              )),
+            for (var i = 0; i < 7; i++)
+              Expanded(child: Builder(builder: (_) {
+                final active = i < 4 ? store.todayPrios.contains(i)
+                    : i == 4 ? store.todayPrios.length == 4 && store.todayKinds.length == 2
+                    : store.todayKinds.length == 1 && store.todayKinds.contains(i - 5);
+                final label = i < 4 ? 'P$i' : i == 4 ? 'Tout' : i == 5 ? 'Ponctuelles' : 'Récurrentes';
+                return Semantics(selected: active, child: Tooltip(message: label, child: TextButton(
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    foregroundColor: active ? p.ink : p.sub,
+                    backgroundColor: active ? p.accent.withValues(alpha: .16) : null,
+                  ),
+                  onPressed: () {
+                    if (i < 4) {
+                      store.setTodayFilter({i}, store.todayKinds);
+                    } else if (i == 4) {
+                      store.setTodayFilter({0, 1, 2, 3}, {0, 1});
+                    } else {
+                      store.setTodayFilter(store.todayPrios, active ? {0, 1} : {i - 5});
+                    }
+                  },
+                  child: i < 5 ? Text(label) : Text(i == 5 ? '◆' : '↻', semanticsLabel: label),
+                )));
+              })),
           ]),
         if (open && tasks.isEmpty)
           Padding(
@@ -884,16 +897,12 @@ class _Journee extends StatelessWidget {
 /// sont cachées.
 class _PrioFilter extends StatelessWidget {
   final List<Task> tasks; // tout le To do, montré ou non
-  final bool today;
-  const _PrioFilter(this.tasks, {this.today = false});
+  const _PrioFilter(this.tasks);
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
-    final priorities = today ? store.todayPrios : store.shownPrios;
-    final hides = tasks.any((t) => !priorities.contains(t.prio) ||
-        (today && !store.todayKinds.contains(t.repeats ? 1 : 0)));
-    Set<int> flip(Set<int> items, int value) =>
-        items.contains(value) ? ({...items}..remove(value)) : {...items, value};
+    final priorities = store.shownPrios;
+    final hides = tasks.any((t) => !priorities.contains(t.prio));
     return MenuAnchor(
       consumeOutsideTap: true, // l'appui qui ferme le menu ne touche rien d'autre
       style: MenuStyle(
@@ -913,11 +922,7 @@ class _PrioFilter extends StatelessWidget {
                 child: OutlinedButton(
                   onPressed: () {
                     HapticFeedback.selectionClick();
-                    if (today) {
-                      store.setTodayFilter(on ? {0, 1, 2, 3} : {}, {0, 1});
-                    } else {
-                      store.showAllPrios(on);
-                    }
+                    store.showAllPrios(on);
                   },
                   style: OutlinedButton.styleFrom(
                       foregroundColor: p.ink,
@@ -940,11 +945,7 @@ class _PrioFilter extends StatelessWidget {
             closeOnActivate: false,
             onChanged: (_) {
               HapticFeedback.selectionClick();
-              if (today) {
-                store.setTodayFilter(flip(priorities, i), store.todayKinds);
-              } else {
-                store.togglePrio(i);
-              }
+              store.togglePrio(i);
             },
             trailingIcon: Text('${tasks.where((t) => t.prio == i).length}',
                 style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: p.sub)),
@@ -954,21 +955,10 @@ class _PrioFilter extends StatelessWidget {
               child: Align(alignment: Alignment.centerLeft, child: PrioChip(i)),
             ),
           ),
-        if (today) ...[
-          Divider(height: 1, color: p.line),
-          for (final i in [0, 1])
-            CheckboxMenuButton(
-              value: store.todayKinds.contains(i),
-              closeOnActivate: false,
-              onChanged: (_) => store.setTodayFilter(priorities, flip(store.todayKinds, i)),
-              trailingIcon: Text('${tasks.where((t) => t.repeats == (i == 1)).length}'),
-              child: Text(i == 0 ? '◆ Ponctuelles' : '↻ Récurrentes'),
-            ),
-        ],
       ],
       builder: (context, menu, _) => IconButton(
         onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-        tooltip: today ? 'Filtrer Today' : 'Filtrer par priorité',
+        tooltip: 'Filtrer par priorité',
         icon: Icon(Icons.filter_alt_rounded,
             size: 21, color: hides ? const Color(0xFF3B82F6) : p.sub),
         visualDensity: VisualDensity.compact,
