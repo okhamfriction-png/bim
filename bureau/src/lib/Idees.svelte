@@ -1,0 +1,113 @@
+<script>
+  import { onMount } from 'svelte';
+  import { app, touch, repeats } from './store.svelte.js';
+  import { faceCam, formats, ideas, appendIdea, ideaTitle, suggestions, restoreIdea } from './idees.js';
+  let { task = null, close, choose = null } = $props();
+  let dialog;
+  let videos = $state([]);
+  const multi = $derived(faceCam(task));
+  let history = $state(false);
+  let all = $state(false);
+  let draft = $state('');
+  const tasks = $derived(task ? [task] : app.doc.tasks.filter(t => !t.deleted && !t.meta?.apercuIdees &&
+    (ideas(t).length || (t.meta?.formatIdees && (repeats(t) || t.status==='todo'))))
+    .sort((a,b)=>a.priority-b.priority || a.rank-b.rank));
+  const groups = $derived(tasks.map(t=>({t, list:history ? ideas(t).filter(i=>i.etat==='faite') : suggestions(t)})));
+  const total = $derived(groups.reduce((sum,g)=>sum+g.list.length,0));
+  onMount(()=>dialog.showModal());
+  function add(t) {
+    if (appendIdea(t,draft)) { touch(t); draft=''; all=true; }
+  }
+</script>
+
+<dialog bind:this={dialog} aria-label={task ? 'Choisir une idée' : 'Idées'} oncancel={close}>
+  <header>
+    <h2>{task ? task.title : '💡 Idées'}</h2>
+    <button aria-label="Fermer les idées" onclick={close}>✕</button>
+  </header>
+  {#if multi}
+    <p>Coche chaque vidéo réalisée. Une vidéo = un point.</p>
+  {:else if task}
+    <p>Choisis le sujet réalisé. Les plus prioritaires et les plus simples arrivent en premier.</p>
+  {:else}
+    <nav>
+      <button aria-pressed={!history} onclick={()=>history=false}>Idées</button>
+      <button aria-pressed={history} onclick={()=>history=true}>Archives</button>
+    </nav>
+  {/if}
+  {#if !total}<p>{history ? 'Aucune idée archivée.' : 'Aucune idée disponible.'}</p>{/if}
+  {#each groups as g (g.t.id)}
+    {#if !task && (g.list.length || !history)}
+      <h3>{formats[g.t.meta?.formatIdees]?.split(' ')[0] ?? '📌'} {g.t.title} · {g.list.length}</h3>
+    {/if}
+    <ul class:multi>
+      {#each (task && !multi && !all ? g.list.slice(0,3) : g.list) as i (i.texte)}
+        <li>
+          {#if multi}
+            <label><input type="checkbox" bind:group={videos} value={i.texte}/>{ideaTitle(i)}</label>
+          {:else}
+          <details>
+            <summary>{ideaTitle(i)}</summary>
+            <p>{i.texte}</p>
+            {#if history}
+              <button onclick={()=>{restoreIdea(g.t,i.texte);touch(g.t)}}>Remettre dans les idées</button>
+            {:else if task}
+              <button class="action" onclick={()=>choose(i.texte)}>J’ai réalisé cette idée</button>
+            {/if}
+          </details>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+    {#if task && !multi && g.list.length>3}
+      <button onclick={()=>all=!all}>{all ? 'Voir les trois premières' : 'Toutes les idées ('+g.list.length+')'}</button>
+    {/if}
+    {#if !history}
+      <details class="add" ontoggle={e=>{if(e.currentTarget.open) draft=''}}>
+        <summary>＋ Ajouter une idée</summary>
+        <form onsubmit={e=>{e.preventDefault();add(g.t)}}>
+          <input aria-label="Nouvelle idée" bind:value={draft} placeholder="Décris ton idée"/>
+          <button disabled={!draft.trim() || ideas(g.t).some(i=>i.texte===draft.trim().replace(/\s+/g,' '))}>Ajouter</button>
+        </form>
+      </details>
+    {/if}
+  {/each}
+  {#if multi}
+    <footer class="save">
+      <button onclick={close}>Annuler</button>
+      <button class="action" disabled={!videos.length} onclick={()=>choose([...videos])}>Enregistrer · {videos.length} pt{videos.length>1?'s':''}</button>
+    </footer>
+  {:else if task}
+    <footer><button onclick={close}>Annuler</button><button onclick={()=>choose(null)}>Terminer sans archiver</button></footer>
+  {/if}
+</dialog>
+
+<style>
+ dialog{width:min(94vw,520px);max-height:85dvh;margin:auto;padding:0 18px 16px;box-sizing:border-box;border:none;border-radius:20px;background:var(--card);color:var(--ink);overflow:auto;overscroll-behavior:contain}
+ dialog::backdrop{background:#0007}
+ header,nav,footer,form{display:flex;align-items:center;gap:8px;justify-content:space-between}
+ header{position:sticky;top:0;background:var(--card);padding:10px 0;z-index:1}
+ h2,h3{margin:0;font-size:18px}
+ h3{margin:18px 0 4px;font-size:15px}
+ button,input{font:inherit;font-size:13px;font-weight:650;color:inherit;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:8px 10px;min-height:40px}
+ button,summary{cursor:pointer}
+ input{flex:1;min-width:0;font-size:16px}
+ button:disabled{opacity:.5}
+ nav button{flex:1}
+ [aria-pressed=true],.action{background:var(--ink);color:var(--card)}
+ ul{list-style:disc;padding:0 0 0 18px;margin:0}
+ li{border-bottom:1px solid var(--line);padding-bottom:2px}
+ summary{display:block;font-size:14px;line-height:1.45;padding:11px 0;overflow-wrap:anywhere}
+ summary::-webkit-details-marker{display:none}
+ summary::after{content:'＋';float:right;color:var(--sub)}
+ details[open]>summary::after{content:'−'}
+ .add summary{color:var(--sub);font-size:13px}
+ .add summary::after{display:none}
+ p{white-space:pre-line;overflow-wrap:anywhere;font-size:14px;line-height:1.5;margin:0 0 12px;color:var(--sub)}
+ .multi{list-style:none;padding:0}
+ label{display:flex;align-items:center;gap:12px;min-height:48px;font-size:14px;cursor:pointer;overflow-wrap:anywhere}
+ label input{flex:none;width:20px;height:20px;min-height:0;padding:0;accent-color:var(--ink)}
+ .save{position:sticky;bottom:0;padding:10px 0;background:var(--card)}
+ footer{margin-top:10px}
+ li button{margin-bottom:10px}
+</style>

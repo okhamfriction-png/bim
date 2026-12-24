@@ -1,0 +1,133 @@
+import 'models.dart';
+
+// Une idée est une sous-tâche éditoriale. Elle ne modifie ni le score,
+// ni le nombre de prises, ni les cases quotidiennes de la tâche parente.
+extension IdeesTache on Task {
+  List<Map<String, dynamic>> get idees => [
+    for (final item in (meta['idees'] as List? ?? const []).whereType<Map>())
+      Map<String, dynamic>.from(item),
+  ];
+  bool ajouterIdee(String valeur) {
+    final texte = valeur.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (texte.isEmpty || idees.any((i) => i['texte'] == texte)) return false;
+    meta['idees'] = [
+      ...idees,
+      {'texte': texte, 'etat': 'reserve'},
+    ];
+    return true;
+  }
+
+  List<Map<String, dynamic>> get suggestions {
+    final active = idees.where((i) => i['etat'] != 'faite').toList();
+    final indices = active.asMap().map((k, v) => MapEntry(v, k));
+    active.sort((a, b) {
+      final cmp = scoreIdee(a).compareTo(scoreIdee(b));
+      return cmp == 0 ? indices[a]!.compareTo(indices[b]!) : cmp;
+    });
+    return active;
+  }
+
+  bool archiverIdee(String texte, String jour) {
+    final list = idees;
+    final item = list
+        .where((i) => i['texte'] == texte && i['etat'] != 'faite')
+        .firstOrNull;
+    if (item == null) return false;
+    item['avantArchive'] = item['etat'];
+    item['etat'] = 'faite';
+    item['realiseeLe'] = jour;
+    meta['idees'] = list;
+    return true;
+  }
+
+  void restaurerIdee(String texte) {
+    final list = idees;
+    final item = list
+        .where((i) => i['texte'] == texte && i['etat'] == 'faite')
+        .firstOrNull;
+    if (item == null) return;
+    item['etat'] = item.remove('avantArchive') ?? 'reserve';
+    item.remove('realiseeLe');
+    meta['idees'] = list;
+  }
+
+  void avancerIdee(String jour, bool avant, bool fait) {
+    if (!avant || fait || jour != ymd(DateTime.now())) return;
+    for (final i in idees.where((i) => i['realiseeLe'] == jour)) {
+      restaurerIdee(i['texte']);
+    }
+  }
+
+  bool get faceCam => meta['formatIdees'] == 'face' && counts;
+
+  bool archiverVideos(Set<String> titres, String jour) {
+    final actifs = suggestions.map((i) => i['texte']).toSet();
+    if (titres.isEmpty || !actifs.containsAll(titres)) return false;
+    for (final titre in titres) {
+      archiverIdee(titre, jour);
+    }
+    return true;
+  }
+
+  String get consignes {
+    final legacy = idees.map((i) => '💡 ${i['texte']}').toSet();
+    return (faceCam
+            ? note.replaceAll(
+                'Saisis le nombre de prises tournées. Une seule idée avance, même avec plusieurs prises.',
+                'Coche les vidéos réalisées. Une vidéo = un point.',
+              )
+            : note)
+        .split('\n')
+        .where((l) => !legacy.contains(l))
+        .join('\n')
+        .trim();
+  }
+
+  String get formatIdee =>
+      const {
+        'story': '📱 Story',
+        'micro': '🎤 Micro-trottoir',
+        'jeu': '🎭 Impro et défis',
+        'face': '🎬 Face caméra',
+        'youtube': '▶️ YouTube',
+        'montage': '✂️ Montage',
+      }[meta['formatIdees']] ??
+      '📌';
+}
+
+String sujet(Map<String, dynamic> item) {
+  final text = (item['texte'] as String)
+      .split(RegExp(r'(?<=[.!?])\s| — |\n'))
+      .first;
+  return item['resume'] ??
+      (text.runes.length > 58
+          ? '${String.fromCharCodes(text.runes.take(55))}…'
+          : text);
+}
+
+int scoreIdee(Map<String, dynamic> i) {
+  final priority =
+      i['priorite'] ??
+      (i['etat'] == 'prevue'
+          ? 0
+          : RegExp(
+              'atelier|impro|peur|oser|rencontre|compliment|conversation|bonjour|soirée|regard|blanc',
+              caseSensitive: false,
+            ).hasMatch(sujet(i))
+          ? 1
+          : 2);
+  final effort =
+      i['effort'] ??
+      (RegExp(
+            '100 |plusieurs sorties|montage|vérifier',
+            caseSensitive: false,
+          ).hasMatch(i['texte'])
+          ? 3
+          : RegExp(
+              'personnages|complice|switch|rejoue',
+              caseSensitive: false,
+            ).hasMatch(i['texte'])
+          ? 2
+          : 1);
+  return priority * 10 + effort;
+}

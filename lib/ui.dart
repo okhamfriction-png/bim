@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
 import 'google.dart';
+import 'idees.dart';
 import 'liaison.dart';
 import 'media_io.dart' if (dart.library.js_interop) 'media_web.dart';
 import 'defi.dart';
@@ -1408,12 +1409,12 @@ class TaskBody extends StatelessWidget {
             align == TextAlign.center ? CrossAxisAlignment.center : CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (t.note.isNotEmpty) noteBody(context, t.note, size: 15.5, align: align),
-          if (t.note.length > 160)
+          if (t.consignes.isNotEmpty) noteBody(context, t.consignes, size: 15.5, align: align),
+          if (t.consignes.length > 160)
             Padding(
               padding: const EdgeInsets.only(top: 2),
               child: TextButton.icon(
-                  onPressed: () => openNote(context, t.title, t.note),
+                  onPressed: () => openNote(context, t.title, t.consignes),
                   icon: const Icon(Icons.open_in_full_rounded, size: 16),
                   label: const Text('Plein écran',
                       style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),

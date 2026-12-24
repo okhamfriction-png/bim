@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart' show EditableText, FocusManager;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'file_idees.dart';
 import 'google.dart';
 import 'jours.dart';
 import 'models.dart';
@@ -54,6 +55,17 @@ class Store extends ChangeNotifier {
   /// Les priorités cochées dans le filtre du To do : P0 seule au départ, puis ce qu'il a coché,
   /// gardé d'une ouverture à l'autre.
   Set<int> shownPrios = {0};
+  Set<int> todayPrios = {0};
+  Set<int> todayKinds = {0, 1};
+
+  void setTodayFilter(Set<int> priorities, Set<int> kinds) {
+    todayPrios = priorities;
+    todayKinds = kinds;
+    _prefs.setStringList('todayPrios', priorities.map((p) => '$p').toList());
+    _prefs.setStringList('todayKinds', kinds.map((p) => '$p').toList());
+    notifyListeners();
+  }
+
 
   void togglePrio(int p) {
     shownPrios.contains(p) ? shownPrios.remove(p) : shownPrios.add(p);
@@ -108,6 +120,8 @@ class Store extends ChangeNotifier {
     lightFrom = _prefs.getInt('lightFrom') ?? 7;
     widgetOpacity = _prefs.getInt('widgetOpacity') ?? 100;
     widgetPrios = (_prefs.getStringList('widgetTodo') ?? ['0']).map(int.parse).toSet();
+    todayPrios = (_prefs.getStringList('todayPrios') ?? ['0']).map(int.parse).toSet();
+    todayKinds = (_prefs.getStringList('todayKinds') ?? ['0', '1']).map(int.parse).toSet();
     shownPrios = (_prefs.getStringList('todoPrios') ?? ['0']).map(int.parse).toSet();
     final raw = _prefs.getString('doc');
     if (raw != null) {
@@ -648,6 +662,7 @@ class Store extends ChangeNotifier {
     final now = DateTime.now();
     final d = ymd(now);
     final n = t.subsDoneOn(now);
+    t.avancerIdee(d, t.doneDays.contains(d), t.counts ? n > 0 : n == t.subs.length);
     final days = t.doneDays.toList()..remove(d);
     if (t.counts ? n > 0 : n == t.subs.length) days.add(d);
     t.meta['faits'] = days;
@@ -707,6 +722,7 @@ class Store extends ChangeNotifier {
     }
     final d = ymd(day ?? DateTime.now());
     final days = t.doneDays.toList();
+    t.avancerIdee(d, days.contains(d), !days.contains(d));
     if (days.contains(d)) {
       days.remove(d);
       // Décochée : ce qui avait été compté ce jour-là s'en va avec, et ses points aussi.
@@ -732,6 +748,7 @@ class Store extends ChangeNotifier {
       return;
     }
     final d = ymd(day ?? DateTime.now());
+    t.avancerIdee(d, t.doneDays.contains(d), n > 0);
     final m = {for (final e in t.counted.entries) e.key: e.value};
     if (n <= 0) {
       m.remove(d);
@@ -1065,12 +1082,14 @@ class Store extends ChangeNotifier {
   }
 
   void complete(Task t) {
+    t.avancerIdee(ymd(DateTime.now()), t.status == 'done', true);
     t.doneAt = nowMs();
     t.status = 'done';
     touch(t);
   }
 
   void reopen(Task t) {
+    t.avancerIdee(ymd(DateTime.now()), t.status == 'done', false);
     t.archived = false;
     t.doneAt = null;
     t.status = 'todo';
@@ -1148,7 +1167,7 @@ class Store extends ChangeNotifier {
 
   /// Points par unité d'une tâche : ceux réglés sur elle, sinon ceux de son type.
   int unitPoints(Task t) =>
-      (t.ownPoints ?? schedule.typePts[t.pointsType] ?? 1).clamp(0, 99);
+      t.faceCam ? 1 : (t.ownPoints ?? schedule.typePts[t.pointsType] ?? 1).clamp(0, 99);
 
   static int _noon(String day) =>
       dateOf(day).add(const Duration(hours: 12)).millisecondsSinceEpoch;
@@ -1293,6 +1312,7 @@ class Store extends ChangeNotifier {
   void _settle(Task t) {
     if (t.subs.isEmpty) return;
     final all = t.subs.every((s) => s.done);
+    t.avancerIdee(ymd(DateTime.now()), t.status == 'done', all);
     if (all && t.status != 'done') {
       t.doneAt = nowMs();
       t.status = 'done';

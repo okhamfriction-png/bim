@@ -7,7 +7,7 @@
 
   // `done` : appelé quand ce compte vient de finir la tâche du jour (elle quitte le To do),
   // avec le compte d'avant, pour pouvoir revenir dessus.
-  let { task, day, close, done = () => {} } = $props();
+  let { task, day, close, beforeSave = () => true, done = () => {} } = $props();
   // Avec des sous-tâches (les vidéos du jour), le compte ne dépasse pas leur nombre : il dit
   // combien on en coche, aujourd'hui comme un jour passé.
   const past = ymd(day) !== ymd(new Date(app.now));
@@ -25,6 +25,7 @@
   function save() {
     const was = isDone(task, day);
     const before = countOn(task, day);
+    if (!beforeSave(task,n)) { close(); return; }
     setCount(task, n, day);
     if (!was && isDone(task, day) && ymd(day) === ymd(new Date(app.now))) done(task, before);
     close();

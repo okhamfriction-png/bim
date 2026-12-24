@@ -11,6 +11,7 @@ import 'blocs.dart';
 import 'evenement.dart';
 import 'google.dart';
 import 'jours.dart';
+import 'idees.dart';
 import 'liaison.dart';
 import 'models.dart';
 import 'rappels.dart';
@@ -752,8 +753,11 @@ class _Journee extends StatelessWidget {
       builder: (context, _) {
         final p = Pal.of(context);
         // Ce qui reste à faire. Ce qui est coché s'en va : on le retrouve dans l'historique.
-        final all = store.todayTasks();
+        final all = store.todayTasks().where((t) => t.meta['apercuIdees'] != true);
         final today = [for (final t in all) if (!Store.stays(t)) t];
+        final visible = [for (final priority in [0, 1, 2, 3]) for (final t in today)
+          if (t.prio == priority && store.todayPrios.contains(t.prio) &&
+              store.todayKinds.contains(t.repeats ? 1 : 0)) t];
         final later = [for (final t in all) if (Store.stays(t)) t];
         final shown = [for (final t in later) if (store.shownPrios.contains(t.prio)) t];
         return Column(children: [
@@ -761,10 +765,13 @@ class _Journee extends StatelessWidget {
             context,
             key: 'today',
             title: 'Today',
+            showPrio: true,
             icon: Icons.wb_sunny_rounded,
             color: p.accent,
-            tasks: today,
-            empty: store.history(from: DateTime.now()).isEmpty
+            tasks: visible,
+            total: today.length,
+            filter: _PrioFilter(today, today: true),
+            empty: today.isNotEmpty ? 'Aucune tâche avec ces filtres. Choisis Tout pour les revoir.' : store.history(from: DateTime.now()).isEmpty
                 ? 'Rien de prévu aujourd\'hui.'
                 : 'Tout est fait pour aujourd\'hui.',
             // L'historique : tout ce qui a quitté la liste, jour par jour.
@@ -778,7 +785,7 @@ class _Journee extends StatelessWidget {
             color: const Color(0xFF3B82F6),
             tasks: shown,
             // Plusieurs priorités à la fois : chaque ligne dit la sienne.
-            showPrio: store.shownPrios.length > 1,
+            showPrio: true,
             // Rien à montrer, mais des tâches cachées par le filtre : on le dit.
             empty: later.isEmpty
                 ? 'Rien en attente.'
@@ -798,6 +805,7 @@ class _Journee extends StatelessWidget {
       required IconData icon,
       required Color color,
       required List<Task> tasks,
+      int? total,
       bool showPrio = false,
       required String empty,
       Widget? filter,
@@ -819,8 +827,16 @@ class _Journee extends StatelessWidget {
           child: PanelHead(title,
               icon: icon,
               color: color,
-              count: '${tasks.length}',
+              count: total != null && total > tasks.length ? '${tasks.length}/$total' : '${tasks.length}',
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (key == 'today')
+                  IconButton(
+                    tooltip: 'Idées',
+                    icon: const Icon(Icons.lightbulb_rounded, color: Color(0xFFE9A217)),
+                    onPressed: () => sheet(context, const Idees()),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                  ),
                 ?filter,
                 IconButton(
                   onPressed: tool.$3,
@@ -836,6 +852,19 @@ class _Journee extends StatelessWidget {
         ),
       ),
       children: [
+        if (open && key == 'today')
+          Row(children: [
+            for (var i = 0; i <= 4; i++)
+              Expanded(child: TextButton(
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  foregroundColor: store.todayPrios.contains(i) ? p.accent : p.sub,
+                ),
+                onPressed: () => store.setTodayFilter(i == 4 ? {0, 1, 2, 3} : {i},
+                    i == 4 ? {0, 1} : store.todayKinds),
+                child: Text(i == 4 ? 'Tout' : 'P$i'),
+              )),
+          ]),
         if (open && tasks.isEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
@@ -854,11 +883,16 @@ class _Journee extends StatelessWidget {
 /// sont cachées.
 class _PrioFilter extends StatelessWidget {
   final List<Task> tasks; // tout le To do, montré ou non
-  const _PrioFilter(this.tasks);
+  final bool today;
+  const _PrioFilter(this.tasks, {this.today = false});
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
-    final hides = tasks.any((t) => !store.shownPrios.contains(t.prio));
+    final priorities = today ? store.todayPrios : store.shownPrios;
+    final hides = tasks.any((t) => !priorities.contains(t.prio) ||
+        (today && !store.todayKinds.contains(t.repeats ? 1 : 0)));
+    Set<int> flip(Set<int> items, int value) =>
+        items.contains(value) ? ({...items}..remove(value)) : {...items, value};
     return MenuAnchor(
       consumeOutsideTap: true, // l'appui qui ferme le menu ne touche rien d'autre
       style: MenuStyle(
@@ -878,7 +912,11 @@ class _PrioFilter extends StatelessWidget {
                 child: OutlinedButton(
                   onPressed: () {
                     HapticFeedback.selectionClick();
-                    store.showAllPrios(on);
+                    if (today) {
+                      store.setTodayFilter(on ? {0, 1, 2, 3} : {}, {0, 1});
+                    } else {
+                      store.showAllPrios(on);
+                    }
                   },
                   style: OutlinedButton.styleFrom(
                       foregroundColor: p.ink,
@@ -897,11 +935,15 @@ class _PrioFilter extends StatelessWidget {
         Divider(height: 1, thickness: 1, color: p.line),
         for (var i = 0; i < prioNames.length; i++)
           CheckboxMenuButton(
-            value: store.shownPrios.contains(i),
+            value: priorities.contains(i),
             closeOnActivate: false,
             onChanged: (_) {
               HapticFeedback.selectionClick();
-              store.togglePrio(i);
+              if (today) {
+                store.setTodayFilter(flip(priorities, i), store.todayKinds);
+              } else {
+                store.togglePrio(i);
+              }
             },
             trailingIcon: Text('${tasks.where((t) => t.prio == i).length}',
                 style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: p.sub)),
@@ -911,10 +953,21 @@ class _PrioFilter extends StatelessWidget {
               child: Align(alignment: Alignment.centerLeft, child: PrioChip(i)),
             ),
           ),
+        if (today) ...[
+          Divider(height: 1, color: p.line),
+          for (final i in [0, 1])
+            CheckboxMenuButton(
+              value: store.todayKinds.contains(i),
+              closeOnActivate: false,
+              onChanged: (_) => store.setTodayFilter(priorities, flip(store.todayKinds, i)),
+              trailingIcon: Text('${tasks.where((t) => t.repeats == (i == 1)).length}'),
+              child: Text(i == 0 ? '◆ Ponctuelles' : '↻ Récurrentes'),
+            ),
+        ],
       ],
       builder: (context, menu, _) => IconButton(
         onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-        tooltip: 'Filtrer par priorité',
+        tooltip: today ? 'Filtrer Today' : 'Filtrer par priorité',
         icon: Icon(Icons.filter_alt_rounded,
             size: 21, color: hides ? const Color(0xFF3B82F6) : p.sub),
         visualDensity: VisualDensity.compact,
@@ -930,7 +983,8 @@ class _PrioFilter extends StatelessWidget {
 class CountSheet extends StatefulWidget {
   final Task task;
   final DateTime day;
-  const CountSheet(this.task, this.day, {super.key});
+  final String? idea;
+  const CountSheet(this.task, this.day, {super.key,this.idea});
   @override
   State<CountSheet> createState() => _CountSheetState();
 }
@@ -950,6 +1004,10 @@ class _CountSheetState extends State<CountSheet> {
   }();
 
   void done() {
+    if(n>0 && widget.idea!=null && !widget.task.archiverIdee(widget.idea!,ymd(widget.day))){
+      Navigator.of(context).pop(false);
+      return;
+    }
     store.setCount(widget.task, n, day: widget.day);
     Navigator.of(context).pop(true);
   }
@@ -1022,10 +1080,23 @@ class _CountSheetState extends State<CountSheet> {
 /// elle demande un nombre.
 Future<void> tickTask(BuildContext context, Task t, {DateTime? day}) async {
   final d = day ?? DateTime.now();
+  String? choice;
+  if (!store.isDone(t,d) && ymd(d)==ymd(DateTime.now()) && t.suggestions.isNotEmpty) {
+    if(t.faceCam){
+      final videos=await sheet<Set<String>>(context,Idees(task:t));
+      if(videos==null || !context.mounted || store.isDone(t,d) || ymd(d)!=ymd(DateTime.now()))return;
+      if(t.archiverVideos(videos,ymd(d)))store.setCount(t,videos.length,day:d);
+      return;
+    }
+    final result=await sheet<String>(context, Idees(task:t));
+    if(result==null || !context.mounted || store.isDone(t,d))return;
+    if(result.isNotEmpty)choice=result;
+  }
   if (t.counts && !store.isDone(t, d)) {
-    await sheet<bool>(context, CountSheet(t, d));
+    await sheet<bool>(context, CountSheet(t, d,idea:choice));
     return;
   }
+  if(choice!=null && !t.archiverIdee(choice,ymd(d)))return;
   store.toggleDone(t, d);
 }
 
@@ -1172,6 +1243,23 @@ class _TaskLineState extends State<TaskLine> {
       widget.onDone();
     }
 
+    Future<void> validate() async {
+      HapticFeedback.mediumImpact();
+      // La ligne s'en va quand la tâche est faite : on garde de quoi le dire après.
+      final says = ScaffoldMessenger.of(context);
+      final refresh = widget.onDone;
+      final before = t.countOn(now);
+      await tickTask(context, t);
+      if (mounted) setState(() {});
+      refresh();
+      if (!done && store.isDone(t)) {
+        // « Annuler » : la tâche qui compte retrouve son compte d'avant.
+        saidDone(says, t, () {
+          t.counts ? store.setCount(t, before) : store.toggleDone(t);
+          refresh();
+        });
+      }
+    }
     return Column(children: [
       InkWell(
         onTap: () => setState(() => open = !open),
@@ -1179,23 +1267,7 @@ class _TaskLineState extends State<TaskLine> {
           padding: const EdgeInsets.fromLTRB(8, 5, 12, 5),
           child: Row(children: [
             IconButton(
-              onPressed: () async {
-                HapticFeedback.mediumImpact();
-                // La ligne s'en va quand la tâche est faite : on garde de quoi le dire après.
-                final says = ScaffoldMessenger.of(context);
-                final refresh = widget.onDone;
-                final before = t.countOn(now);
-                await tickTask(context, t);
-                if (mounted) setState(() {});
-                refresh();
-                if (!done && store.isDone(t)) {
-                  // « Annuler » : la tâche qui compte retrouve son compte d'avant.
-                  saidDone(says, t, () {
-                    t.counts ? store.setCount(t, before) : store.toggleDone(t);
-                    refresh();
-                  });
-                }
-              },
+              onPressed: validate,
               icon: Icon(
                   done
                       ? Icons.check_circle_rounded
@@ -1204,16 +1276,19 @@ class _TaskLineState extends State<TaskLine> {
                   size: 25),
               visualDensity: VisualDensity.compact,
             ),
-            TypeDot(k, size: 30),
+            if (!done && t.suggestions.isNotEmpty)
+              IconButton(tooltip:'Idées · ${t.title}',onPressed:validate,
+                icon:const Icon(Icons.lightbulb_outline),visualDensity:VisualDensity.compact)
+            else TypeDot(k, size: 30),
             const SizedBox(width: 11),
             Expanded(
-              child: Text(t.title,
+              child: Text(t.meta['titresJour']?['${now.weekday}'] ?? t.title,
                   maxLines: open ? 3 : 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                      fontSize: 15,
+                      fontSize: 14,
                       height: 1.25,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       decoration: done ? TextDecoration.lineThrough : null,
                       color: done ? p.sub : p.ink)),
             ),
@@ -1230,11 +1305,12 @@ class _TaskLineState extends State<TaskLine> {
                         fontWeight: FontWeight.w900,
                         color: done ? const Color(0xFF16A34A) : p.sub)),
               ),
-            if (t.repeats)
-              Padding(
-                padding: const EdgeInsets.only(left: 6),
-                child: Icon(Icons.autorenew_rounded, size: 16, color: p.sub),
-              ),
+            Padding(
+              padding: const EdgeInsets.only(left: 6),
+              child: Icon(t.repeats ? Icons.autorenew_rounded : Icons.diamond_rounded,
+                  semanticLabel: t.repeats ? 'Récurrente' : 'Ponctuelle',
+                  size: t.repeats ? 16 : 11, color: p.sub),
+            ),
             if (t.subs.isNotEmpty && !t.counts)
               Padding(
                 padding: const EdgeInsets.only(left: 6),
@@ -1264,9 +1340,6 @@ class _TaskLineState extends State<TaskLine> {
               if (t.source.isNotEmpty)
                 InfoChip(Icons.chat_bubble_outline_rounded, t.source, p.sub),
             ]),
-            // Dans To do, sa priorité se change d'un appui : la ligne prend aussitôt sa place, et s'en va
-            // si le filtre ne la montre pas.
-            if (Store.stays(t)) ...[
               const SizedBox(height: 10),
               PrioPicks(t.prio, (i) {
                 HapticFeedback.selectionClick();
@@ -1276,7 +1349,6 @@ class _TaskLineState extends State<TaskLine> {
                 sayUndo(ScaffoldMessenger.of(context), '${prioNames[i]} : ${t.title}',
                     () => store.setPrio(t, was));
               }),
-            ],
             // Ce que la tâche porte elle-même : le script du jour, son hook, sa description.
             if (own.any) ...[const SizedBox(height: 2), TextCards(own, c)],
             for (final f in fields) ...[
@@ -1419,6 +1491,7 @@ class _TaskLineState extends State<TaskLine> {
               const SizedBox(height: 9),
               InkWell(
                 onTap: () async {
+                  if(!done){await validate();return;}
                   await sheet<bool>(context, CountSheet(t, DateTime.now()));
                   if (mounted) setState(() {});
                   widget.onDone();

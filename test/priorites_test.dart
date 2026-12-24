@@ -82,6 +82,41 @@ void main() {
     expect([prioList({0}), prioList({2, 1}), prioList({3, 0, 1})], ['P0', 'P1 et P2', 'P0, P1 et P3']);
   });
 
+  testWidgets('Today à 375 px montre les P0, puis les P1 sur demande', (tester) async {
+    tester.view.physicalSize = const Size(1125, 3600);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    for (var i = 0; i < 6; i++) {
+      add('Action $i', i < 2 ? 0 : 1, meta: {'repete': 'jours', 'jours': [DateTime.now().weekday]});
+    }
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: ToutScreen())));
+    await tester.pumpAndSettle();
+    expect(find.text('Action 0'), findsOneWidget);
+    expect(find.text('Action 1'), findsOneWidget);
+    expect(find.text('Action 2'), findsNothing);
+    expect(find.textContaining('💡 Idées'), findsNothing);
+    expect(find.byTooltip('Idées'), findsOneWidget);
+    await tester.tap(find.byTooltip('Filtrer Today'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CheckboxMenuButton), findsNWidgets(6));
+    await tester.tap(find.byType(CheckboxMenuButton).at(1));
+    await tester.pumpAndSettle();
+    for (var i = 2; i < 6; i++) {
+      expect(find.text('Action $i'), findsOneWidget);
+    }
+    expect(store.shownPrios, {0});
+    await tester.tap(find.byType(CheckboxMenuButton).at(5));
+    await tester.pumpAndSettle();
+    expect(find.text('Action 0'), findsNothing);
+    await tester.tap(find.byType(CheckboxMenuButton).at(5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CheckboxMenuButton).at(1));
+    await tester.pumpAndSettle();
+    expect(find.text('Action 2'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('dans To do, les cases du filtre choisissent ce qui se voit', (tester) async {
     tester.view.physicalSize = const Size(1200, 4000);
     tester.view.devicePixelRatio = 3;
@@ -107,7 +142,7 @@ void main() {
     await tester.tap(find.text('Aucun'));
     await tester.pumpAndSettle();
     expect(find.text('Coche une priorité dans le filtre.'), findsOneWidget);
-    await tester.tap(find.text('Tout'));
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Tout'));
     await tester.pumpAndSettle();
     expect([find.text('Tâche urgente').evaluate().length, find.text('Tâche lointaine').evaluate().length], [1, 1]);
     // Un appui à côté referme le menu, et ne replie pas la boîte qui se trouve dessous.

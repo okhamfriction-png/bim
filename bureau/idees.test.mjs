@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { archiveVideos, advance, appendIdea, archiveIdea, restoreIdea, suggestions, instructions, ideas } from './src/lib/idees.js';
+const day='2026-12-24';
+test('ordre priorité, effort, et stabilité des données',()=>{
+ const t={meta:{idees:[{texte:'C',priorite:2},{texte:'B',priorite:0,effort:3},{texte:'A',priorite:0,effort:1},{texte:'D',priorite:3}]}};
+ const original=JSON.stringify(t);
+ assert.deepEqual(suggestions(t).slice(0,3).map(i=>i.texte),['A','B','C']);
+ assert.equal(JSON.stringify(t),original);
+});
+test('seule l’idée choisie est archivée, même hors du top trois',()=>{
+ const t={note:'Texte\n💡 Scène',meta:{compte:'prises'}};
+ for(const text of ['Scène','B','C','D'])assert.ok(appendIdea(t,text));
+ assert.equal(appendIdea(t,' Scène '),false);
+ assert.equal(appendIdea(t,' '),false);
+ t.meta.idees[0].etat='prevue';
+ advance(t,day,false,true);
+ assert.equal(suggestions(t).length,4);
+ assert.equal(archiveIdea(t,'D',day),true);
+ assert.equal(archiveIdea(t,'D',day),false);
+ assert.equal(archiveIdea(t,'inconnue',day),false);
+ assert.equal(instructions(t),'Texte');
+ advance(t,day,true,true);
+ assert.equal(suggestions(t).length,3);
+ assert.equal(ideas(t)[3].etat,'faite');
+ advance(t,day,true,false);
+ assert.equal(suggestions(t).length,4);
+ archiveIdea(t,'Scène',day);
+ restoreIdea(t,'Scène');
+ assert.equal(ideas(t)[0].etat,'prevue');
+});
+test('face cam, sélection multiple, contrôle et annulation',()=>{
+ const t={meta:{formatIdees:'face',compte:'vidéos'}};
+ for(const text of ['A','B','C']) appendIdea(t,text);
+ assert.equal(archiveVideos(t,['A','A'],day),false);
+ assert.equal(archiveVideos(t,['A','D'],day),false);
+ assert.equal(archiveVideos(t,['A','C'],day),true);
+ assert.deepEqual(suggestions(t).map(i=>i.texte),['B']);
+ advance(t,day,true,false);
+ assert.equal(suggestions(t).length,3);
+});
