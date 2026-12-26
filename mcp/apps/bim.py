@@ -222,6 +222,12 @@ def trouve_sub(t, numero):
     return subs(t)[numero - 1]
 
 
+def pas_video(t):
+    """Une vidéo suit Publier : son titre, son texte et ses étapes ne se changent pas d'ici."""
+    if bim.video_of(t):
+        raise ValueError(f"« {t['title']} » suit Publier : ses étapes, son titre et son texte se changent là-bas.")
+
+
 def regle(t):
     """Toutes cochées : la tâche est faite. Une case décochée : elle redevient à faire."""
     if not subs(t):
@@ -420,6 +426,8 @@ def declare(serveur, journalise):
             statut_tache: a_faire (rouvrir), terminee (clore) ou archivee (clore et ranger aux archives).
         """
         def fn(doc, t):
+            if titre is not None or description is not None or statut_tache is not None:
+                pas_video(t)
             if titre is not None:
                 if not titre.strip():
                     raise ValueError("Le titre ne peut pas être vide.")
@@ -482,6 +490,7 @@ def declare(serveur, journalise):
             raise ValueError("Il faut un titre, et un nombre entre 1 et 50.")
 
         def fn(doc, t):
+            pas_video(t)
             s = titre.strip()
             t.setdefault("subs", []).extend(
                 {"title": s if nombre == 1 else f"{s} ({i}/{nombre})", "done": False} for i in range(1, nombre + 1))
@@ -498,6 +507,7 @@ def declare(serveur, journalise):
             cochee: faux pour décocher.
         """
         def fn(doc, t):
+            pas_video(t)
             s = trouve_sub(t, numero)
             s["done"] = cochee
             if cochee:

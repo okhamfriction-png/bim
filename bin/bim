@@ -6,6 +6,7 @@
   bim rm <début du titre ou de l'identifiant>
   bim list
   bim idee <id ou format> "Sujet" [--prevoir]
+  bim video --fichier etat.json  une vidéo de Publier : son étape, telle que Publier la donne (voir cmd_video)
   bim done <début du titre ou de l'identifiant>
   bim courses [article…]        sans article : voir la liste ; avec : les ajouter
   bim courses --pris <article>  cocher un article
@@ -168,6 +169,12 @@ def cat(t):
     return d if d in DOMAINS else ("Mission" if d == "Travail" else "Personnel")
 
 
+def video_of(t):
+    """Ce que Publier a dit de cette vidéo (`meta.video`) ; {} pour toute autre tâche."""
+    v = (t.get("meta") or {}).get("video")
+    return v if isinstance(v, dict) else {}
+
+
 def order(t):
     return (t.get("priority", 2), DOMAINS.index(cat(t)), t.get("rank", 0))
 
@@ -177,12 +184,12 @@ def new_id():
 
 
 def new_task(doc, title, domain="Personnel", priority=2, note="", links=None, source="",
-             call=False, sprint=None, tid=None):
-    """Ajoute une tâche au document ; None si une tâche ouverte porte déjà ce titre."""
+             call=False, sprint=None, tid=None, homonyme=False):
+    """Ajoute une tâche au document ; None si une tâche ouverte porte déjà ce titre (sauf `homonyme`)."""
     tasks = doc.setdefault("tasks", [])
     title = title.strip()
     for t in tasks:
-        if is_open(t) and t["title"].strip().lower() == title.lower():
+        if not homonyme and is_open(t) and t["title"].strip().lower() == title.lower():
             return None
     t = {
         "id": tid or new_id(),
@@ -255,6 +262,8 @@ def cmd_done(a):
         if len(hits) != 1:
             return hits
         t = hits[0]
+        if video_of(t):
+            raise BimError(f"« {t['title']} » suit Publier : valide son étape là-bas.")
         t["doneAt"] = t["updatedAt"] = now_ms()
         t["status"] = "done"
         return hits
@@ -376,7 +385,8 @@ def cmd_script(a):
     writes = bool(times or new or whole or a.titre)
 
     def fn(doc):
-        live = [t for t in doc.get("tasks", []) if not t.get("deleted") and t.get("status") != "dropped"]
+        live = [t for t in doc.get("tasks", [])
+                if not t.get("deleted") and t.get("status") != "dropped" and not video_of(t)]
         hits = [t for t in live if t["id"].startswith(key) or t["title"].lower().startswith(key)]
         if not hits:
             # L'ancien nom marche encore : « 3 vidéos d'actu tech » s'appelle « Vidéos d'actu ».
@@ -626,6 +636,143 @@ def cmd_idee(a):
     print(" · ".join(change(fn, "Bim : idée liée à une tâche")))
 
 
+# ---- Les vidéos : une tâche par script de Publier, qui en commande les étapes ----
+
+FORMATS_VIDEO = ("youtube", "short")
+
+
+def lire_video(brut):
+    """L'état envoyé par Publier, vérifié et rangé ; BimError avec un message lisible s'il ne va pas."""
+    def non(message):
+        raise BimError(f"Vidéo refusée : {message}")
+
+    if not isinstance(brut, dict):
+        non("le fichier doit contenir un objet JSON.")
+    texte = lambda k: " ".join(str(brut.get(k) or "").split())
+    v = {"id": texte("id"), "format": texte("format"), "titre": texte("titre"), "etat": texte("etat"),
+         "sous_texte": texte("sous_texte"), "idee": str(brut.get("idee") or "").strip(),
+         "script": str(brut.get("script") or "").strip(), "priorite": brut.get("priorite"), "etapes": []}
+    for k in ("id", "titre", "etat"):
+        if not v[k]:
+            non(f"il manque « {k} ».")
+    if v["format"] not in FORMATS_VIDEO:
+        non(f"format inconnu « {v['format']} » (youtube ou short).")
+    if v["priorite"] is not None and (type(v["priorite"]) is not int or v["priorite"] not in PRIO):
+        non("la priorité va de 0 à 3.")
+    etapes = brut.get("etapes")
+    if not isinstance(etapes, list) or not etapes:
+        non("il manque les étapes.")
+    for e in etapes:
+        nom = " ".join(str(e.get("nom") or "").split()) if isinstance(e, dict) else ""
+        if not nom or not isinstance(e.get("faite"), bool):
+            non("chaque étape a un « nom », et « faite » à true ou false.")
+        le = None
+        if e["faite"] and e.get("le"):
+            try:
+                le = int(datetime.datetime.fromisoformat(re.sub(r"[zZ]$", "+00:00", str(e["le"]))).timestamp() * 1000)
+            except ValueError:
+                non(f"date illisible pour l'étape « {nom} » : {e['le']}")
+        v["etapes"].append({"nom": nom, "faite": e["faite"], "le": le})
+    if len({e["nom"] for e in v["etapes"]}) != len(v["etapes"]):
+        non("deux étapes portent le même nom.")
+    return v
+
+
+def _lier_idee(doc, ident, voulue):
+    """L'idée devenue vidéo quitte les idées ; `voulue` vide : elle y revient, telle qu'elle était.
+
+    Elle passe en « faite » avec le numéro de sa vidéo : une appli qui ne connaît pas les vidéos la cache aussi.
+    """
+    cle, touchee = lambda s: " ".join(str(s or "").split()).casefold(), False
+    for t in doc.get("tasks", []):
+        if t.get("deleted"):
+            continue
+        for i in (t.get("meta") or {}).get("idees") or []:
+            sienne, attendue = i.get("video") == ident, bool(voulue) and cle(i.get("texte")) == cle(voulue)
+            if sienne and not attendue:
+                i["etat"] = i.pop("avantArchive", None) or "reserve"
+                del i["video"]
+            elif attendue and not sienne and i.get("etat") != "faite":
+                i["avantArchive"], i["etat"], i["video"] = i.get("etat") or "reserve", "faite", ident
+            else:
+                continue
+            t["updatedAt"], touchee = now_ms(), True
+    return touchee
+
+
+def poser_video(doc, v):
+    """Met la tâche d'une vidéo dans l'état donné ; renvoie (tâche ou None, ce qui s'est passé).
+
+    Rejouer le même état ne change rien. Chaque étape est une sous-tâche : cochée, elle compte pour un point, le
+    jour où Publier l'a validée ; décochée, le point s'en va. Une vidéo supprimée dans Bim n'est jamais recréée.
+    """
+    rangee = v["etat"] == "archive"
+    t = next((t for t in doc.get("tasks", []) if video_of(t).get("id") == v["id"]), None)
+    if t and t.get("deleted"):
+        return t, "supprimee"
+    if not t and rangee:
+        return None, "absente"
+    neuve = t is None
+    if neuve:
+        t = new_task(doc, v["titre"], "Contenu", 2 if v["priorite"] is None else v["priorite"], source="Publier",
+                     homonyme=True)
+    avant = json.dumps(t, sort_keys=True)
+
+    dates = {s.get("title"): s.get("doneAt") for s in t.get("subs") or [] if s.get("done")}
+    subs = [{"title": e["nom"], "done": e["faite"],
+             **({"doneAt": e["le"] or dates.get(e["nom"]) or now_ms()} if e["faite"] else {})} for e in v["etapes"]]
+    finie = all(s["done"] for s in subs)
+    connue = video_of(t)
+    fiche = {"id": v["id"], "format": v["format"], "etat": v["etat"], "maj": connue.get("maj", 0)}
+    if v["sous_texte"]:
+        fiche["sousTexte"] = v["sous_texte"]
+    if v["idee"] or connue.get("idee"):
+        fiche["idee"] = v["idee"] or connue["idee"]
+    # La priorité de Publier ne vaut que si elle change là-bas : celle que Marouane règle dans Bim reste.
+    if v["priorite"] is not None:
+        fiche["priorite"] = v["priorite"]
+        if v["priorite"] != connue.get("priorite", t.get("priority")):
+            t["priority"] = v["priorite"]
+    elif "priorite" in connue:
+        fiche["priorite"] = connue["priorite"]
+    t.update(title=v["titre"], subs=subs, note=v["script"] if v["format"] == "short" else "",
+             status="done" if finie else ("dropped" if rangee else "todo"),
+             doneAt=max(s["doneAt"] for s in subs) if finie else None)
+    if finie and rangee:
+        t["archived"] = True
+    elif not finie and t.get("archived"):
+        t["archived"] = False
+    t["meta"] = {**(t.get("meta") or {}), "type": "video", "video": fiche}
+    idee = _lier_idee(doc, v["id"], "" if rangee and not finie else fiche.get("idee", ""))
+    if neuve or json.dumps(t, sort_keys=True) != avant:
+        t["updatedAt"] = fiche["maj"] = now_ms()
+        return t, "creee" if neuve else "maj"
+    return t, "maj" if idee else "identique"
+
+
+def cmd_video(a):
+    """bim video --fichier etat.json — l'état complet d'une vidéo, donné par Publier.
+
+      {"id": "S-0002", "format": "youtube" | "short", "titre": "…", "etat": "a_tourner",
+       "etapes": [{"cle": "ecriture", "nom": "Écriture", "faite": true, "le": "2026-12-26T12:01:15Z"}, …],
+       "sous_texte": "…", "idee": "texte exact de l'idée", "script": "short seulement", "priorite": 0 à 3}
+
+    Les quatre dernières clés sont facultatives. Répond une ligne : l'id de la tâche, puis ce qui s'est passé —
+    creee, maj, identique, supprimee (retirée à la main dans Bim : pas recréée) ou absente (rangée sans avoir jamais
+    été dans Bim ; l'id est alors « - »). Toute autre fin est une erreur : code 1, rien n'est enregistré.
+    """
+    try:
+        with open(os.path.expanduser(a.fichier), encoding="utf-8") as f:
+            brut = json.load(f)
+    except OSError as e:
+        raise BimError(f"Fichier illisible : {e.strerror or e}")
+    except ValueError as e:
+        raise BimError(f"Ce n'est pas du JSON : {e}")
+    v = lire_video(brut)
+    t, fait = change(lambda doc: poser_video(doc, v), f"bim : vidéo {v['id']} · {v['etat']}")
+    print(f"{t['id'] if t else '-'} {fait} « {v['titre']} »")
+
+
 def main():
     p = argparse.ArgumentParser(prog="bim", description="Tâches de Bim")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -649,6 +796,9 @@ def main():
     idea.add_argument("texte")
     idea.add_argument("--prevoir", action="store_true", help="choisir pour la prochaine séance")
     idea.set_defaults(fn=cmd_idee)
+    vi = sub.add_parser("video", help="poser l'état d'une vidéo de Publier : ses étapes, son titre, son idée")
+    vi.add_argument("--fichier", required=True, help="fichier JSON : l'état complet de la vidéo")
+    vi.set_defaults(fn=cmd_video)
     sub.add_parser("list", help="voir les tâches").set_defaults(fn=cmd_list)
     d = sub.add_parser("done", help="terminer une tâche")
     d.add_argument("key")

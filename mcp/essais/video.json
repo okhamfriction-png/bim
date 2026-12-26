@@ -1,0 +1,165 @@
+{
+ "version": 1,
+ "schedule": {},
+ "tasks": [
+  {
+   "id": "t0",
+   "title": "YouTube long",
+   "domain": "Contenu",
+   "priority": 1,
+   "status": "todo",
+   "updatedAt": 5,
+   "meta": {
+    "formatIdees": "youtube",
+    "idees": [
+     {
+      "texte": "Pilote — Pourquoi je suis allé voir son nombre d'abonnés.\nCommencer par les 400 abonnés.",
+      "etat": "faite",
+      "resume": "Mes abonnés",
+      "avantArchive": "prevue",
+      "video": "S-0002"
+     },
+     {
+      "texte": "Autre idée",
+      "etat": "reserve"
+     }
+    ]
+   },
+   "createdAt": 1
+  },
+  {
+   "id": "t1",
+   "title": "Pourquoi je compare mes abonnés",
+   "note": "",
+   "links": [],
+   "domain": "Contenu",
+   "priority": 2,
+   "source": "Publier",
+   "rank": 1,
+   "status": "todo",
+   "createdAt": 1,
+   "updatedAt": 5,
+   "doneAt": null,
+   "pickedOn": null,
+   "call": false,
+   "sprint": null,
+   "deleted": false,
+   "subs": [
+    {
+     "title": "Écriture",
+     "done": true,
+     "doneAt": 1797854400000
+    },
+    {
+     "title": "Tournage",
+     "done": true,
+     "doneAt": 1797940800000
+    },
+    {
+     "title": "Plans Higgsfield",
+     "done": false
+    },
+    {
+     "title": "Montage",
+     "done": false
+    }
+   ],
+   "meta": {
+    "type": "video",
+    "video": {
+     "id": "S-0002",
+     "format": "youtube",
+     "etat": "plans",
+     "maj": 5,
+     "sousTexte": "Le pilote de la chaîne",
+     "idee": "Pilote — Pourquoi je suis allé voir son nombre d'abonnés.\nCommencer par les 400 abonnés."
+    }
+   }
+  },
+  {
+   "id": "t2",
+   "title": "Après bonjour, je dis quoi ?",
+   "note": "Le texte du short",
+   "links": [],
+   "domain": "Contenu",
+   "priority": 2,
+   "source": "Publier",
+   "rank": 2,
+   "status": "done",
+   "createdAt": 1,
+   "updatedAt": 5,
+   "doneAt": 1797940800000,
+   "pickedOn": null,
+   "call": false,
+   "sprint": null,
+   "deleted": false,
+   "subs": [
+    {
+     "title": "Écriture",
+     "done": true,
+     "doneAt": 1797854400000
+    },
+    {
+     "title": "Tournage",
+     "done": true,
+     "doneAt": 1797940800000
+    }
+   ],
+   "meta": {
+    "type": "video",
+    "video": {
+     "id": "S-0003",
+     "format": "short",
+     "etat": "traite",
+     "maj": 5
+    }
+   }
+  },
+  {
+   "id": "t3",
+   "title": "Rangée en route",
+   "note": "",
+   "links": [],
+   "domain": "Contenu",
+   "priority": 2,
+   "source": "Publier",
+   "rank": 3,
+   "status": "dropped",
+   "createdAt": 1,
+   "updatedAt": 5,
+   "doneAt": null,
+   "pickedOn": null,
+   "call": false,
+   "sprint": null,
+   "deleted": false,
+   "subs": [
+    {
+     "title": "Écriture",
+     "done": true,
+     "doneAt": 1797854400000
+    },
+    {
+     "title": "Tournage",
+     "done": false
+    },
+    {
+     "title": "Plans Higgsfield",
+     "done": false
+    },
+    {
+     "title": "Montage",
+     "done": false
+    }
+   ],
+   "meta": {
+    "type": "video",
+    "video": {
+     "id": "S-0004",
+     "format": "youtube",
+     "etat": "archive",
+     "maj": 5
+    }
+   }
+  }
+ ]
+}
