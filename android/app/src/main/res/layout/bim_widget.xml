@@ -38,12 +38,17 @@
         android:layout_weight="4"
         android:orientation="vertical">
         <!-- Les points de la semaine, en tête : la même pastille verte que dans l'appli,
-             le nombre puis le ballon. -->
+             le nombre puis le ballon. À côté, les médailles des séries, tant qu'il y a la place. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
         <TextView
             android:id="@+id/score"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="6dp"
             android:background="@drawable/bim_w_pts"
             android:maxLines="1"
             android:paddingStart="14dp"
@@ -53,6 +58,19 @@
             android:textColor="#FF16A34A"
             android:textSize="24sp"
             android:textStyle="bold" />
+        <TextView
+            android:id="@+id/series"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/bim_widget_ink"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+        </LinearLayout>
         <TextView
             android:id="@+id/t1"
             android:layout_width="match_parent"

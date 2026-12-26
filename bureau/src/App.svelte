@@ -7,6 +7,7 @@
   import Kpi from './lib/Kpi.svelte';
   import Sante from './lib/Sante.svelte';
   import Panier from './lib/Panier.svelte';
+  import RangFete from './lib/RangFete.svelte';
   import Jour from './lib/Jour.svelte';
   import Ajout from './lib/Ajout.svelte';
   import { appear } from './lib/motion.js';
@@ -246,6 +247,7 @@
   </div>
 {/if}
 <Panier />
+<RangFete />
 
 <style>
   .app { height: 100%; display: flex; flex-direction: column; }

@@ -22,6 +22,7 @@
   import Video from './Video.svelte';
   import { fromPublier } from './video.js';
   import Note from './Note.svelte';
+  import Rangs from './Rangs.svelte';
   import Sante7 from './Sante7.svelte';
   import Bloc from './Bloc.svelte';
 
@@ -169,6 +170,8 @@
 </script>
 
 <div class="scroll">
+  <!-- Les séries d'au moins sept jours, en évidence -->
+  <Rangs />
   <!-- 1. L'agenda du jour : les créneaux, puis les rappels du jour -->
   <section class="card">
     <div class="top"><b>🕒 Agenda du jour</b><span class="count">{lines.length} créneau{lines.length > 1 ? 'x' : ''}{reminders.length ? ` · ${reminders.length} rappel${reminders.length > 1 ? 's' : ''}` : ''}</span></div>

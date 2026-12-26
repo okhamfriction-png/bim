@@ -2,6 +2,7 @@
   // Section « Santé » du tableau de bord (lib/sante.dart, SanteKpiView).
   import { santeKpi } from './kpi.js';
   import { HEALTH } from './store.svelte.js';
+  import SeriesListe from './SeriesListe.svelte';
 
   const k = $derived(santeKpi());
   const KEYS = HEALTH;
@@ -25,10 +26,7 @@
 
 <div class="box">
   <h4>Séries <small>Jours tenus d'affilée</small></h4>
-  <div class="grid three head"><span></span><span>En cours</span><span>Meilleure</span></div>
-  {#each KEYS as [key, name, color]}
-    <div class="grid three"><span style="color: {color}; font-weight: 800">{name}</span><b>{k.streak[key]} j</b><b>{k.best[key]} j</b></div>
-  {/each}
+  <SeriesListe />
 </div>
 
 <div class="box">

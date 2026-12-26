@@ -1,0 +1,23 @@
+{
+  "_": "Séries et rangs : lu par test/series_test.dart et bureau/series.test.mjs. `faits` : jours tenus, un jour ou « du..au ». `rates` : jours dits ratés. `jours` : jours attendus (1 = lundi). Le 26 décembre 2026 est un samedi.",
+  "auj": "2026-12-26",
+  "cas": [
+    { "nom": "rien de tenu", "faits": [], "attendu": [0, false, 0], "rang": null },
+    { "nom": "trois jours, aujourd'hui pas encore rempli", "faits": ["2026-12-23..2026-12-25"], "attendu": [3, false, 3], "rang": null },
+    { "nom": "sept jours : Bronze", "faits": ["2026-12-19..2026-12-25"], "attendu": [7, false, 7], "rang": "Bronze" },
+    { "nom": "six jours, ce n'est pas encore un rang", "faits": ["2026-12-20..2026-12-25"], "attendu": [6, false, 6], "rang": null },
+    { "nom": "aujourd'hui déjà coché compte", "faits": ["2026-12-20..2026-12-26"], "attendu": [7, false, 7], "rang": "Bronze" },
+    { "nom": "la veille pas encore cochée : la série attend", "faits": ["2026-12-11..2026-12-24"], "attendu": [14, true, 14], "rang": "Argent" },
+    { "nom": "la veille oubliée, aujourd'hui coché : elle attend, sans compter la veille", "faits": ["2026-12-11..2026-12-24", "2026-12-26"], "attendu": [15, true, 15], "rang": "Argent" },
+    { "nom": "deux jours vides : c'est fini, le record reste", "faits": ["2026-12-01..2026-12-23"], "attendu": [0, false, 23], "rang": null },
+    { "nom": "la veille dite ratée casse tout de suite", "faits": ["2026-12-11..2026-12-24", "2026-12-26"], "rates": ["2026-12-25"], "attendu": [1, false, 14], "rang": null },
+    { "nom": "repartie de zéro : seule la dernière compte", "faits": ["2026-12-01..2026-12-15", "2026-12-17..2026-12-25"], "attendu": [9, false, 15], "rang": "Bronze" },
+    { "nom": "trois semaines : Or", "faits": ["2026-12-05..2026-12-25"], "attendu": [21, false, 21], "rang": "Or" },
+    { "nom": "un mois, par-dessus le changement d'heure et de mois : Platine", "auj": "2026-11-20", "faits": ["2026-10-21..2026-11-19"], "attendu": [30, false, 30], "rang": "Platine" },
+    { "nom": "un an : Légende", "faits": ["2025-12-26..2026-12-25"], "attendu": [365, false, 365], "rang": "Légende" },
+    { "nom": "mardi, jeudi, samedi : une semaine tenue, samedi pas encore fait", "jours": [2, 4, 6], "faits": ["2026-12-15", "2026-12-17", "2026-12-19", "2026-12-22", "2026-12-24"], "attendu": [10, false, 10], "rang": "Bronze" },
+    { "nom": "un jeudi manqué remet à zéro", "jours": [2, 4, 6], "faits": ["2026-12-15", "2026-12-19", "2026-12-22", "2026-12-24"], "attendu": [6, false, 6], "rang": null },
+    { "nom": "le samedi seulement, une fois : pas de rang pour une seule coche", "jours": [6], "faits": ["2026-12-19"], "attendu": [1, false, 1], "rang": null },
+    { "nom": "avant la date de départ, rien n'est attendu", "depuis": "2026-12-20", "faits": ["2026-12-18", "2026-12-20..2026-12-25"], "attendu": [6, false, 6], "rang": null }
+  ]
+}

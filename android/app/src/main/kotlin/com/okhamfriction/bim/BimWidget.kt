@@ -98,6 +98,21 @@ class BimWidget : AppWidgetProvider() {
                 views.setViewVisibility(R.id.score, View.VISIBLE)
             }
 
+            // À côté : les médailles des séries, « 🥈🧠 17 j ». Une série n'y reste que le temps où elle
+            // tient à coup sûr : au-delà, il faut rouvrir l'appli pour savoir.
+            val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+            val medals = data?.optJSONArray("series")?.let { l ->
+                (0 until l.length()).mapNotNull { l.optJSONObject(it) }
+                    .filter { it.optString("f") >= today }
+                    .map { m ->
+                        val goal = healthLook.firstOrNull { it.first == m.optString("k") }?.second
+                            ?: typeLook(m.optString("ty")).first
+                        "${m.optString("r")}$goal\u00A0${m.optInt("j")}\u00A0j"
+                    }
+            }.orEmpty()
+            views.setTextViewText(R.id.series, medals.joinToString("   "))
+            views.setViewVisibility(R.id.series, if (medals.isEmpty()) View.GONE else View.VISIBLE)
+
             // Gauche : Today en entier, puis le To do, dont on ne voit que les priorités choisies
             // (P0 d'office, comme dans l'appli). Ce qui est fait n'y est plus.
             val prios = WidgetPrefs.prios(context)

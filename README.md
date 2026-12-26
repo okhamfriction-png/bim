@@ -54,6 +54,16 @@ vidéo retirée dans Bim n'est pas recréée.
 Les trois langages relisent les mêmes données, `mcp/essais/video.json` : `python3 -B mcp/essais/video_test.py`,
 `node --test bureau/video.test.mjs`, `flutter test`.
 
+## Séries et rangs
+
+Un objectif tenu sans en rater un gagne un rang : Bronze à 7 jours, Argent à 2 semaines, Or à 3, Platine à 1 mois,
+Diamant à 2, Maître à 3, Champion à 6, Légende à 1 an. Les objectifs sont les cinq cases Santé et les tâches qui
+reviennent certains jours de la semaine (seuls ces jours comptent). La veille se coche encore le lendemain : la série
+attend, puis repart de zéro. Rien n'est enregistré, tout se relit des jours cochés.
+
+Le calcul existe en deux langages, `lib/series.dart` et `bureau/src/lib/series.js`, et passe les mêmes cas,
+`mcp/essais/series.json` : `flutter test`, `node --test bureau/series.test.mjs`.
+
 ## Installer sur Android
 
 Télécharge l'APK : https://github.com/okhamfriction-png/bim/releases/latest/download/bim.apk

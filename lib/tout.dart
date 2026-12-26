@@ -16,6 +16,7 @@ import 'idees.dart';
 import 'liaison.dart';
 import 'models.dart';
 import 'rappels.dart';
+import 'rangs.dart';
 import 'sante.dart';
 import 'screens.dart';
 import 'store.dart';
@@ -486,6 +487,7 @@ class ToutScreen extends StatelessWidget {
         children: const [
           _NotLinked(),
           _CutQuestion(),
+          RangsBande(),
           _Agenda(),
           _Journee(),
           SanteSept(),

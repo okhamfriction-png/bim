@@ -2,7 +2,7 @@
 // et des clôtures. Rien n'est enregistré ici.
 import {
   app, kindOf, catOf, parked, repeats, valueBetween, pointsBetween, firstPointAt, kidsWeek,
-  record, counts, countUnit, mondayOf, addDays, dateOf, PRIO, prioOf, ymd, health, healthDays, HEALTH,
+  record, counts, countUnit, mondayOf, addDays, PRIO, prioOf, ymd, health, HEALTH,
 } from './store.svelte.js';
 
 const DAY = 86400000;
@@ -123,14 +123,14 @@ export function kpi(weeks, back = 0) {
   return k;
 }
 
-/** Section « Santé » : jours tenus par semaine sur 8 semaines, séries, croisement avec la rue. */
+/** Section « Santé » : jours tenus par semaine sur 8 semaines, croisement avec la rue. */
 export function santeKpi() {
   const weeks = 8;
   const today = new Date(app.now);
   today.setHours(0, 0, 0, 0);
   const m0 = mondayOf(today);
   const keys = HEALTH.map(([x]) => x);
-  const k = { mondays: [], by: Object.fromEntries(keys.map((x) => [x, []])), every: [], streak: {}, best: {} };
+  const k = { mondays: [], by: Object.fromEntries(keys.map((x) => [x, []])), every: [] };
   for (let i = weeks - 1; i >= 0; i--) {
     const mo = addDays(m0, -7 * i);
     k.mondays.push(mo);
@@ -147,22 +147,6 @@ export function santeKpi() {
     }
     for (const x of keys) k.by[x].push(n[x]);
     k.every.push(c);
-  }
-  const all = healthDays();
-  for (const key of keys) {
-    // En cours : on remonte depuis aujourd'hui (ou hier si aujourd'hui n'est pas renseigné).
-    let d = health(ymd(today), key) === null ? addDays(today, -1) : today;
-    let n = 0;
-    while (health(ymd(d), key) === true) { n++; d = addDays(d, -1); }
-    k.streak[key] = n;
-    let top = 0, run = 0;
-    if (all.length) {
-      for (let x = dateOf(all[0]); x <= today; x = addDays(x, 1)) {
-        run = health(ymd(x), key) === true ? run + 1 : 0;
-        top = Math.max(top, run);
-      }
-    }
-    k.best[key] = top;
   }
   // Approches notées par jour (le jour où le bloc de rue a été coché).
   const rue = {};

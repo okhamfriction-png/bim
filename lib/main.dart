@@ -8,6 +8,7 @@ import 'courses.dart';
 import 'google.dart';
 import 'kpi.dart';
 import 'panier.dart';
+import 'rangs.dart';
 import 'liaison.dart';
 import 'liaison_code.dart';
 import 'notes.dart';
@@ -272,6 +273,7 @@ class _ShellState extends State<Shell> {
             ),
           ),
           const Positioned.fill(child: PanierOverlay()),
+          const Positioned.fill(child: RangFete()),
           ]),
         ),
         // Les quatre vues et le « + » : des icônes qui survolent l'écran, les mêmes qu'au bureau.

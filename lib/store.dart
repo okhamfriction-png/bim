@@ -12,6 +12,7 @@ import 'google.dart';
 import 'jours.dart';
 import 'models.dart';
 import 'notifs.dart';
+import 'series.dart';
 import 'types.dart';
 
 final store = Store();
@@ -1063,6 +1064,18 @@ class Store extends ChangeNotifier {
               }
           ],
           'days': days,
+          // Les médailles, comme en tête de l'ordre du jour. `f` : le dernier jour où elles tiennent à
+          // coup sûr, pour que le widget n'affiche pas une série perdue si l'appli reste fermée.
+          'series': [
+            for (final o in objectifs())
+              if (o.rang != null)
+                {
+                  'r': o.rang!.emoji,
+                  if (o.sante) 'k': o.type else 'ty': o.type,
+                  'j': o.jours,
+                  'f': serieJusqua(o.serie, DateTime(now.year, now.month, now.day)),
+                }
+          ],
           // La santé, case par case (0, 1 ou 2 paniers), d'hier et d'aujourd'hui : le widget montre
           // la veille du jour où il s'affiche, même si l'appli n'a pas été rouverte depuis minuit.
           'sante': {

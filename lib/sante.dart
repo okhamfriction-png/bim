@@ -1,11 +1,10 @@
 // Santé du jour : cinq cases par jour, comptées à part des points de la semaine. Chaque case vaut
 // un panier au premier appui, deux au deuxième.
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'models.dart';
+import 'rangs.dart';
 import 'store.dart';
 import 'ui.dart';
 
@@ -14,7 +13,7 @@ const santeP = Color(0xFF22C55E); // physique
 const santeM = Color(0xFF8B5CF6); // mentale
 // Colonnes : (clé, libellé, couleur, icône en tête de colonne, règle à tenir).
 // La règle s'affiche quand on touche l'icône.
-const _keys = [
+const santeKeys = [
   ('p', 'Santé physique', santeP, Icons.favorite_rounded,
       'Macros tenues sur la journée : ce qui était prévu, rien de plus.'),
   ('m', 'Santé mentale', santeM, Icons.psychology_rounded,
@@ -164,7 +163,7 @@ class _SantePanelState extends State<SantePanel> {
         child: PanelHead('Santé du jour',
             icon: Icons.spa_rounded,
             color: santeP,
-            count: 'Santé : $total/${7 * healthMax * _keys.length}',
+            count: 'Santé : $total/${7 * healthMax * santeKeys.length}',
             trailing: Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
                 color: p.sub)),
       ),
@@ -202,7 +201,7 @@ class _SantePanelState extends State<SantePanel> {
           padding: const EdgeInsets.fromLTRB(14, 8, 8, 6),
           child: Row(children: [
             const SizedBox(width: 62),
-            for (final k in _keys)
+            for (final k in santeKeys)
               Expanded(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
@@ -231,7 +230,7 @@ class _SantePanelState extends State<SantePanel> {
                             fontWeight: now ? FontWeight.w900 : FontWeight.w600,
                             color: p.ink)),
                   ),
-                  for (final k in _keys)
+                  for (final k in santeKeys)
                     Expanded(
                       child: _Box(
                           store.healthLevel(d, k.$1),
@@ -256,25 +255,23 @@ class _SantePanelState extends State<SantePanel> {
 class SanteKpi {
   static const weeks = 8;
   final List<DateTime> mondays = [];
-  final Map<String, List<int>> by = {for (final k in _keys) k.$1: []}; // jours tenus par semaine
+  final Map<String, List<int>> by = {for (final k in santeKeys) k.$1: []}; // jours tenus par semaine
   final List<int> all = []; // jours où toutes les cases sont tenues
-  final Map<String, int> streak = {}, best = {}; // série en cours et meilleure série, par case
   // Approches de rue les jours « mentale tenue » et « pas tenue » : (jours, moyenne).
   (int, double) rueHeld = (0, 0), rueMissed = (0, 0);
 
   SanteKpi() {
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
     final m0 = Schedule.mondayOf(now);
     for (var i = weeks - 1; i >= 0; i--) {
       final mo = _plus(m0, -7 * i);
       mondays.add(mo);
-      final n = {for (final k in _keys) k.$1: 0};
+      final n = {for (final k in santeKeys) k.$1: 0};
       var c = 0;
       for (var j = 0; j < 7; j++) {
         final d = ymd(_plus(mo, j));
         var every = true;
-        for (final k in _keys) {
+        for (final k in santeKeys) {
           if (store.health(d, k.$1) == true) {
             n[k.$1] = n[k.$1]! + 1;
           } else {
@@ -283,33 +280,10 @@ class SanteKpi {
         }
         if (every) c++;
       }
-      for (final k in _keys) {
+      for (final k in santeKeys) {
         by[k.$1]!.add(n[k.$1]!);
       }
       all.add(c);
-    }
-    final days = [
-      for (final e in store.schedule.events)
-        if (e['sante'] is String && e['deleted'] != true) e['sante'] as String
-    ]..sort();
-    for (final key in _keys) {
-      final k = key.$1;
-      // En cours : on remonte depuis aujourd'hui (ou hier si aujourd'hui n'est pas renseigné).
-      var d = store.health(ymd(today), k) == null ? _plus(today, -1) : today;
-      var n = 0;
-      while (store.health(ymd(d), k) == true) {
-        n++;
-        d = _plus(d, -1);
-      }
-      streak[k] = n;
-      var top = 0, run = 0;
-      if (days.isNotEmpty) {
-        for (var x = dateOf(days.first); !x.isAfter(today); x = _plus(x, 1)) {
-          run = store.health(ymd(x), k) == true ? run + 1 : 0;
-          top = max(top, run);
-        }
-      }
-      best[k] = top;
     }
     // Approches notées par jour (le jour où le bloc de rue a été coché).
     final rue = <String, int>{};
@@ -341,7 +315,6 @@ class SanteKpiView extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     final k = SanteKpi();
-    String j(int n) => '$n j';
     Widget cell(String s, {Color? color, bool bold = true, TextAlign align = TextAlign.center}) =>
         Text(s,
             textAlign: align,
@@ -372,30 +345,20 @@ class SanteKpiView extends StatelessWidget {
         children: [
           row([
             cell('Sem.', color: p.sub, align: TextAlign.left),
-            for (final x in _keys) Tooltip(message: x.$2, child: Icon(x.$4, size: 19, color: x.$3)),
+            for (final x in santeKeys) Tooltip(message: x.$2, child: Icon(x.$4, size: 19, color: x.$3)),
             cell('Tous', color: p.sub),
           ]),
           for (var i = SanteKpi.weeks - 1; i >= 0; i--)
             row([
               cell('${k.mondays[i].day}/${k.mondays[i].month}',
                   bold: i == SanteKpi.weeks - 1, align: TextAlign.left),
-              for (final x in _keys) cell('${k.by[x.$1]![i]}'),
+              for (final x in santeKeys) cell('${k.by[x.$1]![i]}'),
               cell('${k.all[i]}'),
             ], bg: i == SanteKpi.weeks - 1 ? santeColor.withValues(alpha: .08) : null),
         ],
       ),
-      Panel(header: const PanelHead('Séries', subtitle: 'Jours tenus d\'affilée'), children: [
-        row([
-          const SizedBox(),
-          cell('En cours', color: p.sub),
-          cell('Meilleure', color: p.sub),
-        ]),
-        for (final x in _keys)
-          row([
-            cell(x.$2, color: x.$3, align: TextAlign.left),
-            cell(j(k.streak[x.$1]!)),
-            cell(j(k.best[x.$1]!)),
-          ]),
+      const Panel(header: PanelHead('Séries', subtitle: 'Jours tenus d\'affilée'), children: [
+        SeriesListe(padding: EdgeInsets.symmetric(horizontal: 14)),
       ]),
       Panel(
         header: const PanelHead('Santé sur 8 semaines', subtitle: 'Jours tenus par semaine'),
@@ -405,14 +368,14 @@ class SanteKpiView extends StatelessWidget {
             child: SizedBox(
                 height: 160,
                 child: CustomPaint(
-                    painter: _Lines([for (final x in _keys) k.by[x.$1]!],
-                        [for (final x in _keys) x.$3],
+                    painter: _Lines([for (final x in santeKeys) k.by[x.$1]!],
+                        [for (final x in santeKeys) x.$3],
                         [for (final mo in k.mondays) '${mo.day}/${mo.month}'], p))),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
             child: Wrap(spacing: 14, runSpacing: 4, children: [
-              for (final x in _keys)
+              for (final x in santeKeys)
                 Row(mainAxisSize: MainAxisSize.min, children: [
                   Container(
                       width: 10,
@@ -530,9 +493,10 @@ class _SanteSeptState extends State<SanteSept> {
     final n = DateTime.now();
     final today = DateTime(n.year, n.month, n.day);
     final days = [for (var i = open ? 6 : 1; i >= 0; i--) _plus(today, -i)];
+    final series = seriesSante();
     var held = 0;
     for (final d in days) {
-      for (final k in _keys) {
+      for (final k in santeKeys) {
         held += store.healthLevel(ymd(d), k.$1);
       }
     }
@@ -544,21 +508,26 @@ class _SanteSeptState extends State<SanteSept> {
         child: PanelHead(open ? 'Santé · 7 derniers jours' : 'Santé',
             icon: Icons.spa_rounded,
             color: santeP,
-            count: '$held/${days.length * healthMax * _keys.length}',
+            count: '$held/${days.length * healthMax * santeKeys.length}',
             trailing: Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
                 size: 22, color: p.sub)),
       ),
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 8, 4),
+          padding: const EdgeInsets.fromLTRB(14, 8, 8, 2),
           child: Row(children: [
             const SizedBox(width: 62),
-            for (final k in _keys)
+            for (final k in santeKeys)
               Expanded(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => _rule(context, k),
-                  child: Tooltip(message: k.$2, child: Icon(k.$4, size: 23, color: k.$3)),
+                  child: Tooltip(
+                      message: k.$2,
+                      child: Column(children: [
+                        Icon(k.$4, size: 23, color: k.$3),
+                        SerieCourte(series[k.$1]),
+                      ])),
                 ),
               ),
           ]),
@@ -594,7 +563,7 @@ class _SanteSeptState extends State<SanteSept> {
                             color: p.ink)),
                   ),
                 ),
-                for (final k in _keys)
+                for (final k in santeKeys)
                   Expanded(
                     child: _Box(store.healthLevel(d, k.$1), k.$3, () {
                       HapticFeedback.selectionClick();

@@ -101,7 +101,7 @@
   .future { opacity: .35; }
   .box { width: 30px; height: 30px; border-radius: 9px; border: 2px solid var(--line); font-weight: 900; font-size: 16px; line-height: 1; }
   .box:disabled { cursor: default; }
-  .box { display: grid; place-items: center; padding: 0; background: none; color: var(--c);
+  .box { display: grid; place-items: center; margin: 0 auto; padding: 0; background: none; color: var(--c);
           transition: background-color .22s ease-out, border-color .22s ease-out; }
   .box.one { background: color-mix(in srgb, var(--c) 18%, transparent); border-color: var(--c); }
   .box.two { background: var(--c); border-color: var(--c); color: #fff; }

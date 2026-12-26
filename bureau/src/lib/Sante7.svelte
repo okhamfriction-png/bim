@@ -10,6 +10,10 @@
   // un clic donne un panier, un deuxième en donne deux.
   import { app, ymd, addDays, health, healthLevel, cycleHealth, HEALTH_MAX, HEALTH } from './store.svelte.js';
 
+  import { objectifs } from './series.js';
+
+  // Sous chaque icône : la série en cours, dès deux jours. Aux couleurs du rang ensuite.
+  const series = $derived(Object.fromEntries(objectifs().filter((o) => o.sante).map((o) => [o.sante, o])));
   const SHORT = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'];
   const today = $derived(new Date(new Date(app.now).setHours(0, 0, 0, 0)));
   // Replié, on voit hier et aujourd'hui ; un clic sur l'en-tête ouvre les sept jours.
@@ -32,7 +36,8 @@
   <div class="line head">
     <span></span>
     {#each HEALTH as [k, name, , icon]}
-      <button class="ico" title={name} aria-label="{name} : la règle" onclick={() => (rule = rule === k ? null : k)}>{icon}</button>
+      <button class="ico" title={name} aria-label="{name} : la règle" onclick={() => (rule = rule === k ? null : k)}>{icon}
+        <small style="color: {series[k].attend ? 'var(--sub)' : (series[k].rang?.a ?? series[k].color)}">{series[k].jours > 1 ? `${series[k].jours} j` : ''}</small></button>
     {/each}
   </div>
   {#if rule}
@@ -70,6 +75,7 @@
   .line .day { text-align: left; font-weight: 600; }
   .head { padding-top: 8px; }
   .ico { font-size: 21px; line-height: 1; background: none; border: none; padding: 0; cursor: pointer; }
+  .ico small { display: block; height: 15px; margin-top: 2px; font-size: 11.5px; font-weight: 900; line-height: 15px; }
   .rule { display: flex; gap: 10px; align-items: flex-start; text-align: left; width: 100%; padding: 9px 14px;
           font-size: 13.5px; line-height: 1.35; background: color-mix(in srgb, var(--c) 12%, transparent);
           border: none; border-left: 3px solid var(--c); color: inherit; cursor: pointer; }
@@ -78,7 +84,7 @@
   .now .day, .hier .day { font-weight: 900; }
   .now .day { font-size: 12.5px; }
   .box { width: 30px; height: 30px; border-radius: 9px; border: 2px solid var(--line); font-weight: 900; font-size: 16px; line-height: 1; cursor: pointer; }
-  .box { display: grid; place-items: center; padding: 0; background: none; color: var(--c);
+  .box { display: grid; place-items: center; margin: 0 auto; padding: 0; background: none; color: var(--c);
           transition: background-color .22s ease-out, border-color .22s ease-out; }
   .box.one { background: color-mix(in srgb, var(--c) 18%, transparent); border-color: var(--c); }
   .box.two { background: var(--c); border-color: var(--c); color: #fff; }
