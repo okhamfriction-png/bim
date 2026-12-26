@@ -1,0 +1,67 @@
+// Les idées suivent leur tâche. Les garder hors de subs évite de plafonner
+// le compteur vidéo et de les effacer au changement de journée.
+export const formats = {
+  story: '📱 Story', micro: '🎤 Micro-trottoir', jeu: '🎭 Impro et défis',
+  face: '🎬 Face caméra', youtube: '▶️ YouTube', montage: '✂️ Montage'
+};
+export const ideas = t => t.meta?.idees ?? [];
+export function appendIdea(t, text) {
+  const texte = text.trim().replace(/\s+/g,' ');
+  if (!texte || ideas(t).some(i => i.texte === texte)) return false;
+  t.meta = {...t.meta, idees: [...ideas(t), {texte, etat:'reserve'}]};
+  return true;
+}
+// Les anciens choix restent un indice de priorité, jamais une validation automatique.
+function score(i) {
+  const subject = ideaTitle(i);
+  const priority = i.priorite ?? (i.etat === 'prevue' ? 0 :
+    /atelier|impro|peur|oser|rencontre|compliment|conversation|bonjour|soirée|regard|blanc/i.test(subject) ? 1 : 2);
+  const effort = i.effort ?? (/100 |plusieurs sorties|montage|vérifier/i.test(i.texte) ? 3 :
+    /personnages|complice|switch|rejoue/i.test(i.texte) ? 2 : 1);
+  return priority * 10 + effort;
+}
+export function suggestions(t) {
+  return ideas(t).filter(i => i.etat !== 'faite').sort((a,b) => score(a)-score(b));
+}
+export const faceCam = t => t?.meta?.formatIdees === 'face' && !!t.meta.compte;
+export function archiveVideos(t, texts, day) {
+  const choices = new Set(texts);
+  const available = new Set(suggestions(t).map(i=>i.texte));
+  if (!choices.size || choices.size !== texts.length || texts.some(x=>!available.has(x))) return false;
+  for (const x of choices) archiveIdea(t,x,day);
+  return true;
+}
+export function archiveIdea(t, text, day) {
+  if (!text || !suggestions(t).some(i=>i.texte===text)) return false;
+  t.meta = {...t.meta, idees:ideas(t).map(i => i.texte === text
+    ? {...i, etat:'faite', avantArchive:i.etat, realiseeLe:day} : i)};
+  return true;
+}
+export function restoreIdea(t, text) {
+  t.meta = {...t.meta, idees:ideas(t).map(i=>{
+    if (i.texte!==text || i.etat!=='faite') return i;
+    const {realiseeLe, avantArchive, ...rest} = i;
+    return {...rest, etat:avantArchive ?? 'reserve'};
+  })};
+}
+// Rouvrir la tâche restaure le choix du jour. Une correction de compteur ne change rien.
+export function advance(t, day, before, done) {
+  if (before && !done) {
+    for (const item of ideas(t).filter(i => i.realiseeLe === day)) restoreIdea(t,item.texte);
+  }
+}
+// Les clients 2.14 lisent les propositions dans la note de la tâche.
+export function instructions(t) {
+  const legacy = new Set(ideas(t).map(i => '💡 '+i.texte));
+  const note = t.note ?? '';
+  return (faceCam(t) ? note.replace('Saisis le nombre de prises tournées. Une seule idée avance, même avec plusieurs prises.', 'Coche les vidéos réalisées. Une vidéo = un point.') : note).split('\n').filter(l => !legacy.has(l)).join('\n').trim();
+}
+
+export function ideaTitle(i) {
+  if (i.resume) return i.resume;
+  const line = i.texte.split(/(?<=[.!?])\s| — |\n/)[0];
+  return line.length > 58 ? line.slice(0,55).trimEnd()+'…' : line;
+}
+export function dailyTitle(t, day) {
+  return t.meta?.titresJour?.[day.getDay() || 7] || t.title;
+}

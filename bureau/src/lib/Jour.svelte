@@ -1,4 +1,7 @@
 <script>
+  import Fiche from './Fiche.svelte';
+  import Idees from './Idees.svelte';
+  import { dailyTitle, instructions, suggestions, archiveIdea, archiveVideos } from './idees.js';
   // L'ordre du jour, côté bureau : l'agenda du jour (créneaux, événements Google, rappels), puis
   // Today (à faire aujourd'hui) et To do (à faire à terme), deux boîtes qui se referment, puis la
   // santé repliée sur la journée. On ajoute par les deux icônes en bas à droite (Ajout.svelte). Même ordre et mêmes couleurs que sur le téléphone (lib/tout.dart).
@@ -53,7 +56,8 @@
   // du jour, cochés ou non.
   const reminders = $derived(remindersNow());
   let { said = () => {} } = $props(); // le message court en bas de l'écran
-  let counting = $state(null); // la tâche dont on saisit le compte du jour
+  let countingId = $state(null);
+  const counting = $derived(app.doc.tasks.find(t=>!t.deleted && t.id===countingId)); // la tâche dont on saisit le compte du jour
   let openSubs = $state(new Set()); // les sous-tâches dont le texte est déplié
   // Tout se remplit à la main : `writing` nomme les textes en cours d'écriture (ceux d'une
   // tâche, « id| », ou d'une sous-tâche, « id|titre »), `editing` la tâche dont on ouvre la fiche.
@@ -76,11 +80,35 @@
 
   // Cocher : d'un geste si la tâche dit juste oui ou non, par la fenêtre si elle compte.
   // Ce qui est fait quitte la liste : on le dit, avec de quoi revenir dessus aussitôt.
+  let library = $state(false);
+  let picking = $state(null);
+  let pickedText = $state(null);
   function tick(t) {
-    if (counts(t) && !isDone(t)) return (counting = t);
+    if (!isDone(t) && suggestions(t).length) {
+      picking = t.id;
+      return;
+    }
+    finish(t,null);
+  }
+  function finish(t,text) {
+    picking = null;
     const was = isDone(t);
+    if (Array.isArray(text)) {
+      if (was || !archiveVideos(t,text,ymd(now))) return;
+      const day = now;
+      const before = countOn(t,day);
+      setCount(t,text.length,day);
+      said(t.title+' · '+text.length+' pt'+(text.length>1?'s':''),()=>setCount(t,before,day));
+      return;
+    }
+    if (!was && counts(t)) {
+      pickedText = text;
+      countingId = t.id;
+      return;
+    }
+    if (!was && text && !archiveIdea(t,text,ymd(now))) return;
     toggleDone(t);
-    if (!was && isDone(t)) said(`Fait : ${t.title}`, () => toggleDone(t));
+    if (!was && isDone(t)) said('Fait · '+t.title, () => toggleDone(t));
   }
   // Une sous-tâche : la dernière cochée termine la tâche, qui part elle aussi.
   function tickSub(t, s) {
@@ -89,14 +117,17 @@
     if (!was && isDone(t)) said(`Fait : ${t.title}`, () => toggleSub(t, s));
   }
 
-  // Le filtre du To do : une case par priorité. P0 seule au départ, puis ce qu'il a coché.
-  let filtering = $state(false); // le menu du filtre est-il ouvert ?
-  const shows = (p) => app.ui.todoPrios.includes(p);
-  function showPrios(l) {
-    app.ui.todoPrios = l;
+  let filtering = $state('');
+  function choose(key, values) {
+    app.ui[key] = values;
+    if (key === 'todayPrios' && values.length === PRIO.length) app.ui.todayKinds = [0, 1];
     saveUi();
   }
-  const flipPrio = (p) => showPrios(shows(p) ? app.ui.todoPrios.filter((x) => x !== p) : [...app.ui.todoPrios, p].sort());
+  function toggle(key, value) {
+    const values = app.ui[key];
+    app.ui[key] = values.includes(value) ? values.filter(v => v !== value) : [...values, value].sort();
+    saveUi();
+  }
   /** « P0 », « P1 et P2 », « P0, P1 et P3 ». */
   const prioList = (l) => [...new Set(l)].sort().map((p) => PRIO[p]).join(', ').replace(/, (?=[^,]*$)/, ' et ');
   function rank(t, p) {
@@ -108,13 +139,16 @@
 
   // Ce qui reste à faire, en deux boîtes. Today : aujourd'hui. To do : à terme. Ce qui est coché
   // n'y est plus : c'est dans l'historique.
-  const all = $derived(todayTasks(now));
+  const all = $derived(todayTasks(now).filter(t => !t.meta?.apercuIdees));
   const today = $derived(all.filter((t) => !stays(t)));
+  const visible = $derived(today.filter(t => app.ui.todayPrios.includes(prioOf(t)) &&
+    app.ui.todayKinds.includes(Number(repeats(t)))).sort((a,b)=>prioOf(a)-prioOf(b)));
   const later = $derived(all.filter(stays));
-  const picked = $derived(later.filter((t) => shows(prioOf(t))));
+  const picked = $derived(later.filter(t => app.ui.todoPrios.includes(prioOf(t))));
   const boxes = $derived([
-    { key: 'today', name: '☀️ Today', tasks: today,
-      empty: history(now).length ? "Tout est fait pour aujourd'hui." : "Rien de prévu aujourd'hui." },
+    { key: 'today', name: '☀️ Today', tasks: visible,
+      empty: today.length ? 'Aucune tâche avec ces filtres. Choisis Tout pour les revoir.' :
+        history(now).length ? "Tout est fait pour aujourd'hui." : "Rien de prévu aujourd'hui." },
     { key: 'todo', name: '✅ To do', tasks: picked,
       // Rien à montrer, mais des tâches cachées par le filtre : on le dit.
       empty: !later.length ? 'Rien en attente.' : !app.ui.todoPrios.length ? 'Coche une priorité dans le filtre.'
@@ -172,38 +206,51 @@
 
   <!-- 2. Today, puis To do : deux boîtes, chacune se referme d'un clic sur son en-tête -->
   {#each boxes as b (b.key)}
-  <section class="card" class:loose={filtering && b.key === 'todo'}>
+  {@const pool = b.key === 'today' ? today : later}
+  {@const key = b.key + 'Prios'}
+  {@const caption = b.key === 'today' ? 'Filtrer Today' : 'Filtrer par priorité'}
+  <section class="card" class:loose={filtering === b.key}>
     <div class="top">
       <button class="name" onclick={() => fold(b.key)} aria-expanded={!folded(b.key)} title={folded(b.key) ? 'Ouvrir' : 'Refermer'}>
-        <b>{b.name}</b><span class="count">{b.tasks.length}</span>
+        <b>{b.name}</b><span class="count">{b.tasks.length}{pool.length > b.tasks.length ? '/'+pool.length : ''}</span>
       </button>
       {#if b.key === 'today'}
+        <button class="library" onclick={()=>library=true} aria-label="Idées" title="Toutes les idées et archives">💡 <span>Idées</span></button>
         <!-- L'historique : tout ce qui a quitté la liste, jour par jour. -->
         <button class="tool" onclick={() => (past = true)} title="Historique" aria-label="Historique">🕘</button>
-      {:else}
+      {/if}
         <div class="filter">
-          <button class="tool" class:hides={picked.length < later.length} onclick={() => (filtering = !filtering)}
-            aria-expanded={filtering} title="Filtrer par priorité" aria-label="Filtrer par priorité">
+          <button class="tool" class:hides={b.tasks.length < pool.length} onclick={() => (filtering = filtering === b.key ? '' : b.key)}
+            aria-expanded={filtering === b.key} title={caption} aria-label={caption}>
             <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M3 5h18l-7 8.5V20l-4-2v-4.5z" /></svg>
           </button>
-          {#if filtering}
-            <button class="veil" onclick={() => (filtering = false)} aria-label="Fermer le filtre"></button>
+          {#if filtering === b.key}
+            <button class="veil" onclick={() => (filtering = '')} aria-label="Fermer le filtre"></button>
             <div class="menu">
               <!-- Tout ou rien, d'un clic. -->
               <div class="allno">
-                <button onclick={() => showPrios(PRIO.map((_, p) => p))}>Tout</button>
-                <button onclick={() => showPrios([])}>Aucun</button>
+                <button onclick={() => choose(key, PRIO.map((_, p) => p))}>Tout</button>
+                <button onclick={() => choose(key, [])}>Aucun</button>
               </div>
               {#each PRIO as name, p}
                 <label>
-                  <input type="checkbox" checked={shows(p)} onchange={() => flipPrio(p)} />
+                  <input type="checkbox" checked={app.ui[key].includes(p)} onchange={() => toggle(key,p)} />
                   <span class="p" class:p0={p === 0} style="--c: var(--p{p})">{name}</span>
-                  <span class="n">{later.filter((t) => prioOf(t) === p).length}</span>
+                  <span class="n">{pool.filter((t) => prioOf(t) === p).length}</span>
                 </label>
               {/each}
+              {#if b.key === 'today'}
+                <hr />
+                {#each ['◆ Ponctuelles', '↻ Récurrentes'] as name, i}
+                  <label><input type="checkbox" checked={app.ui.todayKinds.includes(i)} onchange={() => toggle('todayKinds',i)}/>
+                    {name}<span class="n">{pool.filter(t=>Number(repeats(t))===i).length}</span>
+                  </label>
+                {/each}
+              {/if}
             </div>
           {/if}
         </div>
+      {#if b.key === 'todo'}
         <button class="tool" onclick={() => (legend = !legend)} title="Les types" aria-label="Les types">🎨</button>
       {/if}
       <button class="tool chev" onclick={() => fold(b.key)} aria-label={folded(b.key) ? 'Ouvrir' : 'Refermer'}>{folded(b.key) ? '▾' : '▴'}</button>
@@ -218,14 +265,24 @@
     {/if}
     {#if !b.tasks.length}<p class="vide">{b.empty}</p>{/if}
     {#each b.tasks as t (t.id)}
+      {@render row(t, b.key)}
+    {/each}
+    {/if}
+  </section>
+
+  {/each}
+  {#snippet row(t, box)}
       {@const k = typeOf(t)}
       {@const fini = isDone(t)}
       <div class="row task" class:fini>
         <button class="check" style="--c: {typeColor(k)}" onclick={() => tick(t)}
           aria-label={fini ? 'Rouvrir' : 'Terminer'}>{fini ? '●' : '○'}</button>
+        {#if !fini && suggestions(t).length}
+          <button class="bulb" aria-label={'Idées · '+t.title} onclick={()=>tick(t)}>💡</button>
+        {/if}
         <button class="line" onclick={() => (open = open === t.id ? null : t.id)}>
-          <span class="dot" style="--c: {typeColor(k)}">{typeIcon(k)}</span>
-          <span class="lbl">{t.title}</span>
+          {#if fini || !suggestions(t).length}<span class="dot" style="--c: {typeColor(k)}">{typeIcon(k)}</span>{/if}
+          <span class="lbl">{dailyTitle(t, now)}</span>
           {#if runs(t)}
             {@const days = daysLeft(t)}
             <span class="dead" class:red={days <= 1} class:warn={days > 1 && days <= 7}>
@@ -233,10 +290,10 @@
             </span>
           {/if}
           {#if counts(t)}<span class="when">{countOn(t, now)}{countGoal(t) ? `/${countGoal(t)}` : ''}</span>{/if}
-          {#if repeats(t)}<span class="when" title="Elle revient {repeatLabel(t)}">↻</span>{/if}
+          {#if repeats(t)}<span class="when" title="Elle revient {repeatLabel(t)}">↻</span>{:else}<span class="when" title="Ponctuelle" aria-label="Ponctuelle">◆</span>{/if}
           {#if (t.subs ?? []).length && !counts(t)}<span class="when">{subsDoneOn(t, now)}/{(t.subs ?? []).length}</span>{/if}
           <!-- Plusieurs priorités à la fois : chaque ligne dit la sienne. -->
-          {#if b.key === 'todo' && app.ui.todoPrios.length > 1}<span class="p" class:p0={prioOf(t) === 0} style="--c: var(--p{prioOf(t)})">{PRIO[prioOf(t)]}</span>{/if}
+          <span class="p" class:p0={prioOf(t) === 0} style="--c: var(--p{prioOf(t)})">{PRIO[prioOf(t)]}</span>
         </button>
       </div>
       {#if open === t.id && editing === t.id}
@@ -244,21 +301,18 @@
         <div class="body"><Task {t} bare drag={false} onclose={() => (editing = null)} /></div>
       {:else if open === t.id}
         <div class="body">
+          {#if t.meta?.formatIdees && !fini}<Fiche task={t}/>{/if}
           <!-- Qui elle est, en pastilles : son type, son rythme, d'où elle vient. -->
           <div class="chips">
             <span class="chip tint" style="--c: {typeColor(k)}">{typeIcon(k)} {typeName(k)}</span>
             {#if repeats(t)}<span class="chip">↻ {cap(repeatLabel(t))}</span>{/if}
-            {#if t.source}<span class="chip">💬 {t.source}</span>{/if}
+
           </div>
-          <!-- Dans To do, sa priorité se change d'un clic : la ligne prend aussitôt sa place, et s'en va si
-               le filtre ne la montre pas. -->
-          {#if stays(t)}
             <div class="prios">
               {#each PRIO as name, p}
                 <button class:on={prioOf(t) === p} style="--c: var(--p{p})" aria-pressed={prioOf(t) === p} onclick={() => rank(t, p)}>{name}</button>
               {/each}
             </div>
-          {/if}
           <!-- Ce que la tâche porte elle-même : le script du jour, son hook, sa description. -->
           {#if writing === t.id + '|'}
             <Textes {t} onclose={() => wrote('', false)} />
@@ -297,7 +351,7 @@
             <h4>{label}</h4>
             <Note text={String(t.meta[key])} />
           {/each}
-          {#if t.note}<Note text={t.note} />{/if}
+          {#if (!t.meta?.formatIdees || fini) && instructions(t)}<Note text={instructions(t)} />{/if}
           {#if repeats(t) || counts(t)}<p class="sect">🗓️ Cette semaine</p>{/if}
           {#if repeats(t)}
             {@const mon = mondayOf(now)}
@@ -320,7 +374,7 @@
             </p>
           {/if}
           {#if counts(t)}
-            <button class="count" onclick={() => (counting = t)}>
+            <button class="count" onclick={() => tick(t)}>
               <b># {countSay(t, countOn(t, now))}{countGoal(t) ? ` sur ${countGoal(t)}` : ''} aujourd'hui</b> <u style="color: {typeColor(k)}">Modifier</u>
             </button>
           {/if}
@@ -341,17 +395,20 @@
           </div>
         </div>
       {/if}
-    {/each}
-    {/if}
-  </section>
-  {/each}
-
-  <!-- 3. La santé, repliée sur la journée -->
+  {/snippet}
   <Sante7 />
 </div>
 
+{#if library}<Idees close={()=>library=false}/>{/if}
+{#if picking}
+  {@const target = app.doc.tasks.find(t=>t.id===picking && !t.deleted)}
+  {#if target && !isDone(target)}
+    <Idees task={target} close={()=>picking=null} choose={text=>finish(target,text)}/>
+  {/if}
+{/if}
 {#if counting}
-  <Compte task={counting} day={now} close={() => (counting = null)}
+  <Compte task={counting} day={now} close={() => {countingId = null; pickedText = null}}
+    beforeSave={(t,n)=> !n || !pickedText || (!isDone(t) && archiveIdea(t,pickedText,ymd(now)))}
     done={(t, before) => said(`Fait : ${t.title}`, () => setCount(t, before))} />
 {/if}
 {#if past}<Historique close={() => (past = false)} />{/if}
@@ -359,6 +416,17 @@
 {#if block}{#key block}<Bloc id={block.id} orig={block.orig} close={() => (block = null)} {said} />{/key}{/if}
 
 <style>
+  .top .library{display:flex;align-items:center;gap:3px;flex:none;margin-right:auto;padding:7px 9px;border-radius:12px;border:1px solid #dca52775;background:#fbbf241a;color:var(--ink);font:inherit;font-weight:700;font-size:13px;cursor:pointer;min-height:36px}
+  .top:has(.library) .name{flex:0 0 auto;gap:5px}
+  @media(max-width:365px){.top .library span{display:none}}
+  @media(max-width:390px){.card div.top{padding:5px 3px;gap:2px}.top .tool{padding:6px}}
+
+  .bulb {background:none;border:0;padding:0;min-width:30px;min-height:40px;font-size:17px;cursor:pointer}
+
+  .task .lbl {font-size:14px;font-weight:600}
+  .menu hr {border:none;border-top:1px solid var(--line)}
+  @media(max-width:480px){.row.task .line{gap:6px}.row.task + .body{padding:10px 12px}.menu label{min-height:40px}}
+
   .refus { display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 14px; font-size: 13.5px; border-top: 1px solid var(--line); }
   .refus span { flex: 1; }
   .refus button { font-size: 18px; color: var(--sub); padding: 0 8px; }

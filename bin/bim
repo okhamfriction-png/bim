@@ -5,6 +5,7 @@
           [--note "descriptif" | --note-file script.md] [--link URL]… [--file video.mp4]…
   bim rm <début du titre ou de l'identifiant>
   bim list
+  bim idee <id ou format> "Sujet" [--prevoir]
   bim done <début du titre ou de l'identifiant>
   bim courses [article…]        sans article : voir la liste ; avec : les ajouter
   bim courses --pris <article>  cocher un article
@@ -592,6 +593,39 @@ def cmd_rappel(a):
               + (f"  {e['tel']}" if e.get("tel") else ""))
 
 
+def cmd_idee(a):
+    texte = " ".join(a.texte.split())
+    if not texte:
+        raise SystemExit("Idée vide.")
+
+    def fn(doc):
+        tasks = [t for t in doc['tasks'] if is_open(t)]
+        matches = [t for t in tasks if t['id'] == a.key]
+        if not matches:
+            matches = [t for t in tasks if (t.get('meta') or {}).get('formatIdees') == a.key]
+        if len(matches) != 1:
+            raise SystemExit("Précise l’id de la tâche avec bim list. " +
+                             ", ".join(t['id'] + " " + t['title'] for t in matches))
+        task = matches[0]
+        meta = task.setdefault("meta", {})
+        items = meta.setdefault("idees", [])
+        idea = next((i for i in items if i['texte'] == texte), None)
+        if idea is None:
+            idea = {"texte": texte, "etat": "reserve"}
+            items.append(idea)
+        elif not a.prevoir or idea['etat'] == 'prevue':
+            return "Déjà enregistrée", task['title']
+        if a.prevoir:
+            items.remove(idea)
+            items.append(idea)
+            idea.pop('realiseeLe', None)
+            idea['etat'] = 'prevue'
+        task['updatedAt'] = now_ms()
+        return ("Prévue" if a.prevoir else "En réserve"), task['title']
+
+    print(" · ".join(change(fn, "Bim : idée liée à une tâche")))
+
+
 def main():
     p = argparse.ArgumentParser(prog="bim", description="Tâches de Bim")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -610,6 +644,11 @@ def main():
                    help="vidéo ou image du Mac à envoyer avec la tâche (95 Mo max) ; répétable")
     a.add_argument("--source", default="")
     a.set_defaults(fn=cmd_add)
+    idea = sub.add_parser("idee", help="rattacher une idée à une tâche existante")
+    idea.add_argument("key", help="id ou format (story, micro, jeu, face, youtube, montage)")
+    idea.add_argument("texte")
+    idea.add_argument("--prevoir", action="store_true", help="choisir pour la prochaine séance")
+    idea.set_defaults(fn=cmd_idee)
     sub.add_parser("list", help="voir les tâches").set_defaults(fn=cmd_list)
     d = sub.add_parser("done", help="terminer une tâche")
     d.add_argument("key")

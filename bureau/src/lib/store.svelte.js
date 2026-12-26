@@ -1,3 +1,4 @@
+import { advance, faceCam } from './idees.js';
 // État de Bim sur le bureau : même fichier backlog.json que l'appli du téléphone
 // (dépôt GitHub privé), mêmes règles de fusion. Le bureau ne modifie que les tâches ;
 // l'agenda est lu tel quel. Seul réglage partagé qu'il écrit : le barème des points par type.
@@ -51,6 +52,8 @@ export const app = $state({
     lightFrom: 7, // et de retour en clair
     focus: 'jour', // la vue affichée : jour | agenda | notes | kpi
     agendaView: 'semaine', // jour | semaine
+    todayPrios: [0],
+    todayKinds: [0, 1],
     todoPrios: [0], // les priorités cochées dans le filtre du To do
     kpiPeriod: 'now', // la période du tableau de bord : now | last | 4 | 12
     ...read('bim.ui', {}),
@@ -390,6 +393,7 @@ function daySubs(t) {
   const now = new Date(app.now);
   const d = ymd(now);
   const n = subsDoneOn(t, now);
+  advance(t, d, doneDays(t).includes(d), counts(t) ? n > 0 : n === t.subs.length);
   const faits = doneDays(t).filter((x) => x !== d);
   if (counts(t) ? n > 0 : n === t.subs.length) faits.push(d);
   const meta = { ...(t.meta ?? {}), faits };
@@ -445,6 +449,7 @@ export function setCount(t, n, day = new Date(app.now), note = null) {
     return touch(t);
   }
   const d = ymd(day);
+  if (d === ymd(new Date(app.now))) advance(t, d, doneDays(t).includes(d), n > 0);
   const m = { ...(t.meta?.nombres ?? {}) };
   if (n <= 0) delete m[d];
   else m[d] = n;
@@ -601,6 +606,7 @@ export function toggleDone(t, day = new Date(app.now)) {
   const d = ymd(day);
   const faits = doneDays(t).slice();
   const i = faits.indexOf(d);
+  if (d === ymd(new Date(app.now))) advance(t, d, i >= 0, i < 0);
   let nombres = t.meta?.nombres;
   if (i >= 0) {
     faits.splice(i, 1);
@@ -688,7 +694,7 @@ export const pointsType = (t) => {
 export const typePoints = (k) => Number(sched().points?.types?.[k] ?? POINT_TYPES[k]?.[2] ?? 1);
 /** Points par unité réglés sur cette tâche-là ; null : ceux de son type. */
 export const ownPoints = (t) => (Number.isFinite(t.meta?.points) ? Number(t.meta.points) : null);
-export const unitPoints = (t) => Math.min(99, Math.max(0, ownPoints(t) ?? typePoints(pointsType(t))));
+export const unitPoints = (t) => faceCam(t) ? 1 : Math.min(99, Math.max(0, ownPoints(t) ?? typePoints(pointsType(t))));
 export function setOwnPoints(t, v) {
   t.meta ??= {};
   if (v == null) delete t.meta.points;
@@ -1172,11 +1178,13 @@ export function setPrio(t, p) {
   touch(t);
 }
 export function complete(t) {
+  advance(t, ymd(new Date(app.now)), t.status === "done", true);
   t.doneAt = Date.now();
   t.status = 'done';
   touch(t);
 }
 export function reopen(t) {
+  advance(t, ymd(new Date(app.now)), t.status === "done", false);
   t.archived = false;
   t.doneAt = null;
   t.status = 'todo';
@@ -1186,6 +1194,7 @@ export function reopen(t) {
 function settle(t) {
   if (!subs(t).length) return;
   const all = t.subs.every((s) => s.done);
+  advance(t, ymd(new Date(app.now)), t.status === "done", all);
   if (all && t.status !== 'done') {
     t.doneAt = Date.now();
     t.status = 'done';
