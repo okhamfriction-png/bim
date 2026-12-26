@@ -2,8 +2,9 @@
   // Écrire à la main ce qui se dit et ce qui se colle : les temps du script, le hook, la
   // description, et les champs du type (qui appeler, pourquoi). Pour une tâche — le
   // micro-trottoir du jour, la maxime — ou pour une de ses sous-tâches, une vidéo parmi trois.
+  import Icone from './Icone.svelte';
   import { schemeOf, hasScript, hookOptional, textsFrom, setTexts, FIELD_HINTS } from './store.svelte.js';
-  import { typeOf, typeColor, TYPE_FIELDS } from './types.js';
+  import { typeOf, taskColor, TYPE_FIELDS } from './types.js';
 
   let { t, s = null, onclose } = $props();
   const type = typeOf(t);
@@ -12,8 +13,8 @@
   // [clé, libellé, repère, lignes]
   const rows = [
     ...(scripted ? schemeOf(type).map(([k, label, icon]) => [k, label, icon, 2]) : []),
-    ...(scripted ? [['hook', 'Hook', '🔤', 1], ['description', 'Description', '📝', 3]] : []),
-    ...(!s ? (TYPE_FIELDS[type] ?? []).map(([k, label]) => [k, label, '✏️', k === 'qui' ? 1 : 2]) : []),
+    ...(scripted ? [['hook', 'Hook', 'title', 1], ['description', 'Description', 'edit_note', 3]] : []),
+    ...(!s ? (TYPE_FIELDS[type] ?? []).map(([k, label]) => [k, label, 'notes', k === 'qui' ? 1 : 2]) : []),
   ];
   const first = (k) =>
     k === 'hook' ? x.hook
@@ -36,19 +37,19 @@
   }
 </script>
 
-<form class="textes" style="--c: {typeColor(type)}" onsubmit={save}>
-  <b class="who">✏️ {s ? s.title : t.title}</b>
+<form class="textes" style="--c: {taskColor(t)}" onsubmit={save}>
+  <b class="who"><Icone k="edit" /> {s ? s.title : t.title}</b>
   {#each rows as [k, label, icon, lines]}
     {#if k === 'hook' && !hookShown}
       <button type="button" class="more" onclick={() => { hookShown = true; hookAsked = true; }}>＋ Hook</button>
     {:else if k === 'hook' && hookAsked}
       <label>
-        <span>{icon} {label}</span>
+        <span><Icone k={icon} /> {label}</span>
         <textarea rows={lines} bind:value={values[k]} placeholder={FIELD_HINTS[k] ?? ''} use:focus></textarea>
       </label>
     {:else}
       <label>
-        <span>{icon} {label}</span>
+        <span><Icone k={icon} /> {label}</span>
         <textarea rows={lines} bind:value={values[k]} placeholder={FIELD_HINTS[k] ?? ''}></textarea>
       </label>
     {/if}

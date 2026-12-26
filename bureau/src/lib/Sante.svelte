@@ -1,4 +1,5 @@
 <script>
+  import Icone from './Icone.svelte';
   import { scale } from 'svelte/transition';
   import { backOut } from 'svelte/easing';
   import { doux } from './motion.js';
@@ -44,7 +45,7 @@
 
 <div class="sante">
   <button class="top" onclick={() => (open = !open)} aria-expanded={open}>
-    <div><b>🌱 Santé du jour</b></div>
+    <div><b><Icone k="spa" c="#22c55e" /> Santé du jour</b></div>
     <span class="count">Santé : {score}/{7 * HEALTH_MAX * KEYS.length} {open ? '▾' : '▸'}</span>
   </button>
   <div class="nav">
@@ -55,11 +56,11 @@
     {/if}
     <button class="arrow" onclick={() => go(step)} disabled={!canNext} aria-label={open ? 'Semaine suivante' : 'Jour suivant'}>›</button>
   </div>
-  <div class="line head"><span></span>{#each KEYS as [k, name, , icon]}<button class="ico" title={name} aria-label="{name} : la règle" onclick={() => (rule = rule === k ? null : k)}>{icon}</button>{/each}</div>
+  <div class="line head"><span></span>{#each KEYS as [k, name, color, icon]}<button class="ico" title={name} aria-label="{name} : la règle" onclick={() => (rule = rule === k ? null : k)}><Icone k={icon} c={color} /></button>{/each}</div>
   {#if rule}
     {@const [, name, color, icon, text] = KEYS.find(([k]) => k === rule)}
     <button class="rule" style="--c: {color}" onclick={() => (rule = null)}>
-      <span>{icon}</span>
+      <span><Icone k={icon} c={color} /></span>
       <span><b>{name}</b> — {text}</span>
     </button>
   {/if}

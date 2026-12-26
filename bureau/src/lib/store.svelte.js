@@ -10,15 +10,14 @@ export const PRIO = ['P0', 'P1', 'P2', 'P3'];
 export const prioOf = (t) => Math.min(t.priority ?? 2, 3);
 export const LANES = ['Non négociable', 'Important', 'Si le temps', 'Petite tâche', 'Parking'];
 export const CATS = ['Mission', 'Contenu', 'Destiny', 'Personnel', 'Parking'];
-export const CAT_ICON = { Mission: '💼', Contenu: '🎬', Destiny: '🎭', Personnel: '📘', Parking: '🅿️' };
 export const KINDS = {
-  rue: { name: 'Rue', unit: 'blocs', icon: '🚶', coef: 3 },
-  paris: { name: 'Vidéo Paris', unit: 'vidéos', icon: '🎥', coef: 2 },
-  montee: { name: 'Vidéo montée', unit: 'vidéos', icon: '🎬', coef: 2 },
-  short: { name: 'Short', unit: 'shorts', icon: '📱', coef: 1 },
-  rangement: { name: 'Rangement', unit: 'jours', icon: '🗂️', coef: 1 },
-  recap: { name: 'Récap', unit: 'récaps', icon: '📋', coef: 3 },
-  echauffement: { name: 'Échauffement', unit: 'sprints', icon: '🔥', coef: 2 },
+  rue: { name: 'Rue', unit: 'blocs', coef: 3 },
+  paris: { name: 'Vidéo Paris', unit: 'vidéos', coef: 2 },
+  montee: { name: 'Vidéo montée', unit: 'vidéos', coef: 2 },
+  short: { name: 'Short', unit: 'shorts', coef: 1 },
+  rangement: { name: 'Rangement', unit: 'jours', coef: 1 },
+  recap: { name: 'Récap', unit: 'récaps', coef: 3 },
+  echauffement: { name: 'Échauffement', unit: 'sprints', coef: 2 },
 };
 /** Types payés une seule fois, quand la tâche entière est validée. */
 const WHOLE = new Set(['echauffement']);
@@ -133,7 +132,6 @@ export function kindOf(t) {
   if (s.startsWith('échauffement ·')) return 'echauffement';
   return '';
 }
-export const iconOf = (t) => (t.call ? '📞' : KINDS[kindOf(t)]?.icon ?? CAT_ICON[catOf(t)]);
 const subs = (t) => t.subs ?? [];
 export const whole = (t) => WHOLE.has(kindOf(t));
 // ---- Prise d'échauffement : secondes tenues avant le premier « euh », levier joué ou non ----
@@ -276,12 +274,12 @@ export function repeatLabel(t) {
 }
 
 // ---- Ce qui se dit et ce qui se colle : le script, le hook, la description ----
-// Les temps d'un script, par type de tâche : [clé, libellé, emoji]. Le dessin est le même
+// Les temps d'un script, par type de tâche : [clé, libellé, icône]. Le dessin est le même
 // partout — un début, un milieu, une fin — seuls les mots changent.
 export const SCRIPT_SCHEMES = {
-  video: [['accroche', 'Accroche', '⚡'], ['corps', 'Corps', '☰'], ['chute', 'Chute', '🏁']],
-  micro: [['question', 'Question', '❓'], ['relances', 'Relances', '💬']],
-  maxime: [['question', 'Question', '❓'], ['maxime', 'Maxime', '❝'], ['conclusion', 'Conclusion', '🏁']],
+  video: [['accroche', 'Accroche', 'bolt'], ['corps', 'Corps', 'notes'], ['chute', 'Chute', 'flag']],
+  micro: [['question', 'Question', 'help'], ['relances', 'Relances', 'forum']],
+  maxime: [['question', 'Question', 'help'], ['maxime', 'Maxime', 'format_quote'], ['conclusion', 'Conclusion', 'flag']],
 };
 export const schemeOf = (type) => SCRIPT_SCHEMES[type] ?? SCRIPT_SCHEMES.video;
 /** Vrai pour les types qui portent un script, un hook et une description. */
@@ -1002,11 +1000,11 @@ export function cycleHealth(day, k) {
 /** Colonnes de la santé du jour : [clé enregistrée, libellé, couleur, icône de la colonne]. */
 // [clé, libellé, couleur, icône, règle à tenir] — la règle s'affiche au clic sur l'icône.
 export const HEALTH = [
-  ['p', 'Santé physique', '#22c55e', '💚', 'Macros tenues sur la journée : ce qui était prévu, rien de plus.'],
-  ['m', 'Santé mentale', '#8b5cf6', '🧠', 'Main et bouche tenues toute la journée.'],
-  ['r', 'Réveil', '#f59e0b', '⏰', "Debout à l'heure prévue, sans repousser le réveil."],
-  ['l', 'Lecture', '#0ea5e9', '📖', 'Lire dans la journée, même quelques pages.'],
-  ['t', 'Téléphone', '#14b8a6', '📱', 'Téléphone tenu : pas de scroll sans raison, pas de téléphone au lit.'],
+  ['p', 'Santé physique', '#22c55e', 'physique', 'Macros tenues sur la journée : ce qui était prévu, rien de plus.'],
+  ['m', 'Santé mentale', '#8b5cf6', 'mentale', 'Main et bouche tenues toute la journée.'],
+  ['r', 'Réveil', '#f59e0b', 'reveil', "Debout à l'heure prévue, sans repousser le réveil."],
+  ['l', 'Lecture', '#0ea5e9', 'lecture', 'Lire dans la journée, même quelques pages.'],
+  ['t', 'Téléphone', '#14b8a6', 'telephone', 'Téléphone tenu : pas de scroll sans raison, pas de téléphone au lit.'],
 ];
 /** Paniers santé de la semaine du sprint, par colonne : 7 jours à 2 paniers, 14 au plus. */
 export function healthIn(sprint) {

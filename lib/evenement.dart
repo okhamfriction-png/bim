@@ -41,7 +41,7 @@ class _EventCard extends StatelessWidget {
     final waits = agendas.waits(e);
     final can = agendas.writes('${e['a']}') && '${e['u'] ?? ''}'.isNotEmpty && !waits;
     final g = eventGenre('${e['t']}');
-    final kind = reminderGenres[g.genre];
+    final look = eventLook('${e['t']}', agendas.colorOf('${e['a']}'));
     // Le lieu : une adresse s'ouvre dans Google Maps, un numéro s'appelle.
     final place = '${e['l'] ?? ''}'.trim();
     final tel = isPhone(place);
@@ -99,7 +99,7 @@ class _EventCard extends StatelessWidget {
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       Row(children: [
-        Icon(kind?.$3 ?? Icons.event_rounded, color: kind?.$4 ?? agendas.colorOf('${e['a']}'), size: 26),
+        Icon(look.$1, color: look.$2, size: 26),
         const SizedBox(width: 10),
         Expanded(
           child: Text(g.name,

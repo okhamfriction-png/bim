@@ -4,14 +4,14 @@
 import { app, ymd, addDays, dateOf, HEALTH } from './store.svelte.js';
 
 export const RANGS = [
-  { jours: 7, nom: 'Bronze', duree: '7 jours', icon: '🥉', a: '#b4632a', b: '#8a4518' },
-  { jours: 14, nom: 'Argent', duree: '2 semaines', icon: '🥈', a: '#718096', b: '#4a5568' },
-  { jours: 21, nom: 'Or', duree: '3 semaines', icon: '🥇', a: '#c27c0a', b: '#8f5200' },
-  { jours: 30, nom: 'Platine', duree: '1 mois', icon: '🏅', a: '#0d9488', b: '#0f5f5a' },
-  { jours: 60, nom: 'Diamant', duree: '2 mois', icon: '💎', a: '#0284c7', b: '#4338ca' },
-  { jours: 90, nom: 'Maître', duree: '3 mois', icon: '🛡️', a: '#9333ea', b: '#5b21b6' },
-  { jours: 180, nom: 'Champion', duree: '6 mois', icon: '🏆', a: '#e11d48', b: '#881337' },
-  { jours: 365, nom: 'Légende', duree: '1 an', icon: '👑', a: '#b45309', b: '#111827' },
+  { jours: 7, nom: 'Bronze', duree: '7 jours', icon: 'military_tech', a: '#b4632a', b: '#8a4518' },
+  { jours: 14, nom: 'Argent', duree: '2 semaines', icon: 'military_tech', a: '#718096', b: '#4a5568' },
+  { jours: 21, nom: 'Or', duree: '3 semaines', icon: 'military_tech', a: '#c27c0a', b: '#8f5200' },
+  { jours: 30, nom: 'Platine', duree: '1 mois', icon: 'workspace_premium', a: '#0d9488', b: '#0f5f5a' },
+  { jours: 60, nom: 'Diamant', duree: '2 mois', icon: 'diamond', a: '#0284c7', b: '#4338ca' },
+  { jours: 90, nom: 'Maître', duree: '3 mois', icon: 'shield', a: '#9333ea', b: '#5b21b6' },
+  { jours: 180, nom: 'Champion', duree: '6 mois', icon: 'emoji_events', a: '#e11d48', b: '#881337' },
+  { jours: 365, nom: 'Légende', duree: '1 an', icon: 'auto_awesome', a: '#b45309', b: '#111827' },
 ];
 /** La place du rang atteint avec ce nombre de jours ; -1 avant le premier. */
 export const rangIndex = (jours) => RANGS.findLastIndex((r) => jours >= r.jours);

@@ -1,5 +1,6 @@
 <script>
   // Les séries, une par ligne : en cours, puis ce qui reste avant le rang suivant. Dans la fiche et les KPI.
+  import Icone from './Icone.svelte';
   import { objectifs } from './series.js';
   const l = $derived(objectifs({ records: true }));
   const say = (o) => [
@@ -12,13 +13,13 @@
 
 {#each l as o (o.id)}
   <div class="serie">
-    <span class="ico" aria-hidden="true">{o.icon}</span>
+    <span class="ico" aria-hidden="true"><Icone k={o.icon} c={o.color} /></span>
     <div class="corps">
       <div class="haut"><span>{o.nom}</span><b class:zero={!o.jours}>{o.jours} j</b></div>
       {#if o.jours && o.prochain}<div class="barre"><i style="width: {(100 * o.jours) / o.prochain.jours}%; background: {o.prochain.a}"></i></div>{/if}
       <small>{say(o)}</small>
     </div>
-    <span class="medaille" title={o.rang?.nom}>{o.rang?.icon ?? ''}</span>
+    <span class="medaille" title={o.rang?.nom}>{#if o.rang}<Icone k={o.rang.icon} c={o.rang.a} />{/if}</span>
   </div>
 {/each}
 

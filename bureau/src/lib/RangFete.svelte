@@ -1,6 +1,7 @@
 <script>
   // Un rang atteint : la médaille arrive au milieu de l'écran, après le panier. Plus le rang est haut,
   // plus ça brille. Comme sur le téléphone (RangFete, lib/rangs.dart).
+  import Icone from './Icone.svelte';
   import { untrack } from 'svelte';
   import { app, ymd } from './store.svelte.js';
   import { objectifs, dureeSerie } from './series.js';
@@ -42,7 +43,7 @@
         <div class="rond">
           {#if o.index >= 2}<div class="rayons"></div>{/if}
           {#each eclats as e}<i style="--x: {e.x}px; --y: {e.y}px; --s: {e.s}px; --c: {e.c}"></i>{/each}
-          <span>{o.rang.icon}</span>
+          <span><Icone k={o.rang.icon} /></span>
         </div>
         <b>{dureeSerie(o.jours)}</b>
         <strong>Rang {o.rang.nom}</strong>

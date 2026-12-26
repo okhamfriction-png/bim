@@ -1,0 +1,66 @@
+{
+  "_": "Ce qu'un titre dit de lui-même : mêmes cas pour lib/icones.dart et bureau/src/lib/icones.js.",
+  "titres": {
+    "Story + messages": "story",
+    "Face cam courte": "face",
+    "Tourner deux facecams": "tournage",
+    "Face caméra dans la rue": "face",
+    "Défi impro": "theatre",
+    "YouTube long": "youtube",
+    "Monter un Reel": "montage",
+    "Micro-trottoir": "micro",
+    "Vidéos d'actu": "actu",
+    "Maximes de rue": "maxime",
+    "Promo Destiny": "promo",
+    "Répétition Destiny, salle Vilar": "repet",
+    "Spectacle Destiny": "theatre",
+    "Bilan des ventes": "bilan",
+    "Trier la sortie": "tri",
+    "Valider 17 montages Destiny": "verif",
+    "Vérifier Ben Gunn": "verif",
+    "Écouter la passante · R-0134 v2": "ecoute",
+    "Installer la nouvelle appli Publier 2.9.1": "installation",
+    "Relance pro": "message",
+    "Entretien Java": "code",
+    "Entretien ESN": "mission",
+    "Dossier Divorceo": "admin",
+    "Acheter le domaine": "achat",
+    "Ouvrir le coffre de notes sur le Mac": "cle",
+    "Étendre le linge": "linge",
+    "Appeler Noémie": "appel",
+    "Rappel des consignes": null,
+    "Musculation": "sport",
+    "Rue · Écouter et reformuler": "rue",
+    "Départ des enfants": "famille",
+    "À l'aise devant une salle": null,
+    "Complimenter": null
+  },
+  "taches": [
+    ["le choix fait à la main", {"title": "Story + messages", "domain": "Contenu", "meta": {"type": "video", "icone": "promo"}}, "promo"],
+    ["un choix inconnu ne compte pas", {"title": "Story + messages", "domain": "Contenu", "meta": {"type": "video", "icone": "inconnue"}}, "story"],
+    ["le format d'une vidéo de Publier", {"title": "Écrire la suite", "domain": "Contenu", "meta": {"type": "video", "video": {"id": "S-1", "format": "youtube"}}}, "youtube"],
+    ["un type qui dit tout", {"title": "Interroger les gens", "domain": "Contenu", "meta": {"type": "micro"}}, "micro"],
+    ["la drague de rue", {"title": "Complimenter", "domain": "Personnel", "meta": {"type": "drague"}}, "drague"],
+    ["le format de ses idées", {"title": "La sortie du soir", "domain": "Contenu", "meta": {"type": "video", "formatIdees": "story"}}, "story"],
+    ["le linge", {"title": "Étendre le linge", "domain": "Personnel", "meta": {"type": "menage"}}, "linge"],
+    ["le ménage", {"title": "Vider le salon", "domain": "Personnel", "meta": {"type": "menage"}}, "menage"],
+    ["sa catégorie, Mission", {"title": "Faire le point", "domain": "Mission", "meta": {"type": "admin"}}, "mission"],
+    ["rien de dit", {"title": "Faire le point", "domain": "Personnel", "meta": {}}, "admin"],
+    ["sa catégorie, Destiny", {"title": "Caler la date", "domain": "Destiny", "meta": {}}, "theatre"]
+  ],
+  "rappels": [
+    [{"label": "Dicter dehors", "genre": "travail"}, "mission"],
+    [{"label": "Appeler Emma"}, "appel"],
+    [{"label": "Revue du sprint"}, "rappel"]
+  ],
+  "evenements": [
+    ["Machin", "evenement"],
+    ["🎭 Machin", "theatre"],
+    ["Muscu", "sport"]
+  ],
+  "blocs": [
+    ["Rue", "rue"],
+    ["Sport", "sport"],
+    ["Créneau libre", "mission"]
+  ]
+}

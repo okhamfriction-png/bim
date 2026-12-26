@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'models.dart';
 import 'store.dart';
 import 'file_idees.dart';
+import 'tout.dart';
 export 'file_idees.dart';
 
 class Idees extends StatefulWidget {
@@ -78,9 +79,13 @@ class _IdeesState extends State<Idees> {
         children: [
           Row(
             children: [
+              pick != null
+                  ? TypeDot.of(pick, size: 32)
+                  : const Icon(Icons.lightbulb_rounded, color: Color(0xFFE9A217), size: 28),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  pick?.title ?? '💡 Idées',
+                  pick?.title ?? 'Idées',
                   style: Theme.of(ctx).textTheme.titleLarge,
                 ),
               ),
@@ -138,10 +143,16 @@ class _IdeesState extends State<Idees> {
         if (!pick)
           Padding(
             padding: const EdgeInsets.only(top: 18),
-            child: Text(
-              '${t.title} · ${items.length}',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
+            child: Row(children: [
+              TypeDot.of(t, size: 26),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  '${t.title} · ${items.length}',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ]),
           ),
         for (final i in items.take(
           pick && !t.faceCam && !all ? 3 : items.length,

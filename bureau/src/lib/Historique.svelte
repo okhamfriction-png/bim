@@ -5,10 +5,11 @@
   // portait ce jour-là ; un clic sur la coche la coche ou revient dessus. Le plus sous la journée note
   // ce qui a été fait sans être coché à temps.
   // Même fenêtre que sur le téléphone (HistorySheet, lib/tout.dart).
+  import Icone from './Icone.svelte';
   import { app, ymd, dateOf, addDays, history, counts, countSay, repeats, toggleDone, reopen,
     toggleSub, togglePastSub, subDoneOn, noteOn, textsFrom } from './store.svelte.js';
   import { blankDaily, subsOn, keptOn, textsOn } from './jours.js';
-  import { typeOf, typeColor, filledFields } from './types.js';
+  import { typeOf, taskColor, filledFields } from './types.js';
   import Pastille from './Pastille.svelte';
   import Cartes from './Cartes.svelte';
   import Compte from './Compte.svelte';
@@ -63,7 +64,7 @@
 <div class="veil" onclick={close} role="presentation"></div>
 <div class="panel" role="dialog" aria-label="Historique">
   <div class="head">
-    <h3>🕘 Historique</h3>
+    <h3><Icone k="history" /> Historique</h3>
     <button class="x" onclick={close} aria-label="Fermer">✕</button>
   </div>
   <div class="spans">
@@ -78,7 +79,7 @@
       <b class="mid">{say(day)}</b>
       <button class="arrow" disabled={day >= today} onclick={() => (day = ymd(addDays(dateOf(day), 1)))} aria-label="Le lendemain" title="Le lendemain">›</button>
     {:else}<b>Total</b>{/if}
-    <span class="pts">{sum(rows)} <i aria-hidden="true">🏀</i></span>
+    <span class="pts">{sum(rows)} <Icone k="sports_basketball" c="#f97316" /></span>
   </div>
   {#snippet plus()}
     <button class="plus" onclick={() => (adding = true)} title="Ajouter ce qui a été fait ce jour-là"
@@ -93,13 +94,14 @@
     <div class="list">
       {#each days as [d, list] (d)}
         {#if span !== null}
-          <div class="day"><b>{say(d)}</b><span class="pts">{sum(list)} <i aria-hidden="true">🏀</i></span></div>
+          <div class="day"><b>{say(d)}</b><span class="pts">{sum(list)} <Icone k="sports_basketball" c="#f97316" /></span></div>
         {/if}
         {#each list as e (e.task.id + e.day + (e.step ?? ''))}
           {@const t = e.task}
           {@const on = dateOf(e.day)}
           {@const key = t.id + '|' + e.day}
           {@const k = typeOf(t)}
+          {@const c = taskColor(t)}
           <!-- Les vidéos du jour se lisent « 2/4 » ; le reste dit ce qu'il a compté. -->
           {@const vids = blankDaily(t) && (keptOn(t, on) || e.day === today || !e.kept) ? subsOn(t, on) : []}
           {@const n = vids.filter((s) => ticked(t, s, on)).length}
@@ -133,7 +135,7 @@
                 {@const id = key + '|' + i}
                 {@const yes = ticked(t, s, on)}
                 <div class="sub">
-                  <button class="tick" style="color: {yes ? 'var(--ok)' : typeColor(k)}"
+                  <button class="tick" style="color: {yes ? 'var(--ok)' : c}"
                     onclick={() => (repeats(t) && e.day !== today ? togglePastSub(t, i, on) : toggleSub(t, s))}
                     aria-label="{yes ? 'Rouvrir' : 'Terminer'} {s.title}">{yes ? '●' : '○'}</button>
                   <button class="subname" disabled={!x.any} onclick={() => flip(id)}>
@@ -143,9 +145,9 @@
                     {#if x.any}<span class="chev">{open.has(id) ? '▴' : '▾'}</span>{/if}
                   </button>
                 </div>
-                {#if x.any && open.has(id)}<Cartes {x} color={typeColor(k)} />{/if}
+                {#if x.any && open.has(id)}<Cartes {x} color={c} />{/if}
               {/each}
-              {#if own.any}<Cartes x={own} color={typeColor(k)} flush />{/if}
+              {#if own.any}<Cartes x={own} color={c} flush />{/if}
               {#each fields as [f, label]}<h4>{label}</h4><Note text={String(t.meta[f])} />{/each}
               {#if note}<Note text={note} />{/if}
               <!-- La note d'une tâche qui revient est une consigne de tous les jours : pas ici. -->
@@ -200,7 +202,6 @@
          font-size: 13px; color: var(--sub); }
   .day b { font-weight: 900; }
   .pts { font-weight: 900; color: var(--ok); white-space: nowrap; }
-  .pts i { font-style: normal; }
   .row { display: flex; align-items: center; gap: 5px; padding: 1px 4px; }
   .check { border: none; background: none; font-size: 20px; line-height: 1; color: var(--ok); cursor: pointer; padding: 2px 4px; }
   .check.missed { color: var(--p0); }

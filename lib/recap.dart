@@ -176,7 +176,7 @@ class _RecapSheetState extends State<RecapSheet> {
 
   /// Une tâche qui revient : son prochain passage, et ses jours, qu'on change d'un appui.
   Widget _back(Pal p, Task t, DateTime? next) {
-    final c = typeColor(typeOf(t));
+    final c = taskLook(t).$2;
     return _card(p, [
       Row(children: [
         _name(p, t),

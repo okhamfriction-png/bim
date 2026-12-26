@@ -12,7 +12,7 @@ import 'ui.dart';
 const _catIcons = <String, IconData>{
   'Courses': Icons.shopping_cart_rounded,
   'Mémos': Icons.sticky_note_2_rounded,
-  'Scripts': Icons.theater_comedy_rounded,
+  'Scripts': Icons.edit_note_rounded,
   'Descriptions': Icons.subtitles_rounded,
   'Accroches': Icons.bolt_rounded,
   'Liens': Icons.link_rounded,

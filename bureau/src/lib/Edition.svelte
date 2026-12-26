@@ -2,6 +2,7 @@
   // La saisie d'un événement Google : un nouveau (au jour donné), ou celui qu'on modifie. Ce qu'il
   // change se voit tout de suite, et part dans Google par le Mac. Comme EventSheet sur le téléphone
   // (lib/evenement.dart).
+  import Icone from './Icone.svelte';
   import { app, ymd, addDays } from './store.svelte.js';
   import { colorOf, createEvent, editEvent, google, writable } from './google.svelte.js';
   import { daysBetween, plusDays, whole } from './gestes.js';
@@ -97,7 +98,7 @@
 <svelte:window onkeydown={(k) => k.key === 'Escape' && close()} />
 <div class="veil" onclick={close} role="presentation"></div>
 <form class="card" onsubmit={(x) => { x.preventDefault(); save(); }}>
-  <h3>{#if kind}<span>{kind.icon}</span>{:else}<i style="background: {colorOf(a)}"></i>{/if}{kind?.name ?? (event ? 'Modifier' : 'Nouvel événement')}</h3>
+  <h3>{#if kind}<Icone k={kind.look} c={kind.color} />{:else}<i style="background: {colorOf(a)}"></i>{/if}{kind?.name ?? (event ? 'Modifier' : 'Nouvel événement')}</h3>
   <Genres bind:genre order={EVENT_GENRE_ORDER} clearable />
   <input class="text" class:need bind:this={field} use:focusNow bind:value={t} oninput={() => (need = false)} aria-label="Son nom"
     placeholder={need ? "Écris d'abord son nom ici" : 'Son nom'} />
@@ -114,9 +115,9 @@
   <label><input type="checkbox" checked={all} onchange={toggle} /> Toute la journée</label>
   <!-- Un appel : le numéro ; sinon l'adresse, qui s'ouvrira dans Google Maps. -->
   {#if genre === 'appel'}
-    <input type="tel" bind:value={l} placeholder="📞 Numéro" aria-label="Numéro" />
+    <span class="champ"><Icone k="call" /><input type="tel" bind:value={l} placeholder="Numéro" aria-label="Numéro" /></span>
   {:else}
-    <input bind:value={l} placeholder="📍 Adresse" aria-label="Adresse" />
+    <span class="champ"><Icone k="place" /><input bind:value={l} placeholder="Adresse" aria-label="Adresse" /></span>
   {/if}
   <!-- Dans quel agenda : on ne change pas d'agenda un événement qui existe déjà. -->
   {#if !event && writable().length > 1}
@@ -144,6 +145,8 @@
 </form>
 
 <style>
+  .champ { display: flex; align-items: center; gap: 9px; color: var(--sub); }
+  .champ input { flex: 1; min-width: 0; }
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .4); z-index: 30; }
   .card {
     position: fixed; z-index: 31; top: 14vh; left: 50%; transform: translateX(-50%); width: min(460px, 92vw);

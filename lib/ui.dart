@@ -11,6 +11,7 @@ import 'defi.dart';
 import 'models.dart';
 import 'notes.dart';
 import 'store.dart';
+import 'tout.dart';
 import 'types.dart';
 
 /// Palette claire et sombre.
@@ -48,26 +49,13 @@ const domains = <String, Color>{
 
 const domainIcons = <String, IconData>{
   'Mission': Icons.work_rounded,
-  'Contenu': Icons.videocam_rounded,
+  'Contenu': Icons.play_circle_rounded,
   'Destiny': Icons.theater_comedy_rounded,
-  'Personnel': Icons.menu_book_rounded,
+  'Personnel': Icons.person_rounded,
   'Parking': Icons.local_parking_rounded,
 };
 
 IconData iconOf(String d) => domainIcons[d] ?? Icons.label_rounded;
-
-/// Icône du type de tâche : elle dit ce que c'est, le titre n'a plus à le répéter.
-const kindIcons = <String, IconData>{
-  'rue': Icons.signpost_rounded,
-  'paris': Icons.videocam_rounded,
-  'montee': Icons.movie_edit,
-  'short': Icons.smartphone_rounded,
-  'rangement': Icons.inventory_2_rounded,
-  'recap': Icons.fact_check_rounded,
-  'echauffement': Icons.local_fire_department_rounded,
-};
-
-IconData taskIcon(Task t) => kindIcons[t.kindOf] ?? iconOf(t.cat);
 
 Color domainOf(String d) => domains[d] ?? const Color(0xFF94A3B8);
 
@@ -563,6 +551,16 @@ class _TaskSheetState extends State<TaskSheet> {
     type = k;
   }
 
+  /// L'icône choisie à la main ; vide : elle se devine.
+  late String look = '${widget.task?.meta['icone'] ?? ''}';
+
+  /// La tâche telle qu'elle s'affichera, pour en montrer l'icône.
+  Task get _shown => Task(title: title.text, domain: domain, kind: kind, call: call && domain == 'Mission', meta: {
+        ...?widget.task?.meta,
+        if (type.isNotEmpty) 'type': type,
+        'icone': look,
+      });
+
   /// Points par unité réglés sur cette tâche ; null : ceux de son type.
   late int? points = widget.task?.ownPoints;
   // Quand la tâche revient : '' (une seule fois), 'jours', 'mois', 'an' ou 'dates'.
@@ -601,6 +599,7 @@ class _TaskSheetState extends State<TaskSheet> {
     final u = unit.text.trim();
     final g = int.tryParse(goal.text.trim()) ?? 0;
     return {
+      if (look.isNotEmpty) 'icone': look,
       if (points != null) 'points': points,
       if (u.isNotEmpty) 'compte': u,
       if (u.isNotEmpty && g > 0) 'cible': g,
@@ -646,6 +645,7 @@ class _TaskSheetState extends State<TaskSheet> {
       t.meta.remove('cible');
       t.meta.remove('avant');
       t.meta.remove('points');
+      t.meta.remove('icone');
       if (type.isNotEmpty) t.meta['type'] = type;
       t.meta.addAll(_repeatMeta);
       t.meta.addAll(_extraMeta);
@@ -660,15 +660,37 @@ class _TaskSheetState extends State<TaskSheet> {
     final p = Pal.of(context);
     final t = widget.task;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      TextField(
-        controller: title,
-        autofocus: t == null,
-        textCapitalization: TextCapitalization.sentences,
-        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-        decoration: InputDecoration(
-            hintText: 'Quoi faire ?', border: InputBorder.none, hintStyle: TextStyle(color: p.sub)),
-        onSubmitted: (_) => save(),
-      ),
+      Row(children: [
+        // Son icône : devinée du titre et du type, ou choisie d'un appui.
+        ListenableBuilder(
+          listenable: title,
+          builder: (context, _) => IconButton(
+            tooltip: 'Changer l\'icône',
+            padding: EdgeInsets.zero,
+            onPressed: () => sheet<void>(
+                context,
+                IconGrid(
+                    current: look,
+                    onPick: (k) {
+                      setState(() => look = k);
+                      Navigator.pop(context);
+                    })),
+            icon: TypeDot.of(_shown, size: 38),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: TextField(
+            controller: title,
+            autofocus: t == null,
+            textCapitalization: TextCapitalization.sentences,
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+            decoration: InputDecoration(
+                hintText: 'Quoi faire ?', border: InputBorder.none, hintStyle: TextStyle(color: p.sub)),
+            onSubmitted: (_) => save(),
+          ),
+        ),
+      ]),
       if (t != null && t.source.isNotEmpty)
         Text('Ajoutée par ${t.source}', style: TextStyle(color: p.sub, fontSize: 13)),
       _label(context, 'TYPE'),

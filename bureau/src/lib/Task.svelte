@@ -1,16 +1,20 @@
 <script>
+  import Pastille from './Pastille.svelte';
+  import Icone from './Icone.svelte';
+  import GrilleIcones from './GrilleIcones.svelte';
   import { tick } from 'svelte';
   import {
-    PRIO, prioOf, setPrio, CATS, iconOf, unitsLabel, dateOf, catOf, unitPoints, ownPoints, setOwnPoints, typePoints, pointsType,
+    PRIO, prioOf, setPrio, CATS, unitsLabel, dateOf, catOf, unitPoints, ownPoints, setOwnPoints, typePoints, pointsType,
     repeatOf, setRepeat, repeatLabel, flipDay,
     complete, reopen, toggleSub, subDoneOn, addSub, removeSub, renameSub, duplicate, remove, touch, whole, setPrise, priseSummary, noted, kindOf, BLOCK_FIELDS, blockSummary, hasData, setSubField,
   } from './store.svelte.js';
   import Note from './Note.svelte';
-  import { TYPE_ORDER, TYPES, typeOf, typeName, typeIcon } from './types.js';
+  import { TYPE_ORDER, TYPES, typeOf, typeName } from './types.js';
 
   // `bare` : la fiche seule, sans sa ligne, posée sous une tâche dépliée de l'ordre du jour.
   let { t, drag = true, bare = false, onclose = null } = $props();
   let open = $state(false);
+  let looking = $state(false); // le choix de l'icône est ouvert
   let editing = $state(false); // descriptif : édition tant que le champ a le focus
   let reading = $state(false); // descriptif en plein écran, pour relire à voix haute
   let area = $state(null);
@@ -131,7 +135,7 @@
   {#if !bare}
   <div class="row">
     <button class="main" onclick={() => (open = !open)} title="Ouvrir la tâche">
-      <span class="icon">{iconOf(t)}</span>
+      <Pastille {t} />
       <span class="text">
         <span class="title">{t.title}</span>
         {#if label || t.note}
@@ -221,9 +225,15 @@
             </div>
           {/if}
         </div>
+        <!-- Son icône : devinée de son titre, ou choisie ici. -->
+        <div class="wide">
+          <button type="button" class="look" onclick={() => (looking = !looking)} aria-expanded={looking}>
+            <Pastille {t} /> Changer l'icône <span>{looking ? '▴' : '▾'}</span></button>
+          {#if looking}<GrilleIcones current={t.meta?.icone ?? ''} onpick={(k) => { setMeta(t, 'icone', k); looking = false; }} />{/if}
+        </div>
         <label>Type
           <select value={typeOf(t)} onchange={(e) => setType(t, e.currentTarget.value)}>
-            {#each TYPE_ORDER as k}<option value={k}>{typeIcon(k)} {typeName(k)}</option>{/each}
+            {#each TYPE_ORDER as k}<option value={k}>{typeName(k)}</option>{/each}
           </select>
         </label>
         <label>Priorité
@@ -262,7 +272,7 @@
         {#if repeatOf(t) === 'jours'}
           <div class="wide">
             <button class="jour kids" class:on={kidsSplit(t)} onclick={() => flipKidSplit(t)}>
-              👨‍👧 Pas les mêmes jours avec les enfants
+              <Icone k="family_restroom" /> Pas les mêmes jours avec les enfants
             </button>
           </div>
           {#if kidsSplit(t)}
@@ -354,10 +364,6 @@
   .task.done:not(.open) { opacity: .55; }
   .row { display: flex; align-items: center; gap: 10px; padding: 7px 12px 7px 10px; }
   .main { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; text-align: left; }
-  .icon {
-    width: 32px; height: 32px; flex: none; border-radius: 9px; background: var(--soft);
-    display: grid; place-items: center; font-size: 16px;
-  }
   .text { display: flex; flex-direction: column; min-width: 0; }
   .title { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .done .title { text-decoration: line-through; }
@@ -397,6 +403,8 @@
   .ptsrow { display: flex; align-items: center; gap: 8px; }
   .ptsrow input { width: 70px; }
   .hint { font-weight: 500; color: var(--sub); }
+  .look { display: flex; align-items: center; gap: 9px; padding: 4px 0; border: none; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+  .look span:last-child { color: var(--sub); }
   .grid .wide { grid-column: 1 / -1; }
   textarea { resize: vertical; }
   .note { display: flex; flex-direction: column; gap: 4px; }

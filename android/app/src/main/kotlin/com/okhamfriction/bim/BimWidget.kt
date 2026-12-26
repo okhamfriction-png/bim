@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
 import android.text.SpannableString
-import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
@@ -39,33 +38,15 @@ class BimWidget : AppWidgetProvider() {
         private val lineIds = intArrayOf(
             0, R.id.s2, R.id.s3, R.id.s4, R.id.s5, R.id.s6, R.id.s7, R.id.s8, R.id.s9
         )
-        /** Les types de l'écran Tout : icône et couleur, les mêmes que dans l'appli. */
-        private fun typeLook(ty: String): Pair<String, Int> = when (ty) {
-            "appel" -> Pair("📞", 0xFFEF4444.toInt())
-            "video" -> Pair("🎬", 0xFF8B5CF6.toInt())
-            "youtube" -> Pair("▶️", 0xFFF03A2E.toInt()) // les vidéos de Publier, par format
-            "short" -> Pair("📱", 0xFF8B5CF6.toInt())
-            "micro" -> Pair("🎤", 0xFF0EA5E9.toInt())
-            "maxime" -> Pair("🪧", 0xFFF59E0B.toInt())
-            "theatre" -> Pair("🎭", 0xFFD946EF.toInt())
-            "drague" -> Pair("💘", 0xFFEC4899.toInt())
-            "menage" -> Pair("🧹", 0xFF84CC16.toInt())
-            "rappel" -> Pair("🔔", 0xFF10B981.toInt())
-            else -> Pair("📄", 0xFF94A3B8.toInt())
-        }
-        private val typeNames = mapOf(
-            "appel" to "Appel", "video" to "Vidéo", "youtube" to "YouTube", "short" to "Short", "micro" to "Micro",
-            "maxime" to "Maxime", "theatre" to "Théâtre", "drague" to "Drague", "menage" to "Ménage",
-            "rappel" to "Rappel", "admin" to "Admin"
-        )
         private val agendaIds = intArrayOf(R.id.a1, R.id.a2, R.id.a3)
-        /** Les cinq cases santé, dans l'ordre de l'appli : clé, icône, couleur de la colonne. */
-        private val healthLook = listOf(
-            Triple("p", "💚", 0xFF22C55E.toInt()),
-            Triple("m", "🧠", 0xFF8B5CF6.toInt()),
-            Triple("r", "⏰", 0xFFF59E0B.toInt()),
-            Triple("l", "📖", 0xFF0EA5E9.toInt()),
-            Triple("t", "📱", 0xFF14B8A6.toInt())
+        /** Une case santé : sa clé, sa place, son sujet, sa couleur, et son émoji dans une médaille. */
+        private class Health(val key: String, val view: Int, val look: String, val color: Int, val emoji: String)
+        private val healths = listOf(
+            Health("p", R.id.h1, "physique", 0xFF22C55E.toInt(), "💚"),
+            Health("m", R.id.h2, "mentale", 0xFF8B5CF6.toInt(), "🧠"),
+            Health("r", R.id.h3, "reveil", 0xFFF59E0B.toInt(), "⏰"),
+            Health("l", R.id.h4, "lecture", 0xFF0EA5E9.toInt(), "📖"),
+            Health("t", R.id.h5, "telephone", 0xFF14B8A6.toInt(), "📵")
         )
         fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
@@ -105,7 +86,7 @@ class BimWidget : AppWidgetProvider() {
                 (0 until l.length()).mapNotNull { l.optJSONObject(it) }
                     .filter { it.optString("f") >= today }
                     .map { m ->
-                        val goal = healthLook.firstOrNull { it.first == m.optString("k") }?.second.orEmpty()
+                        val goal = healths.firstOrNull { it.key == m.optString("k") }?.emoji.orEmpty()
                         "${m.optString("r")}$goal\u00A0${m.optInt("j")}\u00A0j"
                     }
             }.orEmpty()
@@ -135,16 +116,11 @@ class BimWidget : AppWidgetProvider() {
                     views.setViewVisibility(taskIds[i], View.GONE)
                     continue
                 }
-                // Le type dit tout : son icône, son nom court dans sa couleur, puis le titre.
-                val ty = t.optString("ty", "admin")
-                val (icon, color) = typeLook(ty)
-                val name = typeNames[ty] ?: "Admin"
-                // Une tâche qui compte porte son compte du jour, comme sur sa ligne : « 1/15 » ;
-                // une vidéo, l'étape où elle en est.
+                // Son icône dit ce que c'est, la même que dans l'appli. Une tâche qui compte porte son
+                // compte du jour : « 1/15 » ; une vidéo, l'étape où elle en est.
+                views.setTextViewCompoundDrawablesRelative(taskIds[i], lookDrawable(t.optString("ty")), 0, 0, 0)
                 val n = t.optString("n", "")
-                val line = SpannableString("$icon  $name  ${t.optString("t")}${if (n.isEmpty()) "" else "  $n"}")
-                val at = icon.length + 2
-                line.setSpan(ForegroundColorSpan(color), at, at + name.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val line = SpannableString("${t.optString("t")}${if (n.isEmpty()) "" else "  $n"}")
                 if (n.isNotEmpty()) {
                     line.setSpan(ForegroundColorSpan(0xFF94A3B8.toInt()), line.length - n.length, line.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
@@ -152,6 +128,7 @@ class BimWidget : AppWidgetProvider() {
                 views.setViewVisibility(taskIds[i], View.VISIBLE)
             }
             if (data == null || tasks.isEmpty()) {
+                views.setTextViewCompoundDrawablesRelative(taskIds[0], 0, 0, 0, 0)
                 views.setTextViewText(taskIds[0], when {
                     data == null -> "Ouvre Bim pour remplir le widget"
                     // Il reste des tâches, mais dans des priorités qu'on ne montre pas.
@@ -197,10 +174,12 @@ class BimWidget : AppWidgetProvider() {
                 val text = SpannableString("$hour  ${l.optString("l")}")
                 text.setSpan(StyleSpan(Typeface.BOLD), 0, hour.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 text.setSpan(ForegroundColorSpan(0xFFF59E0B.toInt()), 0, hour.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                views.setTextViewCompoundDrawablesRelative(agendaIds[i], lookDrawable(l.optString("i", "evenement")), 0, 0, 0)
                 views.setTextViewText(agendaIds[i], text)
                 views.setViewVisibility(agendaIds[i], View.VISIBLE)
             }
             if (left.isEmpty()) {
+                views.setTextViewCompoundDrawablesRelative(agendaIds[0], 0, 0, 0, 0)
                 views.setTextViewText(
                     agendaIds[0],
                     if (day == null) "Ouvre Bim" else if (all == null || all.length() == 0) "Rien de fixe" else "Plus rien de fixe"
@@ -217,18 +196,12 @@ class BimWidget : AppWidgetProvider() {
                 views.setViewVisibility(R.id.sante, View.GONE)
                 views.setViewVisibility(R.id.sante_line, View.GONE)
             } else {
-                val line = SpannableStringBuilder("Hier")
-                for ((k, icon, color) in healthLook) {
-                    val level = health.optInt(k, 0)
-                    line.append("   ").append(icon).append(" ")
-                    val at = line.length
-                    line.append(if (level >= 2) "✓✓" else if (level == 1) "✓" else "✗")
-                    line.setSpan(
-                        ForegroundColorSpan(if (level > 0) color else 0xFFEF4444.toInt()),
-                        at, line.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                    )
+                for (h in healths) {
+                    val level = health.optInt(h.key, 0)
+                    views.setTextViewCompoundDrawablesRelative(h.view, lookDrawable(h.look), 0, 0, 0)
+                    views.setTextViewText(h.view, if (level >= 2) "✓✓" else if (level == 1) "✓" else "✗")
+                    views.setTextColor(h.view, if (level > 0) h.color else 0xFFEF4444.toInt())
                 }
-                views.setTextViewText(R.id.sante, line)
                 views.setViewVisibility(R.id.sante, View.VISIBLE)
                 views.setViewVisibility(R.id.sante_line, View.VISIBLE)
             }

@@ -2,6 +2,7 @@
   // Tableau de bord : chiffres clés et courbes, comme dans l'appli du téléphone (lib/kpi.dart).
   import { kpi, median, days, weekHistory, weekStats } from './kpi.js';
   import { app, saveUi, POINT_TYPES, CATS, PRIO, dateOf, addDays } from './store.svelte.js';
+  import Pastille from './Pastille.svelte';
   import { TYPES, typeColor } from './types.js';
   import Bars from './Bars.svelte';
   import SanteKpi from './SanteKpi.svelte';
@@ -51,6 +52,7 @@
         {@const col = r.missed === 0 && r.held < r.due ? 'var(--sub)' : r.rate >= 0.8 ? 'var(--ok)' : r.rate >= 0.5 ? '#f59e0b' : 'var(--p0)'}
         <div class="ritual">
           <div class="rtop">
+            <Pastille t={r.task} size={26} />
             <span class="rname">{r.task.title}</span>
             <b style="color: {col}">{r.held}/{r.due}</b>
           </div>

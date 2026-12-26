@@ -1,10 +1,11 @@
 <script>
   // Un événement Google : quand, où, quel compte, de quoi rejoindre la visio, le modifier ou le
   // supprimer. Comme openGoogle sur le téléphone (lib/evenement.dart).
+  import Icone from './Icone.svelte';
   import { dateOf, hm } from './store.svelte.js';
   import { colorOf, deleteEvent, nameOf, waits, writes } from './google.svelte.js';
   import { whole } from './gestes.js';
-  import { GENRES, eventGenre, isPhone, telUrl, mapsUrl, routeUrl } from './types.js';
+  import { GENRES, eventGenre, eventLook, isPhone, telUrl, mapsUrl, routeUrl } from './types.js';
   import Edition from './Edition.svelte';
 
   let { event: e, close, said = () => {} } = $props();
@@ -38,15 +39,15 @@
 {:else}
   <div class="veil" onclick={close} role="presentation"></div>
   <div class="card" role="dialog" aria-label={e.t}>
-    <h3>{#if kind}<span title={kind.name}>{kind.icon}</span>{:else}<i style="background: {colorOf(e.a)}"></i>{/if}{g.name}</h3>
-    <p><span>🕒</span>{when}</p>
-    {#if e.o}<p><span>🔁</span>Se répète</p>{/if}
-    {#if place && tel}<p><span>📞</span><a class="link" href={telUrl(place)}>{place}</a></p>
-    {:else if place}<p><span>📍</span><a class="link" href={mapsUrl(place)} target="_blank" rel="noreferrer"
+    <h3>{#if kind}<span title={kind.name}><Icone k={kind.look} c={kind.color} /></span>{:else}<span><Icone k={eventLook(e.t)} c={colorOf(e.a)} /></span>{/if}{g.name}</h3>
+    <p><span><Icone k="schedule" /></span>{when}</p>
+    {#if e.o}<p><span><Icone k="repeat" /></span>Se répète</p>{/if}
+    {#if place && tel}<p><span><Icone k="call" /></span><a class="link" href={telUrl(place)}>{place}</a></p>
+    {:else if place}<p><span><Icone k="place" /></span><a class="link" href={mapsUrl(place)} target="_blank" rel="noreferrer"
       title="Ouvrir dans Google Maps">{place}</a></p>{/if}
-    <p><span>👤</span>{nameOf(e.a)}</p>
-    {#if waiting}<p><span>⏳</span>Part dans Google d'ici une minute, ton Mac allumé</p>{/if}
-    {#if can && e.i === 2}<p><span>👥</span>Quelqu'un d'autre l'organise : lui seul peut le modifier</p>{/if}
+    <p><span><Icone k="account_circle" /></span>{nameOf(e.a)}</p>
+    {#if waiting}<p><span><Icone k="sync" /></span>Part dans Google d'ici une minute, ton Mac allumé</p>{/if}
+    {#if can && e.i === 2}<p><span><Icone k="group" /></span>Quelqu'un d'autre l'organise : lui seul peut le modifier</p>{/if}
     {#if leaving}
       <p class="ask">Le supprimer aussi de Google ?{e.i === 1 ? ' Les invités seront prévenus.'
         : e.i === 2 ? " La personne qui l'organise verra que tu ne viens pas." : ''}</p>
@@ -59,13 +60,13 @@
       <div class="actions">
         {#if can}<button class="btn no" onclick={() => (leaving = true)}>Supprimer</button><span class="grow"></span>{/if}
         <button class="btn" onclick={close}>Fermer</button>
-        {#if can && e.i !== 2}<button class="btn" onclick={() => (editing = true)}>✏️ Modifier</button>{/if}
+        {#if can && e.i !== 2}<button class="btn" onclick={() => (editing = true)}><Icone k="edit" /> Modifier</button>{/if}
         {#if visio}
           <a class="btn primary" href={e.v} target="_blank" rel="noreferrer">Rejoindre la visio</a>
         {:else if place && tel}
-          <a class="btn primary" href={telUrl(place)}>📞 Appeler</a>
+          <a class="btn primary" href={telUrl(place)}><Icone k="call" /> Appeler</a>
         {:else if place}
-          <a class="btn primary" href={routeUrl(place)} target="_blank" rel="noreferrer">🗺️ Y aller</a>
+          <a class="btn primary" href={routeUrl(place)} target="_blank" rel="noreferrer"><Icone k="directions" /> Y aller</a>
         {/if}
       </div>
     {/if}
@@ -80,7 +81,6 @@
     display: flex; flex-direction: column; gap: 10px; box-shadow: 0 20px 60px rgba(0, 0, 0, .3);
   }
   h3 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 10px; }
-  h3 i { width: 14px; height: 14px; border-radius: 4px; flex: none; }
   p { margin: 0; display: flex; gap: 10px; overflow-wrap: anywhere; }
   .ask { font-weight: 700; }
   .no { color: #ef4444; }

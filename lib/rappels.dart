@@ -551,7 +551,7 @@ class RemindersPanel extends StatelessWidget {
                           color: done ? rappelColor : p.sub)),
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: Icon(genreOf(e).$3, size: 18, color: done ? p.sub : genreOf(e).$4),
+                    child: Icon(reminderLook(e).$1, size: 18, color: done ? p.sub : reminderLook(e).$2),
                   ),
                   Expanded(
                     child: Text('${e['label']}',

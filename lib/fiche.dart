@@ -79,14 +79,14 @@ class Fiche extends StatelessWidget {
       if (task.meta['formatIdees'] == 'jeu')
         const Padding(
           padding: EdgeInsets.only(bottom: 6),
-          child: Text('🎬 À jouer', style: label),
+          child: Text('À jouer', style: label),
         ),
       if (i['texte'] != sujet(i))
         liste(etapesIdee(i, task.meta['formatIdees'])),
       if (task.meta['formatIdees'] == 'jeu' ||
           task.meta['formatIdees'] == 'micro')
         const Text(
-          '🎥 Avant de filmer, demande l’accord pour la prise de vue et la diffusion.',
+          'Avant de filmer, demande l’accord pour la prise de vue et la diffusion.',
           style: label,
         ),
     ],
@@ -102,14 +102,20 @@ class Fiche extends StatelessWidget {
     subtitle: sousIdee(context, i),
     children: [plan(i)],
   );
-  Widget volet(String title, List<Widget> children, {bool open = false}) =>
+  Widget volet(IconData icon, String title, List<Widget> children, {bool open = false}) =>
       ExpansionTile(
         tilePadding: EdgeInsets.zero,
         initiallyExpanded: open,
-        title: Text(
-          title,
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-        ),
+        title: Row(children: [
+          Icon(icon, size: 19),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ]),
         children: children,
       );
   @override
@@ -131,14 +137,15 @@ class Fiche extends StatelessWidget {
         children: [
           for (final i in items.take(3)) ligne(context, i),
           if (items.length > 3)
-            volet('💡 Autres idées (${items.length - 3})', [
+            volet(Icons.lightbulb_rounded, 'Autres idées (${items.length - 3})', [
               for (final i in items.skip(3)) ligne(context, i),
             ]),
           if (note.isNotEmpty)
             volet(
+              Icons.checklist_rounded,
               format == 'jeu' || format == 'micro'
-                  ? '📋 Matériel et déroulé de la sortie'
-                  : '📋 Consignes du format',
+                  ? 'Matériel et déroulé de la sortie'
+                  : 'Consignes du format',
               [liste(puces(note))],
               open: items.isEmpty,
             ),

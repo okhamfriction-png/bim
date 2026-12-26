@@ -1026,19 +1026,20 @@ class Store extends ChangeNotifier {
     for (var i = 0; i < 14; i++) {
       final d = DateTime(now.year, now.month, now.day + i);
       final w = schedule.weekOf(d);
-      // (début, fin, libellé) : le widget masque ce qui est déjà terminé.
-      final lines = <(int, int, String)>[
-        for (final o in schedule.occs(d)) (o.start, o.end, schedule.labelOf(o)),
+      // (début, fin, libellé, sujet) : le widget masque ce qui est déjà terminé.
+      final lines = <(int, int, String, String)>[
+        for (final o in schedule.occs(d)) (o.start, o.end, schedule.labelOf(o), blockKey(schedule.labelOf(o))),
         for (final e in schedule.eventsOn(d))
-          ((e['start'] as num).toInt(), 24 * 60, '${e['label']}'),
+          ((e['start'] as num).toInt(), 24 * 60, '${e['label']}', blockKey('${e['label']}')),
         for (final e in agendas.on(d))
-          (e['j'] == true ? -1 : (e['s'] as num).toInt(), (e['e'] as num).toInt(), '${e['t']}'),
-        for (final b in schedule.hints(d)) (b.start, b.start, b.label),
+          (e['j'] == true ? -1 : (e['s'] as num).toInt(), (e['e'] as num).toInt(),
+              eventGenre('${e['t']}').name, eventKey('${e['t']}')),
+        for (final b in schedule.hints(d)) (b.start, b.start, b.label, blockKey(b.label)),
       ]..sort((a, b) => a.$1.compareTo(b.$1));
       days[ymd(d)] = {
         'week': schedule.nameOf(w),
         'kids': schedule.nameOf(w).toLowerCase().contains('avec'),
-        'lines': [for (final l in lines) {'h': l.$1 < 0 ? 'Journée' : h(l.$1), 'end': l.$2, 'l': l.$3}],
+        'lines': [for (final l in lines) {'h': l.$1 < 0 ? 'Journée' : h(l.$1), 'end': l.$2, 'l': l.$3, 'i': l.$4}],
       };
     }
     await _prefs.setString(
@@ -1055,7 +1056,7 @@ class Store extends ChangeNotifier {
                 'c': t.cat,
                 'k': t.kindOf,
                 'call': t.call,
-                'ty': t.fromPublier ? '${t.video['format']}' : typeOf(t),
+                'ty': lookOf(t), // son icône, la même que sur sa ligne
                 if (t.fromPublier && t.nextSub != null) 'n': t.nextSub!.title, // l'étape en cours
                 if (stays(t)) 'stay': true, // To do : sous le trait, Today au-dessus
                 // Le compte du jour d'une tâche qui compte : « 1/15 », « 2/4 ».

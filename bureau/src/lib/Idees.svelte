@@ -1,8 +1,10 @@
 <script>
+  import Pastille from './Pastille.svelte';
+  import Icone from './Icone.svelte';
   import Fiche from './Fiche.svelte';
   import { onMount } from 'svelte';
   import { app, touch, repeats } from './store.svelte.js';
-  import { faceCam, formats, ideas, appendIdea, ideaTitle, ideaLine, archivedIdeas, suggestions, restoreIdea } from './idees.js';
+  import { faceCam, ideas, appendIdea, ideaTitle, ideaLine, archivedIdeas, suggestions, restoreIdea } from './idees.js';
   let { task = null, close, choose = null } = $props();
   let dialog;
   let videos = $state([]);
@@ -23,7 +25,7 @@
 
 <dialog bind:this={dialog} aria-label={task ? 'Choisir une idée' : 'Idées'} oncancel={close}>
   <header>
-    <h2>{task ? task.title : '💡 Idées'}</h2>
+    <h2>{#if task}<Pastille t={task} /> {task.title}{:else}<Icone k="lightbulb" c="#e9a217" /> Idées{/if}</h2>
     <button aria-label="Fermer les idées" onclick={close}>✕</button>
   </header>
   {#if multi}
@@ -39,7 +41,7 @@
   {#if !total}<p>{history ? 'Aucune idée archivée.' : 'Aucune idée disponible.'}</p>{/if}
   {#each groups as g (g.t.id)}
     {#if !task && (g.list.length || !history)}
-      <h3>{formats[g.t.meta?.formatIdees]?.split(' ')[0] ?? '📌'} {g.t.title} · {g.list.length}</h3>
+      <h3><Pastille t={g.t} size={26} /> {g.t.title} · {g.list.length}</h3>
     {/if}
     <ul class:multi>
       {#each (task && !multi && !all ? g.list.slice(0,3) : g.list) as i (i.texte)}
@@ -88,7 +90,7 @@
  dialog::backdrop{background:#0007}
  header,nav,footer,form{display:flex;align-items:center;gap:8px;justify-content:space-between}
  header{position:sticky;top:0;background:var(--card);padding:10px 0;z-index:1}
- h2,h3{margin:0;font-size:18px}
+ h2,h3{margin:0;font-size:18px;display:flex;align-items:center;gap:8px}
  h3{margin:18px 0 4px;font-size:15px}
  button,input{font:inherit;font-size:13px;font-weight:650;color:inherit;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:8px 10px;min-height:40px}
  button,summary{cursor:pointer}

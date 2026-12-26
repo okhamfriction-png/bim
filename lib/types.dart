@@ -1,21 +1,22 @@
-// Les types de tâche de l'ordre du jour : une icône, une couleur, et ce qu'on voit quand on
-// déplie la tâche. Les types de points (`kinds`, dans models.dart) servent au score du sprint
-// et vivent à part : ici on ne décrit que ce qui se lit d'un coup d'œil.
+// Les types de tâche de l'ordre du jour, et ce qu'on voit quand on déplie la tâche. Leurs icônes
+// et leurs couleurs viennent toutes de icones.dart. Les types de points (`kinds`, dans
+// models.dart) servent au score du sprint et vivent à part.
 import 'package:flutter/material.dart';
 
+import 'icones.dart';
 import 'models.dart';
 
-/// (libellé, icône, couleur). Des couleurs bien distinctes, les mêmes partout dans l'appli.
-const taskTypes = <String, (String, IconData, Color)>{
-  'video': ('Vidéo', Icons.movie_creation_rounded, Color(0xFF8B5CF6)),
-  'micro': ('Micro-trottoir', Icons.record_voice_over_rounded, Color(0xFF0EA5E9)),
-  'maxime': ('Maxime de rue', Icons.signpost_rounded, Color(0xFFF59E0B)),
-  'theatre': ('Théâtre', Icons.theater_comedy_rounded, Color(0xFFD946EF)),
-  'drague': ('Drague de rue', Icons.favorite_rounded, Color(0xFFEC4899)),
-  'menage': ('Tâche ménagère', Icons.cleaning_services_rounded, Color(0xFF84CC16)),
-  'admin': ('Administratif', Icons.description_rounded, Color(0xFF64748B)),
-  'appel': ('Appel', Icons.call_rounded, Color(0xFFEF4444)),
-  'rappel': ('Rappel', Icons.notifications_active_rounded, Color(0xFF10B981)),
+/// Les types qu'on choisit à la main ; chacun est aussi un sujet de icones.dart.
+const taskTypes = <String, String>{
+  'video': 'Vidéo',
+  'micro': 'Micro-trottoir',
+  'maxime': 'Maxime de rue',
+  'theatre': 'Théâtre',
+  'drague': 'Drague de rue',
+  'menage': 'Tâche ménagère',
+  'admin': 'Administratif',
+  'appel': 'Appel',
+  'rappel': 'Rappel',
 };
 
 const typeOrder = [
@@ -42,16 +43,25 @@ String typeShort(String k) => typeShorts[k] ?? 'Admin';
 
 /// Les genres des rappels et des événements de l'agenda : de quoi il s'agit, d'un coup d'œil.
 /// Nom, nom court, icône, couleur. « perso » est celui d'un rappel qui n'en porte pas ; un
-/// événement sans genre n'en a pas. Mêmes clés, mêmes couleurs qu'au bureau (types.js).
-const reminderGenres = <String, (String, String, IconData, Color)>{
-  'appel': ('Appel', 'Appel', Icons.call_rounded, Color(0xFFF97316)),
-  'spectacle': ('Spectacle', 'Spectacle', Icons.theater_comedy_rounded, Color(0xFFA855F7)),
-  'repet': ('Répétition', 'Répét', Icons.groups_rounded, Color(0xFFEAB308)),
-  'travail': ('Travail', 'Travail', Icons.work_rounded, Color(0xFF3B82F6)),
-  'medical': ('Médical', 'Médical', Icons.medical_services_rounded, Color(0xFFEF4444)),
-  'enfant': ('Enfant', 'Enfant', Icons.child_care_rounded, Color(0xFFEC4899)),
-  'admin': ('Administratif', 'Admin', Icons.description_rounded, Color(0xFF64748B)),
-  'perso': ('Perso', 'Perso', Icons.notifications_active_rounded, Color(0xFF10B981)),
+/// événement sans genre n'en a pas. Mêmes clés qu'au bureau (types.js).
+final reminderGenres = <String, (String, String, IconData, Color)>{
+  for (final (k, name, short) in const [
+    ('appel', 'Appel', 'Appel'),
+    ('spectacle', 'Spectacle', 'Spectacle'),
+    ('repet', 'Répétition', 'Répét'),
+    ('travail', 'Travail', 'Travail'),
+    ('medical', 'Médical', 'Médical'),
+    ('enfant', 'Enfant', 'Enfant'),
+    ('admin', 'Administratif', 'Admin'),
+    ('perso', 'Perso', 'Perso'),
+  ])
+    k: (name, short, lookIcon(_genreLooks[k]!), lookColor(_genreLooks[k]!)),
+};
+
+/// Le sujet de chaque genre, pour son icône.
+const _genreLooks = {
+  'appel': 'appel', 'spectacle': 'theatre', 'repet': 'repet', 'travail': 'mission',
+  'medical': 'medical', 'enfant': 'famille', 'admin': 'admin', 'perso': 'rappel',
 };
 const genreOrder = ['appel', 'spectacle', 'repet', 'travail', 'medical', 'enfant', 'admin', 'perso'];
 
@@ -74,6 +84,30 @@ const genreEmoji = <String, String>{
 /// Le genre d'un rappel : (nom, nom court, icône, couleur).
 (String, String, IconData, Color) genreOf(Map<String, dynamic>? e) =>
     reminderGenres['${e?['genre'] ?? ''}'] ?? reminderGenres['perso']!;
+
+/// L'icône d'un rappel : celle du genre qu'on lui a donné, sinon ce que dit son nom, sinon la cloche.
+(IconData, Color) reminderLook(Map<String, dynamic> e) {
+  final g = reminderGenres[e['genre']];
+  if (g != null && e['genre'] != 'perso') return (g.$3, g.$4);
+  final k = guessLook('${e['label'] ?? ''}') ?? 'rappel';
+  return (lookIcon(k), lookColor(k));
+}
+
+/// Le sujet d'un événement Google : son genre, sinon ce que dit son nom.
+String eventKey(String title) {
+  final g = eventGenre(title);
+  return _genreLooks[g.genre] ?? guessLook(g.name) ?? 'evenement';
+}
+
+/// Son icône ; sans sujet reconnu, il garde la couleur de son agenda.
+(IconData, Color) eventLook(String title, Color agenda) {
+  final k = eventKey(title);
+  return (lookIcon(k), k == 'evenement' ? agenda : lookColor(k));
+}
+
+/// Le sujet d'un bloc fixe, d'après son nom ; tout le reste, ce sont ses créneaux de travail.
+String blockKey(String label) => guessLook(label) ?? 'mission';
+(IconData, Color) blockLook(String label) => (lookIcon(blockKey(label)), lookColor(blockKey(label)));
 
 /// Les mots qui disent le genre d'un événement venu d'ailleurs, sans émoji.
 final _guess = <String, RegExp>{
@@ -117,17 +151,34 @@ Uri mapsUri(String place) =>
 Uri routeUri(String place) =>
     Uri.parse('https://www.google.com/maps/dir/?api=1&destination=${Uri.encodeComponent(place)}');
 
-String typeName(String k) => taskTypes[k]?.$1 ?? 'Administratif';
-IconData typeIcon(String k) => taskTypes[k]?.$2 ?? Icons.description_rounded;
-Color typeColor(String k) => taskTypes[k]?.$3 ?? const Color(0xFF64748B);
+String typeName(String k) => taskTypes[k] ?? 'Administratif';
+IconData typeIcon(String k) => lookIcon(k);
+Color typeColor(String k) => lookColor(k);
 
-/// L'icône et la couleur d'une tâche : celles de son type, ou de son format pour une vidéo de
-/// Publier (les mêmes que là-bas : YouTube en rouge, short en violet).
-(IconData, Color) taskLook(Task t) => switch (t.video['format']) {
-      'youtube' => (Icons.smart_display_rounded, const Color(0xFFF03A2E)),
-      'short' => (Icons.smartphone_rounded, typeColor('video')),
-      _ => (typeIcon(typeOf(t)), typeColor(typeOf(t))),
-    };
+/// Les idées d'une tâche disent aussi ce qu'elle est.
+const _ideaLooks = {
+  'story': 'story', 'micro': 'micro', 'jeu': 'theatre', 'face': 'face', 'youtube': 'youtube',
+  'montage': 'montage',
+};
+
+/// Le sujet d'une tâche, celui de son icône : le choix fait à la main, le format d'une vidéo de
+/// Publier, un type qui dit tout, ce que dit son titre, le format de ses idées, enfin son type.
+String lookOf(Task t) {
+  final chosen = '${t.meta['icone'] ?? ''}';
+  if (looks.containsKey(chosen)) return chosen;
+  final format = '${t.video['format'] ?? ''}';
+  if (looks.containsKey(format)) return format;
+  final k = typeOf(t);
+  if (t.meta['type'] == k && const ['micro', 'maxime', 'drague', 'appel', 'rappel'].contains(k)) return k;
+  final said = guessLook(t.title);
+  if (k == 'menage') return said == 'linge' ? 'linge' : k;
+  return said ??
+      _ideaLooks[t.meta['formatIdees']] ??
+      (k == 'admin' && t.cat == 'Mission' ? 'mission' : k);
+}
+
+/// L'icône et la couleur d'une tâche, les mêmes partout.
+(IconData, Color) taskLook(Task t) => (lookIcon(lookOf(t)), lookColor(lookOf(t)));
 
 /// Le type d'une tâche : celui qu'elle porte, sinon celui qu'on devine de son type de points,
 /// de son appel ou de sa catégorie (Destiny, c'est le théâtre). Aucune ancienne tâche ne se retrouve sans couleur.

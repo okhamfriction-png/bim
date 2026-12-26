@@ -1,6 +1,7 @@
 <script>
   // Fiche d'un bloc fixe de l'agenda : son nom, ses heures, ses jours, ses semaines. On le retire
   // un jour, on le supprime, lui ou tous ceux du même nom d'un coup. Comme lib/blocs.dart.
+  import Icone from './Icone.svelte';
   import {
     blockOf, blocksNamed, saveBlock, removeBlocks, restoreBlocks, skipDay, unskipDay,
     daysSay, weekSay, weekLabel, kidsWeek, hm, dateOf, mondayOf, addDays, weekOf,
@@ -61,8 +62,8 @@
 {#if b}
 <form class="card" onsubmit={save}>
   <div class="head">
-    <h3>{fixed ? '🗓️ Bloc fixe' : '📍 Repère'}</h3>
-    <button type="button" class="btn del" onclick={() => (deleting = !deleting)}>🗑️ Supprimer</button>
+    <h3><Icone k={fixed ? 'event' : 'place'} /> {fixed ? 'Bloc fixe' : 'Repère'}</h3>
+    <button type="button" class="btn del" onclick={() => (deleting = !deleting)}><Icone k="delete" /> Supprimer</button>
   </div>
   {#if deleting}
     <div class="drop">
@@ -97,7 +98,7 @@
     {#each ['a', 'b'] as w}
       {@const kids = w === 'a' ? kidsA : !kidsA}
       <button type="button" class="week" class:on={week === w} style="--c: {kids ? '#ec4899' : '#0ea5e9'}" onclick={() => (week = w)}>
-        {kids ? '👨‍👧' : '🧘'} {weekLabel(w)}
+        <Icone k={kids ? 'family_restroom' : 'self_improvement'} /> {weekLabel(w)}
       </button>
     {/each}
   </div>

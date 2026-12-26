@@ -1,4 +1,5 @@
 <script>
+  import Icone from './lib/Icone.svelte';
   import { connected, offWhy,
     app, sync, ymd, dateOf, addDays, weekStart, valueWeek, valueToday,
     healthTotal, HEALTH, HEALTH_MAX, bonus, BONUS_EVERY, saveUi, valueBetween, kidsWeek, startDay,
@@ -130,7 +131,7 @@
       title="Points de la semaine · +{todayPts} aujourd'hui · {tokens.left > 0 ? `${tokens.left} jeton${tokens.left > 1 ? 's' : ''} bonus à dépenser` : `jeton bonus : ${tokens.progress} / ${BONUS_EVERY} pts de rue`}">
       <!-- Le nombre, puis le ballon : « 3 ballons ». Pas de mot, le ballon dit ce qu'on compte. -->
       <b>{weekPts}</b>
-      <span class="ball" aria-hidden="true">🏀</span>
+      <span class="ball"><Icone k="sports_basketball" c="#f97316" /></span>
     </button>
     <span class="grow"></span>
     <!-- Vert, tout va bien : un clic resynchronise. Rouge : il ouvre de quoi relier. -->
@@ -152,7 +153,7 @@
        clair, plutôt que de montrer une appli qui a l'air vide. -->
   {#if !(app.repo && app.token)}
     <div class="unlinked" role="alert">
-      <span class="uicon">🔌</span>
+      <span class="uicon"><Icone k="link_off" /></span>
       <div class="utext">
         <b>Ce navigateur n'est pas relié à tes données</b>
         <span>Tes tâches, ton agenda et tes notes sont rangés ailleurs : ils n'apparaîtront ici qu'une
@@ -188,13 +189,13 @@
             </div>
           </div>
           <div class="score" title="Points gagnés du lundi au dimanche">
-            <span class="ball">🏀</span>
+            <span class="ball"><Icone k="sports_basketball" c="#f97316" /></span>
             <div class="num">{#key value}<b>{value}</b>{/key}<span>pts {kpiBack === 0 ? 'cette semaine' : 'cette semaine-là'}</span></div>
             <div class="track">
               <small>{kpiBack === 0 ? `+${valueToday()} aujourd'hui · ` : ''}{before == null ? `${kpiBack === 0 ? 'première' : 'Première'} semaine ${sort}` : value > before ? `+${value - before} vs la dernière ${sort}` : `${kpiBack === 0 ? 'dernière' : 'Dernière'} ${sort} : ${before} pts`}</small>
             </div>
-            <span class="chip" class:kids>{kids ? '👨‍👧 Avec enfants' : '🧘 Sans enfants'}</span>
-            <span class="chip">🌱 Santé {sante}/{7 * HEALTH_MAX * HEALTH.length}</span>
+            <span class="chip" class:kids><Icone k={kids ? 'family_restroom' : 'self_improvement'} /> {kids ? 'Avec enfants' : 'Sans enfants'}</span>
+            <span class="chip"><Icone k="spa" c="#22c55e" /> Santé {sante}/{7 * HEALTH_MAX * HEALTH.length}</span>
           </div>
           <div>
             <Sante sprint={ymd(mon)} />
@@ -340,7 +341,7 @@
   .score .track .bar i { display: block; height: 100%; border-radius: 99px; background: var(--ok); transition: width .6s ease; }
   .score small { color: var(--sub); font-size: 12.5px; }
   .score .chip.kids { border-color: #f59e0b; }
-  .score .chip { color: var(--ink); font-weight: 800; font-size: 13.5px; white-space: nowrap; padding: 5px 10px; border-radius: 99px; border: 1px solid var(--line); }
+  .score .chip { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 800; font-size: 13.5px; white-space: nowrap; padding: 5px 10px; border-radius: 99px; border: 1px solid var(--line); }
   @keyframes bump { 0% { transform: scale(1.5); } 100% { transform: scale(1); } }
   .scroll { overflow: auto; flex: 1; min-height: 0; }
   .sub {

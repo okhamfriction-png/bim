@@ -1,5 +1,6 @@
 <script>
   // Un panier de basket à chaque point gagné (points de la semaine, ou case Santé tenue).
+  import Icone from './Icone.svelte';
   import { untrack } from 'svelte';
   import { app, valueWeek, healthTotal, weekStart, ymd } from './store.svelte.js';
 
@@ -29,7 +30,7 @@
     <div class="panier" aria-hidden="true">
       <div class="court">
         <div class="board"><i></i></div>
-        <div class="fly"><div class="ball">🏀</div></div>
+        <div class="fly"><div class="ball"><Icone k="sports_basketball" c="#f97316" /></div></div>
         <div class="rim"></div>
         <div class="net"></div>
         <div class="gain">{shot.text}</div>
@@ -64,7 +65,7 @@
   }
   /* La balle : X régulier sur l'enveloppe, Y en cloche sur la balle. */
   .fly { position: absolute; left: 138px; top: 110px; z-index: 2; animation: fly-x 2.1s linear both; }
-  .ball { font-size: 60px; line-height: 1; animation: fly-y 2.1s both; }
+  .ball { font-size: 52px; line-height: 1; animation: fly-y 2.1s both; }
   .gain {
     position: absolute; left: 0; right: 0; top: 250px; text-align: center; font-size: 54px; font-weight: 900;
     color: #facc15; text-shadow: 0 3px 0 rgba(0, 0, 0, .45); animation: gain 2.1s both;

@@ -39,7 +39,7 @@ void main() {
     expect(find.text('Ouvre la scène.'), findsOneWidget);
     expect(find.text('Écoute.'), findsOneWidget);
     expect(find.text('Prends le micro.'), findsNothing);
-    await tester.tap(find.text('📋 Matériel et déroulé de la sortie'));
+    await tester.tap(find.text('Matériel et déroulé de la sortie'));
     await tester.pumpAndSettle();
     expect(find.text('Prends le micro.'), findsOneWidget);
     expect(task.meta['idees'][1]['etat'], 'prevue');

@@ -1,34 +1,39 @@
-// Les types de tâche de l'ordre du jour : mêmes icônes, mêmes couleurs que sur le téléphone.
-// Les types de points (KINDS) vivent à part : ils servent au score de la semaine.
+// Les types de tâche de l'ordre du jour, et l'icône de chaque chose : mêmes règles que sur le
+// téléphone (lib/types.dart). Les types de points (KINDS) vivent à part : ils servent au score.
 import { kindOf, catOf } from './store.svelte.js';
+import { LOOKS, RULES, PLAIN } from './icones.js';
+import { videoOf } from './video.js';
 
-// `unit` : ce qu'une tâche de ce type compte d'office (la drague de rue se note en approches).
+// Chaque type porte la clé de son icône (LOOKS). `unit` : ce qu'une tâche de ce type compte
+// d'office (la drague de rue se note en approches).
 export const TYPES = {
-  appel: { name: 'Appel', short: 'Appel', icon: '📞', color: '#ef4444' },
-  video: { name: 'Vidéo', short: 'Vidéo', icon: '🎬', color: '#8b5cf6' },
-  micro: { name: 'Micro-trottoir', short: 'Micro', icon: '🎤', color: '#0ea5e9' },
-  maxime: { name: 'Maxime de rue', short: 'Maxime', icon: '🪧', color: '#f59e0b' },
-  theatre: { name: 'Théâtre', short: 'Théâtre', icon: '🎭', color: '#d946ef' },
-  drague: { name: 'Drague de rue', short: 'Drague', icon: '💘', color: '#ec4899', unit: 'approches' },
-  menage: { name: 'Tâche ménagère', short: 'Ménage', icon: '🧹', color: '#84cc16' },
-  admin: { name: 'Administratif', short: 'Admin', icon: '📄', color: '#64748b' },
-  rappel: { name: 'Rappel', short: 'Rappel', icon: '🔔', color: '#10b981' },
+  appel: { name: 'Appel', short: 'Appel' },
+  video: { name: 'Vidéo', short: 'Vidéo' },
+  micro: { name: 'Micro-trottoir', short: 'Micro' },
+  maxime: { name: 'Maxime de rue', short: 'Maxime' },
+  theatre: { name: 'Théâtre', short: 'Théâtre' },
+  drague: { name: 'Drague de rue', short: 'Drague', unit: 'approches' },
+  menage: { name: 'Tâche ménagère', short: 'Ménage' },
+  admin: { name: 'Administratif', short: 'Admin' },
+  rappel: { name: 'Rappel', short: 'Rappel' },
 };
 
 export const TYPE_ORDER = ['appel', 'video', 'micro', 'maxime', 'theatre', 'drague', 'menage', 'admin', 'rappel'];
 
 /** Les genres des rappels et des événements de l'agenda : de quoi il s'agit, d'un coup d'œil.
  *  « perso » est celui d'un rappel qui n'en porte pas ; un événement sans genre n'en a pas.
- *  Mêmes clés, mêmes couleurs que sur le téléphone (lib/types.dart). */
+ *  `look` : son icône. `emoji` : posé en tête du nom d'un événement, il porte son genre jusque
+ *  dans Google (« 🎭 Spectacle Destiny »), et Bim le relit de là. */
+const genre = (name, short, look, emoji) => ({ name, short, look, emoji, color: LOOKS[look].color });
 export const GENRES = {
-  appel: { name: 'Appel', short: 'Appel', icon: '📞', color: '#f97316' },
-  spectacle: { name: 'Spectacle', short: 'Spectacle', icon: '🎭', color: '#a855f7' },
-  repet: { name: 'Répétition', short: 'Répét', icon: '👥', color: '#eab308' },
-  travail: { name: 'Travail', short: 'Travail', icon: '💼', color: '#3b82f6' },
-  medical: { name: 'Médical', short: 'Médical', icon: '🩺', color: '#ef4444' },
-  enfant: { name: 'Enfant', short: 'Enfant', icon: '🧒', color: '#ec4899' },
-  admin: { name: 'Administratif', short: 'Admin', icon: '📄', color: '#64748b' },
-  perso: { name: 'Perso', short: 'Perso', icon: '🔔', color: '#10b981' },
+  appel: genre('Appel', 'Appel', 'appel', '📞'),
+  spectacle: genre('Spectacle', 'Spectacle', 'theatre', '🎭'),
+  repet: genre('Répétition', 'Répét', 'repet', '👥'),
+  travail: genre('Travail', 'Travail', 'mission', '💼'),
+  medical: genre('Médical', 'Médical', 'medical', '🩺'),
+  enfant: genre('Enfant', 'Enfant', 'famille', '🧒'),
+  admin: genre('Administratif', 'Admin', 'admin', '📄'),
+  perso: genre('Perso', 'Perso', 'rappel', '🔔'),
 };
 export const GENRE_ORDER = ['appel', 'spectacle', 'repet', 'travail', 'medical', 'enfant', 'admin', 'perso'];
 /** Les genres d'un événement : les mêmes, sans « perso » (un événement sans genre). */
@@ -49,7 +54,7 @@ const GUESS = {
 export function eventGenre(title) {
   const t = String(title ?? '').trim();
   for (const k of EVENT_GENRE_ORDER) {
-    const em = GENRES[k].icon;
+    const em = GENRES[k].emoji;
     if (t.startsWith(em)) {
       const name = t.slice(em.length).replace(/^️/, '').trim();
       return { genre: k, name: name || t, mark: true };
@@ -58,13 +63,27 @@ export function eventGenre(title) {
   for (const [k, re] of Object.entries(GUESS)) if (re.test(t)) return { genre: k, name: t, mark: false };
   return { genre: null, name: t, mark: false };
 }
-/** Ce qu'on lit d'un événement dans l'agenda : l'émoji de son genre, puis son nom. */
-export function eventLabel(title) {
-  const g = eventGenre(title);
-  return g.genre ? `${GENRES[g.genre].icon} ${g.name}` : g.name;
-}
 /** Le nom à donner à un événement : l'émoji de son genre, puis son nom. */
-export const withGenre = (name, genre) => (GENRES[genre] ? `${GENRES[genre].icon} ${name}` : name);
+export const withGenre = (name, genre) => (GENRES[genre] ? `${GENRES[genre].emoji} ${name}` : name);
+
+/** Le sujet qu'un titre annonce, clé de LOOKS, ou null. Mêmes cas que sur le téléphone
+ *  (mcp/essais/icones.json). */
+export function guessLook(title) {
+  const s = [...String(title ?? '').trim().toLowerCase()].map((c) => PLAIN[c] ?? c).join('');
+  return RULES.find(([, re]) => re.test(s))?.[0] ?? null;
+}
+/** L'icône d'un rappel : celle du genre qu'on lui a donné, sinon ce que dit son nom, sinon la cloche. */
+export const reminderLook = (e) =>
+  (GENRES[e?.genre] && e.genre !== 'perso' ? GENRES[e.genre].look : guessLook(e?.label) ?? 'rappel');
+/** Le sujet d'un événement Google : son genre, sinon ce que dit son nom. */
+export function eventLook(title) {
+  const g = eventGenre(title);
+  return GENRES[g.genre]?.look ?? guessLook(g.name) ?? 'evenement';
+}
+/** Le sujet d'un bloc fixe, d'après son nom ; tout le reste, ce sont ses créneaux de travail. */
+export const blockLook = (label) => guessLook(label) ?? 'mission';
+export const lookColor = (k) => (LOOKS[k] ?? LOOKS.admin).color;
+
 /** Un lieu qui est un numéro de téléphone (l'événement d'un appel) plutôt qu'une adresse. */
 export const isPhone = (s) => /^\+?[0-9][0-9 .()-]{7,}$/.test(String(s ?? '').trim());
 export const telUrl = (t) => `tel:${String(t).replace(/[^0-9+]/g, '')}`;
@@ -86,9 +105,27 @@ export function typeOf(t) {
   return cat === 'Contenu' ? 'video' : 'admin';
 }
 
+/** Les idées d'une tâche disent aussi ce qu'elle est. */
+const IDEA_LOOKS = { story: 'story', micro: 'micro', jeu: 'theatre', face: 'face', youtube: 'youtube', montage: 'montage' };
+/** Le sujet d'une tâche, celui de son icône : le choix fait à la main, le format d'une vidéo de
+ *  Publier, un type qui dit tout, ce que dit son titre, le format de ses idées, enfin son type. */
+export function lookOf(t) {
+  const chosen = t.meta?.icone;
+  if (LOOKS[chosen]) return chosen;
+  const format = videoOf(t)?.format;
+  if (LOOKS[format]) return format;
+  const k = typeOf(t);
+  if (t.meta?.type === k && ['micro', 'maxime', 'drague', 'appel', 'rappel'].includes(k)) return k;
+  const said = guessLook(t.title);
+  if (k === 'menage') return said === 'linge' ? 'linge' : k;
+  return said ?? IDEA_LOOKS[t.meta?.formatIdees] ?? (k === 'admin' && catOf(t) === 'Mission' ? 'mission' : k);
+}
+
+/** La couleur d'une tâche, celle de son icône. */
+export const taskColor = (t) => lookColor(lookOf(t));
+
 export const typeName = (k) => TYPES[k]?.name ?? 'Administratif';
-export const typeIcon = (k) => TYPES[k]?.icon ?? '📄';
-export const typeColor = (k) => TYPES[k]?.color ?? '#64748b';
+export const typeColor = lookColor;
 
 /** Les champs simples d'une tâche, par type : [clé dans meta, libellé]. Vidéo, micro-trottoir
  * et maxime n'en ont plus : leurs textes passent par textsFrom (store), en cartes. */

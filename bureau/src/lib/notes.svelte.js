@@ -7,8 +7,8 @@ export const NOTE_CATS = [
   'Mémos', 'Scripts', 'Descriptions', 'Accroches', 'Liens', 'Codes et adresses', 'Mots de passe', 'Jetons',
 ];
 export const NOTE_ICON = {
-  Courses: '🛒', Mémos: '📝', Scripts: '🎭', Descriptions: '💬', Accroches: '⚡', Liens: '🔗',
-  'Codes et adresses': '📍', 'Mots de passe': '🔒', Jetons: '🎫',
+  Courses: 'shopping_cart', Mémos: 'sticky_note_2', Scripts: 'edit_note', Descriptions: 'subtitles', Accroches: 'bolt', Liens: 'link',
+  'Codes et adresses': 'place', 'Mots de passe': 'lock', Jetons: 'vpn_key',
 };
 export const NOTE_COLOR = {
   Courses: '#22c55e', Mémos: '#a855f7', Scripts: '#6366f1', Descriptions: '#06b6d4', Accroches: '#f59e0b',

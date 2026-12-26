@@ -1,5 +1,6 @@
 <script>
   // La fiche des séries : chacune, ce qui manque pour le rang suivant, et l'échelle des rangs.
+  import Icone from './Icone.svelte';
   import { onMount } from 'svelte';
   import { objectifs, RANGS } from './series.js';
   import SeriesListe from './SeriesListe.svelte';
@@ -15,7 +16,7 @@
     <SeriesListe />
     <div class="echelle">
       {#each RANGS as r}
-        <span class:loin={top < r.jours}><i aria-hidden="true">{r.icon}</i><b>{r.nom}</b><small>{r.duree}</small></span>
+        <span class:loin={top < r.jours}><i style="--a: {r.a}; --b: {r.b}"><Icone k={r.icon} /></i><b>{r.nom}</b><small>{r.duree}</small></span>
       {/each}
     </div>
     <p>Un jour manqué et la série repart de zéro. La veille se coche encore aujourd'hui.</p>
@@ -31,7 +32,7 @@
   header button { background: none; border: none; font-size: 17px; color: var(--sub); cursor: pointer; padding: 6px; }
   .echelle { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 6px; padding: 14px 10px 10px; text-align: center; }
   .echelle span { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-  .echelle i { font-style: normal; font-size: 32px; line-height: 1.1; }
+  .echelle i { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; font-size: 21px; line-height: 1; color: #fff; background: linear-gradient(135deg, var(--a), var(--b)); }
   .echelle b { font-size: 13px; }
   .echelle small { font-size: 12px; color: var(--sub); }
   .loin { opacity: .38; }

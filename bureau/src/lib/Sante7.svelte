@@ -1,4 +1,5 @@
 <script>
+  import Icone from './Icone.svelte';
   import { scale } from 'svelte/transition';
   import { backOut } from 'svelte/easing';
   import { doux } from './motion.js';
@@ -30,20 +31,20 @@
 
 <div class="card">
   <button class="top" onclick={() => (open = !open)}>
-    <b>🌱 Santé{open ? ' · 7 derniers jours' : ''}</b>
+    <b><Icone k="spa" c="#22c55e" /> Santé{open ? ' · 7 derniers jours' : ''}</b>
     <span><span class="count">{score}/{days.length * HEALTH_MAX * HEALTH.length}</span> {open ? '▴' : '▾'}</span>
   </button>
   <div class="line head">
     <span></span>
-    {#each HEALTH as [k, name, , icon]}
-      <button class="ico" title={name} aria-label="{name} : la règle" onclick={() => (rule = rule === k ? null : k)}>{icon}
+    {#each HEALTH as [k, name, color, icon]}
+      <button class="ico" title={name} aria-label="{name} : la règle" onclick={() => (rule = rule === k ? null : k)}><Icone k={icon} c={color} />
         <small style="color: {series[k].attend ? 'var(--sub)' : (series[k].rang?.a ?? series[k].color)}">{series[k].jours > 1 ? `${series[k].jours} j` : ''}</small></button>
     {/each}
   </div>
   {#if rule}
     {@const [, name, color, icon, text] = HEALTH.find(([k]) => k === rule)}
     <button class="rule" style="--c: {color}" onclick={() => (rule = null)}>
-      <span>{icon}</span><span><b>{name}</b> — {text}</span>
+      <span><Icone k={icon} c={color} /></span><span><b>{name}</b> — {text}</span>
     </button>
   {/if}
   {#each days as day}

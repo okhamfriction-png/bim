@@ -22,7 +22,7 @@ const santeKeys = [
       'Debout à l\'heure prévue, sans repousser le réveil.'),
   ('l', 'Lecture', Color(0xFF0EA5E9), Icons.menu_book_rounded,
       'Lire dans la journée, même quelques pages.'),
-  ('t', 'Téléphone', Color(0xFF14B8A6), Icons.smartphone_rounded,
+  ('t', 'Téléphone', Color(0xFF14B8A6), Icons.no_cell_rounded,
       'Téléphone tenu : pas de scroll sans raison, pas de téléphone au lit.'),
 ];
 const _short = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'];

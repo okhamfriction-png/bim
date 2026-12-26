@@ -1,23 +1,17 @@
 <script>
-  // L'icône d'une tâche dans son rond : celle de son type, ou de son format pour une vidéo de Publier
-  // (les mêmes que là-bas : YouTube en rouge, short en violet). Voir taskLook, lib/types.dart.
-  import { typeOf, typeIcon, typeColor } from './types.js';
-  import { videoOf } from './video.js';
-  let { t } = $props();
-  const format = $derived(videoOf(t)?.format);
-  const color = $derived(format === 'youtube' ? '#f03a2e' : typeColor(typeOf(t)));
+  // De quoi il s'agit, d'un coup d'œil : l'icône d'une tâche (`t`) ou d'un sujet (`k`) dans son carré
+  // teinté. La même qu'au téléphone (TypeDot, lib/tout.dart), dans le widget et dans Publier.
+  import { LOOKS } from './icones.js';
+  import { lookOf } from './types.js';
+  import Icone from './Icone.svelte';
+  let { t = null, k = null, c = null, size = 28 } = $props();
+  const key = $derived(k ?? lookOf(t));
 </script>
 
-<span class="dot" style="--c: {color}" title={format === 'youtube' ? 'YouTube' : format === 'short' ? 'Short' : null}>
-  {#if format === 'youtube'}
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M5 4.5h14A3.5 3.5 0 0 1 22.5 8v8a3.5 3.5 0 0 1-3.5 3.5H5A3.5 3.5 0 0 1 1.5 16V8A3.5 3.5 0 0 1 5 4.5Zm5 4v7l6-3.5Z" /></svg>
-  {:else if format === 'short'}
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M8.5 1.5h7A3 3 0 0 1 18.5 4.5v15a3 3 0 0 1-3 3h-7a3 3 0 0 1-3-3v-15a3 3 0 0 1 3-3Zm-.8 3.2v12.6h8.6V4.7Z" /></svg>
-  {:else}{typeIcon(typeOf(t))}{/if}
-</span>
+<span class="dot" style="--c: {c ?? LOOKS[key].color}; --t: {size}px" title={LOOKS[key].name}><Icone k={key} /></span>
 
 <style>
-  .dot { width: 28px; height: 28px; border-radius: 50%; display: inline-grid; place-items: center; flex: none; font-size: 13.5px;
-         border: 1.5px solid var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); color: var(--c); }
-  svg { width: 16px; height: 16px; }
+  .dot { width: var(--t); height: var(--t); border-radius: calc(var(--t) * .28); display: inline-grid; place-items: center; flex: none;
+         font-size: calc(var(--t) * .5); line-height: 1; background: color-mix(in srgb, var(--c) 15%, transparent); color: var(--c); }
+  .dot :global(svg) { display: block; }
 </style>

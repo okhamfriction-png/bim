@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'models.dart';
 import 'screens.dart';
 import 'store.dart';
-import 'tout.dart';
+import 'types.dart';
 import 'ui.dart';
 
 void openBlock(BuildContext context, Block b, {Occ? occ}) =>

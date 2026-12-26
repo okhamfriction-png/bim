@@ -4,6 +4,8 @@
   // persistante ('p') sa boîte. Ouverte par le plus de
   // l'historique (`doneOn`, un jour aaaa-mm-jj), elle note une tâche faite ce jour-là, avec son compte.
   // Comme sur le téléphone (AddTaskSheet, lib/ajout.dart).
+  import Pastille from './Pastille.svelte';
+  import Icone from './Icone.svelte';
   import { app, ymd, dateOf, addDays, addTask, addDone, PRIO } from './store.svelte.js';
   import { TYPE_ORDER, TYPES, typeColor } from './types.js';
   import { focusNow } from './focus.js';
@@ -83,8 +85,8 @@
 <svelte:window onkeydown={(e) => e.key === 'Escape' && close()} />
 <div class="veil" onclick={close} role="presentation"></div>
 <form class="card" onsubmit={(e) => { e.preventDefault(); add(false); }}>
-  <h3>{past ? `📅 Fait ${pastDay}`
-    : `✅ ${into === 'e' ? 'Nouvelle éphémère' : into === 'p' ? 'Nouvelle persistante' : 'Nouvelle tâche'}`}</h3>
+  <h3><Icone k={past ? 'event_available' : 'add_task'} /> {past ? `Fait ${pastDay}`
+    : `${into === 'e' ? 'Nouvelle éphémère' : into === 'p' ? 'Nouvelle persistante' : 'Nouvelle tâche'}`}</h3>
   <input class="text" class:need bind:this={field} use:focusNow bind:value={text} oninput={() => (need = false)}
     placeholder={need ? "Écris d'abord ta tâche ici" : 'Écris ta tâche ici'} />
   {#if into === 'e'}
@@ -110,7 +112,7 @@
   <div class="types">
     {#each TYPE_ORDER as k}
       <button type="button" class="pick" class:on={type === k} style="--c: {typeColor(k)}" onclick={() => (type = k)}>
-        <span class="dot">{TYPES[k].icon}</span><small>{TYPES[k].short}</small>
+        <Pastille {k} size={34} /><small>{TYPES[k].short}</small>
       </button>
     {/each}
   </div>
@@ -125,7 +127,7 @@
   <div class="actions">
     <!-- Une tâche faite un jour passé se règle ensuite depuis sa ligne. -->
     {#if !past}
-      <button type="button" class="btn" onclick={() => add(true)} title="L'ajouter et ouvrir sa fiche">⚙️ Tous les réglages</button>
+      <button type="button" class="btn" onclick={() => add(true)} title="L'ajouter et ouvrir sa fiche"><Icone k="tune" /> Tous les réglages</button>
     {/if}
     <span class="grow"></span>
     <button type="button" class="btn" onclick={close}>Annuler</button>
@@ -157,8 +159,6 @@
   .pick { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; opacity: .45; color: var(--sub); }
   .pick.on { opacity: 1; color: var(--c); }
   .pick small { font-size: 10.5px; font-weight: 800; white-space: nowrap; }
-  .dot { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--c); display: grid; place-items: center;
-         font-size: 14px; background: color-mix(in srgb, var(--c) 10%, transparent); }
   .actions { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
   .count { display: flex; align-items: center; gap: 8px; }
   .count span { flex: 1; font-weight: 700; color: var(--sub); }

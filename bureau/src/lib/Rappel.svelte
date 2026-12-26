@@ -1,5 +1,6 @@
 <script>
   // Fiche d'un rappel : une phrase, un jour, une heure. Comme lib/rappels.dart sur le téléphone.
+  import Icone from './Icone.svelte';
   import { ymd, dateOf, saveReminder, toggleReminder, removeReminder } from './store.svelte.js';
   import { parseReminder, defaultTime, when } from './rappel.js';
   import { GENRES, isPhone, telUrl } from './types.js';
@@ -58,21 +59,21 @@
 
 <div class="veil" onclick={close} role="presentation"></div>
 <form class="card" onsubmit={save}>
-  <h3>{g.icon} {genre !== 'perso' ? g.name : event ? 'Rappel' : 'Nouveau rappel'}</h3>
+  <h3><Icone k={g.look} c={g.color} /> {genre !== 'perso' ? g.name : event ? 'Rappel' : 'Nouveau rappel'}</h3>
   <Genres bind:genre onpick={() => (genrePicked = true)} />
   <input class="text" use:focusNow bind:value={text} oninput={typed}
     placeholder={genre === 'appel' ? 'Appeler Noémie demain 15h' : 'Préparer la tablette dimanche 11h'} />
   {#if genre === 'appel'}
     <div class="tel">
       <input type="tel" bind:value={tel} placeholder="Numéro" aria-label="Numéro" />
-      {#if isPhone(tel)}<a class="btn call" href={telUrl(tel)} title="Appeler">📞 Appeler</a>{/if}
+      {#if isPhone(tel)}<a class="btn call" href={telUrl(tel)} title="Appeler"><Icone k="call" /> Appeler</a>{/if}
     </div>
   {/if}
   <div class="row">
     <input type="date" bind:value={date} onchange={() => (datePicked = true)} aria-label="Jour" />
     <input type="time" bind:value={time} onchange={() => (timePicked = true)} aria-label="Heure" />
     <button type="button" class="rep" class:on={repeating} onclick={toggleRepeat}
-      title={repeating ? 'Ne plus répéter' : 'Répéter'} aria-label="Répéter" aria-pressed={repeating}>🔁</button>
+      title={repeating ? 'Ne plus répéter' : 'Répéter'} aria-label="Répéter" aria-pressed={repeating}><Icone k="repeat" /></button>
   </div>
   {#if repeating}<Rythme bind:repeat bind:days bind:dom from={dateOf(date)} />{/if}
   <div class="actions">

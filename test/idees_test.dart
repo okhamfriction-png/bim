@@ -60,7 +60,7 @@ void main() {
         home: Scaffold(body: TaskLine(t, onDone: () {})),
       ),
     );
-    await tester.tap(find.byTooltip('Idées · Story'));
+    await tester.tap(find.byIcon(Icons.radio_button_unchecked_rounded).first);
     await tester.pumpAndSettle();
     expect(find.text('D'), findsNothing);
     await tester.tap(find.text('Toutes les idées (4)'));
@@ -90,7 +90,7 @@ void main() {
         home: Scaffold(body: TaskLine(t, onDone: () {})),
       ),
     );
-    await tester.tap(find.byTooltip('Idées · Story'));
+    await tester.tap(find.byIcon(Icons.radio_button_unchecked_rounded).first);
     await tester.pumpAndSettle();
     expect(find.byType(CheckboxListTile), findsNWidgets(4));
     for (final i in [0, 1]) {

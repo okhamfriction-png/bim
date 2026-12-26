@@ -1,4 +1,6 @@
 <script>
+  import Icone from './Icone.svelte';
+  import Pastille from './Pastille.svelte';
   import {
     app, saveUi, mondayOf, addDays, ymd, dateOf, dayItems, weekName, kidsWeek, hm,
     remindersOn, remindersNow, toggleReminder,
@@ -8,7 +10,7 @@
   import Edition from './Edition.svelte';
   import Bloc from './Bloc.svelte';
   import { googleOn, colorOf, writable } from './google.svelte.js';
-  import { genreOf, eventLabel, telUrl } from './types.js';
+  import { genreOf, eventGenre, eventLook, blockLook, reminderLook, lookColor, telUrl } from './types.js';
 
   let { said = () => {} } = $props();
   let editing = $state(null); // { event } ou { day } : la fiche de rappel ouverte
@@ -35,14 +37,9 @@
   const fmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' });
   const fmtDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
-  function color(it) {
-    const s = it.label.toLowerCase();
-    if (it.type === 'date') return '#eab308';
-    if (s.includes('rue')) return '#f97316';
-    if (s.includes('sport')) return '#22c55e';
-    if (s.includes('destiny') || s.includes('répét')) return '#a855f7';
-    return '#3b82f6';
-  }
+  // La même icône et la même couleur que dans l'ordre du jour.
+  const color = (it) => (it.type === 'date' ? '#eab308' : lookColor(blockLook(it.label)));
+  const eventName = (e) => eventGenre(e.t).name;
   function view(v) {
     app.ui.agendaView = v;
     offset = 0;
@@ -60,25 +57,25 @@
   {#if offset !== 0}<button class="btn" onclick={() => (offset = 0)}>Aujourd'hui</button>{/if}
   <span class="grow"></span>
   {#if writable().length}
-    <button class="btn bell" onclick={() => (making = { day: week ? null : first })}>📅 Événement</button>
+    <button class="btn bell" onclick={() => (making = { day: week ? null : first })}><Icone k="event" /> Événement</button>
   {/if}
-  <button class="btn bell" onclick={() => (editing = { day: week ? null : first })}>🔔 Rappel</button>
+  <button class="btn bell" onclick={() => (editing = { day: week ? null : first })}><Icone k="notifications_active" /> Rappel</button>
   <div class="seg">
     <button class:on={!week} onclick={() => view('jour')}>Jour</button>
     <button class:on={week} onclick={() => view('semaine')}>Semaine</button>
   </div>
 </div>
 <div class="kids" class:with={kidsWeek(first)}>
-  <span class="ico">{kidsWeek(first) ? '👨‍👧' : '🧘'}</span>{weekName(first)}
+  <span class="ico"><Icone k={kidsWeek(first) ? 'family_restroom' : 'self_improvement'} /></span>{weekName(first)}
 </div>
 {#if due.length}
   <div class="due">
     {#each due as e (e.id)}
       <div class="rem" class:done={e.done}>
         <button class="tick" onclick={() => toggleReminder(e)} title={e.done ? 'À refaire' : "C'est fait"}>{e.done ? '✓' : ''}</button>
-        <span class="genre" title={genreOf(e).name}>{genreOf(e).icon}</span>
+        <Pastille k={reminderLook(e)} size={24} />
         <button class="lab" onclick={() => (editing = { event: e })}>{e.label}</button>
-        {#if e.tel && !e.done}<a class="tel" href={telUrl(e.tel)} title="Appeler {e.tel}">📞</a>{/if}
+        {#if e.tel && !e.done}<a class="tel" href={telUrl(e.tel)} title="Appeler {e.tel}"><Icone k="call" /></a>{/if}
         <span class:late={overdue(e)}>{e.date === ymd(today) ? '' : `${fmtDue.format(dateOf(e.date))} · `}{hm(e.start)}</span>
       </div>
     {/each}
@@ -92,7 +89,7 @@
       <span class="dh" class:today={ymd(d) === ymd(today)}>
         {DAYS[(d.getDay() + 6) % 7]} <b>{d.getDate()}</b>
         {#each googleOn(d).filter((e) => e.j) as e}
-          <button class="allday" style="background: {colorOf(e.a)}" title={eventLabel(e.t)} onclick={() => (shown = e)}>{eventLabel(e.t)}</button>
+          <button class="allday" style="background: {colorOf(e.a)}" title={eventName(e)} onclick={() => (shown = e)}><Icone k={eventLook(e.t)} /> {eventName(e)}</button>
         {/each}
       </span>
     {/each}
@@ -122,7 +119,7 @@
               title="{hm(it.start)} – {hm(it.end)} · {it.label}"
               onclick={() => (block = { id: it.id, orig: it.orig })}
             >
-              <b>{it.label}</b>
+              <b><Icone k={blockLook(it.label)} /> {it.label}</b>
               <small>{hm(it.start)} – {hm(it.end)}</small>
             </button>
           {:else}
@@ -131,22 +128,22 @@
               style="top: {top(it.start)}px; height: {Math.max(22, ((it.end - it.start) / 60) * PX - 2)}px; background: {color(it)}"
               title="{hm(it.start)} · {it.label}"
             >
-              <b>{it.label}</b>
+              <b><Icone k={blockLook(it.label)} /> {it.label}</b>
               <small>{hm(it.start)}</small>
             </div>
           {/if}
         {/each}
         <!-- Google : posés en retrait, pour que le créneau qu'ils recouvrent se voie encore. -->
         {#each googleOn(d).filter((e) => !e.j) as e}
-          <button class="ev g" class:wide={!week} title="{hm(e.s)} – {hm(e.e)} · {eventLabel(e.t)}" onclick={() => (shown = e)}
+          <button class="ev g" class:wide={!week} title="{hm(e.s)} – {hm(e.e)} · {eventName(e)}" onclick={() => (shown = e)}
             style="top: {top(e.s)}px; height: {Math.max(22, ((e.e - e.s) / 60) * PX - 2)}px; background: {colorOf(e.a)}">
-            <b>{eventLabel(e.t)}</b><small>{hm(e.s)} – {hm(e.e)}</small>
+            <b><Icone k={eventLook(e.t)} /> {eventName(e)}</b><small>{hm(e.s)} – {hm(e.e)}</small>
           </button>
         {/each}
         {#each remindersOn(d) as e (e.id)}
-          <button class="rap" class:done={e.done} style="top: {top(e.start)}px; background: {genreOf(e).color}"
+          <button class="rap" class:done={e.done} style="top: {top(e.start)}px; background: {lookColor(reminderLook(e))}"
             title="{hm(e.start)} · {e.label} · {genreOf(e).name}"
-            onclick={() => (editing = { event: e })}>{genreOf(e).icon} {week ? '' : `${hm(e.start)} · `}{e.label}</button>
+            onclick={() => (editing = { event: e })}><Icone k={reminderLook(e)} /> {week ? '' : `${hm(e.start)} · `}{e.label}</button>
         {/each}
         {#if showNow}
           <div class="now" class:here={ymd(d) === ymd(today)} style="top: {nowY}px"></div>
@@ -170,7 +167,6 @@
     color: #fff; font-size: 12px; font-weight: 900; line-height: 1;
   }
   .rem.done .tick { background: #0d9488; }
-  .rem .genre { font-size: 14px; }
   .rem .lab { flex: 1; text-align: left; font-weight: 700; }
   .rem .tel { text-decoration: none; font-size: 15px; }
   .rem.done .lab { text-decoration: line-through; color: var(--sub); }

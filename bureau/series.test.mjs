@@ -48,7 +48,7 @@ test("les cinq cases Santé, la plus longue d'abord ; les tâches ont déjà leu
 });
 test('les mêmes rangs, aux mêmes jours, sur le téléphone et au bureau', () => {
   const dart = readFileSync(join(ici, '../lib/series.dart'), 'utf8');
-  const l = [...dart.matchAll(/^ {2}Rang\((\d+), '([^']+)', '([^']+)', '([^']+)', [\w.]+, Color\(0xFF(\w{6})\), Color\(0xFF(\w{6})\)\)/gm)]
+  const l = [...dart.matchAll(/^ {2}Rang\((\d+), '([^']+)', '([^']+)', '[^']+', Icons\.(\w+)_rounded, Color\(0xFF(\w{6})\), Color\(0xFF(\w{6})\)\)/gm)]
     .map(([, n, nom, duree, icon, a, b]) => ({ jours: +n, nom, duree, icon, a: `#${a.toLowerCase()}`, b: `#${b.toLowerCase()}` }));
   assert.deepEqual(l, R.RANGS);
 });

@@ -1,5 +1,6 @@
 <script>
   // Section « Santé » du tableau de bord (lib/sante.dart, SanteKpiView).
+  import Icone from './Icone.svelte';
   import { santeKpi } from './kpi.js';
   import { HEALTH } from './store.svelte.js';
   import SeriesListe from './SeriesListe.svelte';
@@ -16,8 +17,8 @@
 </script>
 
 <div class="box">
-  <h4>🌱 Santé <small>Jours tenus sur 7, par semaine</small></h4>
-  <div class="grid wide head"><span>Semaine du</span>{#each KEYS as [, name, , icon]}<span class="ico" title={name} role="img" aria-label={name}>{icon}</span>{/each}<span>Tous</span></div>
+  <h4><Icone k="spa" c="#22c55e" /> Santé <small>Jours tenus sur 7, par semaine</small></h4>
+  <div class="grid wide head"><span>Semaine du</span>{#each KEYS as [, name, color, icon]}<span class="ico" title={name} role="img" aria-label={name}><Icone k={icon} c={color} /></span>{/each}<span>Tous</span></div>
   {#each k.mondays.toReversed() as mo, r}
     {@const i = k.mondays.length - 1 - r}
     <div class="grid wide" class:now={r === 0}><span>{fmt.format(mo)}</span>{#each KEYS as [key]}<b>{k.by[key][i]}/7</b>{/each}<b>{k.every[i]}/7</b></div>

@@ -1,4 +1,7 @@
 <script>
+  import GrilleIcones from './GrilleIcones.svelte';
+  import Icone from './Icone.svelte';
+  import Pastille from './Pastille.svelte';
   import Fiche from './Fiche.svelte';
   import Idees from './Idees.svelte';
   import { dailyTitle, instructions, suggestions, archiveIdea, archiveVideos } from './idees.js';
@@ -16,7 +19,8 @@
   import Historique from './Historique.svelte';
   import Evenement from './Evenement.svelte';
   import { googleOn, colorOf, refusals, hush } from './google.svelte.js';
-  import { TYPE_ORDER, TYPE_FIELDS, genreOf, typeOf, typeName, typeIcon, typeColor, filledFields, GENRES, eventGenre, telUrl } from './types.js';
+  import { TYPE_FIELDS, genreOf, typeOf, lookOf, lookColor, eventLook, blockLook, reminderLook, filledFields, eventGenre, telUrl } from './types.js';
+  import { LOOKS } from './icones.js';
   import Textes from './Textes.svelte';
   import Task from './Task.svelte';
   import Video from './Video.svelte';
@@ -31,22 +35,6 @@
   const fmtDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   /** Une phrase commence par une majuscule. */
   const cap = (x) => (x ? x[0].toUpperCase() + x.slice(1) : x);
-
-  // Ce qu'on reconnaît dans le nom d'un bloc, pour son icône et sa couleur.
-  const LOOKS = [
-    [['réveil', 'reveil', 'lever', 'debout'], '⏰', '#f59e0b'],
-    [['sport', 'muscu', 'course', 'marche', 'salle'], '🏋️', '#22c55e'],
-    [['paris', 'train', 'trajet', 'rer', 'route'], '🚆', '#0ea5e9'],
-    [['repas', 'manger', 'midi', 'dîner', 'diner'], '🍽️', '#ec4899'],
-    [['coucher', 'dodo', 'nuit', 'sommeil'], '🌙', '#6366f1'],
-    [['naël', 'nael', 'enfants', 'famille', 'école', 'ecole'], '👨‍👧', '#14b8a6'],
-    [['lecture', 'lire'], '📖', '#8b5cf6'],
-  ];
-  function look(label) {
-    const s = label.toLowerCase();
-    for (const [words, icon, color] of LOOKS) if (words.some((w) => s.includes(w))) return [icon, color];
-    return ['💼', '#3b82f6']; // tout le reste : ses créneaux de travail
-  }
 
   // Les créneaux et les événements Google, par heure ; une journée entière est en tête.
   const lines = $derived([
@@ -149,10 +137,10 @@
   const later = $derived(all.filter(stays));
   const picked = $derived(later.filter(t => app.ui.todoPrios.includes(prioOf(t))));
   const boxes = $derived([
-    { key: 'today', name: '☀️ Today', tasks: visible,
+    { key: 'today', name: 'Today', icon: 'wb_sunny', color: 'var(--accent)', tasks: visible,
       empty: today.length ? 'Aucune tâche avec ces filtres. Choisis Tout pour les revoir.' :
         history(now).length ? "Tout est fait pour aujourd'hui." : "Rien de prévu aujourd'hui." },
-    { key: 'todo', name: '✅ To do', tasks: picked,
+    { key: 'todo', name: 'To do', icon: 'task_alt', color: '#3b82f6', tasks: picked,
       // Rien à montrer, mais des tâches cachées par le filtre : on le dit.
       empty: !later.length ? 'Rien en attente.' : !app.ui.todoPrios.length ? 'Coche une priorité dans le filtre.'
         : `Rien en ${prioList(app.ui.todoPrios)}. ${later.length} tâche${later.length > 1 ? 's' : ''} en ${prioList(later.map(prioOf))}.` },
@@ -174,19 +162,20 @@
   <Rangs />
   <!-- 1. L'agenda du jour : les créneaux, puis les rappels du jour -->
   <section class="card">
-    <div class="top"><b>🕒 Agenda du jour</b><span class="count">{lines.length} créneau{lines.length > 1 ? 'x' : ''}{reminders.length ? ` · ${reminders.length} rappel${reminders.length > 1 ? 's' : ''}` : ''}</span></div>
+    <div class="top"><b><Icone k="schedule" c="var(--accent)" /> Agenda du jour</b><span class="count">{lines.length} créneau{lines.length > 1 ? 'x' : ''}{reminders.length ? ` · ${reminders.length} rappel${reminders.length > 1 ? 's' : ''}` : ''}</span></div>
     {#if !lines.length && !reminders.length}<p class="vide">Rien de prévu aujourd'hui.</p>{/if}
     <!-- Un changement que Google a refusé : dit une fois, il le ferme quand il l'a lu. -->
     {#each refusals() as r (r.id)}
-      <p class="refus">⚠️ <span>« {r.t} » n'a pas été {r.op === 'ajout' ? 'ajouté' : r.op === 'suppr' ? 'supprimé' : 'modifié'} dans
+      <p class="refus"><Icone k="warning" c="var(--p0)" /> <span>« {r.t} » n'a pas été {r.op === 'ajout' ? 'ajouté' : r.op === 'suppr' ? 'supprimé' : 'modifié'} dans
         Google. {r.erreur}.</span><button onclick={() => hush(r.id)} title="J'ai lu" aria-label="J'ai lu">×</button></p>
     {/each}
     {#each lines as l}
-      {@const kind = l.google ? GENRES[eventGenre(l.google.t).genre] : null}
-      {@const [icon, color] = l.google ? [kind?.icon ?? '', kind?.color ?? colorOf(l.google.a)] : look(l.label)}
+      {@const k = l.google ? eventLook(l.google.t) : blockLook(l.label)}
+      <!-- Un événement dont rien ne dit le sujet garde la couleur de son agenda. -->
+      {@const color = k === 'evenement' ? colorOf(l.google.a) : lookColor(k)}
       {@const on = l.start >= 0 && l.start <= minutes && minutes < l.end}
       <div class="row ag" class:on class:past={l.end <= minutes} style="--c: {color}">
-        <span class="ico">{#if l.google && !icon}<i class="sq"></i>{:else}{icon}{/if}</span>
+        <Pastille {k} c={color} size={26} />
         <span class="h" class:day={l.start < 0}>{l.start < 0 ? 'Journée' : hm(l.start)}</span>
         {#if l.google}<button class="lbl" onclick={() => (shown = l.google)}>{l.label}</button>
         {:else if l.type === 'bloc' || l.type === 'repere'}<button class="lbl" onclick={() => (block = { id: l.id, orig: l.orig })}>{l.label}</button>
@@ -195,15 +184,15 @@
     {/each}
     <!-- Un rappel : sa cloche, son heure, la case à cocher au bout. -->
     {#each reminders as e (e.id)}
-      {@const g = genreOf(e)}
-      <div class="row ag rem" class:fini={e.done} style="--c: {g.color}" title="Rappel · {g.name}">
-        <span class="ico">{g.icon}</span>
+      {@const k = reminderLook(e)}
+      <div class="row ag rem" class:fini={e.done} style="--c: {lookColor(k)}" title="Rappel · {genreOf(e).name}">
+        <Pastille {k} size={26} />
         <span class="h" class:red={e.date !== ymd(now)}>{e.date === ymd(now) ? hm(e.start) : 'En retard'}</span>
         <span class="lbl">{e.label}</span>
-        {#if e.tel && !e.done}<a class="tel" href={telUrl(e.tel)} title="Appeler {e.tel}">📞</a>{/if}
-        {#if e.repeat}<span class="rep" title={repeatSay(e)}>↻</span>{/if}
+        {#if e.tel && !e.done}<a class="tel" href={telUrl(e.tel)} title="Appeler {e.tel}"><Icone k="call" /></a>{/if}
+        {#if e.repeat}<span class="rep" title={repeatSay(e)}><Icone k="autorenew" /></span>{/if}
         <button class="x" onclick={() => removeReminder(e)} aria-label="Supprimer le rappel" title="Supprimer">×</button>
-        <button class="check" style="--c: {g.color}" onclick={() => toggleReminder(e)}
+        <button class="check" style="--c: {lookColor(k)}" onclick={() => toggleReminder(e)}
           aria-label={e.done ? 'Rouvrir' : 'Fait'} title={e.done ? 'Rouvrir' : 'Fait'}>{e.done ? '●' : '○'}</button>
       </div>
     {/each}
@@ -217,17 +206,17 @@
   <section class="card" class:loose={filtering === b.key}>
     <div class="top">
       <button class="name" onclick={() => fold(b.key)} aria-expanded={!folded(b.key)} title={folded(b.key) ? 'Ouvrir' : 'Refermer'}>
-        <b>{b.name}</b><span class="count">{b.tasks.length}{pool.length > b.tasks.length ? '/'+pool.length : ''}</span>
+        <b><Icone k={b.icon} c={b.color} /> {b.name}</b><span class="count">{b.tasks.length}{pool.length > b.tasks.length ? '/'+pool.length : ''}</span>
       </button>
       {#if b.key === 'today'}
-        <button class="library" onclick={()=>library=true} aria-label="Idées" title="Toutes les idées et archives">💡 <span>Idées</span></button>
+        <button class="library" onclick={()=>library=true} aria-label="Idées" title="Toutes les idées et archives"><Icone k="lightbulb" c="#e9a217" /> <span>Idées</span></button>
         <!-- L'historique : tout ce qui a quitté la liste, jour par jour. -->
-        <button class="tool" onclick={() => (past = true)} title="Historique" aria-label="Historique">🕘</button>
+        <button class="tool" onclick={() => (past = true)} title="Historique" aria-label="Historique"><Icone k="history" /></button>
       {/if}
         <div class="filter">
           <button class="tool" class:hides={b.tasks.length < pool.length} onclick={() => (filtering = filtering === b.key ? '' : b.key)}
             aria-expanded={filtering === b.key} title={caption} aria-label={caption}>
-            <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M3 5h18l-7 8.5V20l-4-2v-4.5z" /></svg>
+            <Icone k="filter_alt" />
           </button>
           {#if filtering === b.key}
             <button class="veil" onclick={() => (filtering = '')} aria-label="Fermer le filtre"></button>
@@ -246,9 +235,9 @@
               {/each}
               {#if b.key === 'today'}
                 <hr />
-                {#each ['◆ Ponctuelles', '↻ Récurrentes'] as name, i}
+                {#each ['Ponctuelles', 'Récurrentes'] as name, i}
                   <label><input type="checkbox" checked={app.ui.todayKinds.includes(i)} onchange={() => toggle('todayKinds',i)}/>
-                    {name}<span class="n">{pool.filter(t=>Number(repeats(t))===i).length}</span>
+                    {name}{#if i}<Icone k="autorenew" />{/if}<span class="n">{pool.filter(t=>Number(repeats(t))===i).length}</span>
                   </label>
                 {/each}
               {/if}
@@ -256,17 +245,13 @@
           {/if}
         </div>
       {#if b.key === 'todo'}
-        <button class="tool" onclick={() => (legend = !legend)} title="Les types" aria-label="Les types">🎨</button>
+        <button class="tool" onclick={() => (legend = !legend)} title="Les icônes" aria-label="Les icônes"><Icone k="palette" /></button>
       {/if}
       <button class="tool chev" onclick={() => fold(b.key)} aria-label={folded(b.key) ? 'Ouvrir' : 'Refermer'}>{folded(b.key) ? '▾' : '▴'}</button>
     </div>
     {#if !folded(b.key)}
     {#if legend && b.key === 'todo'}
-      <div class="legend">
-        {#each TYPE_ORDER as k}
-          <span class="dot" style="--c: {typeColor(k)}">{typeIcon(k)} {typeName(k)}</span>
-        {/each}
-      </div>
+      <div class="legend"><GrilleIcones /></div>
     {/if}
     {#if !b.tasks.length}<p class="vide">{b.empty}</p>{/if}
     {#each b.tasks as t (t.id)}
@@ -281,15 +266,14 @@
       <Video {t} {said} open={open === t.id} flip={() => (open = open === t.id ? null : t.id)} />
     {:else}
       {@const k = typeOf(t)}
+      {@const look = lookOf(t)}
+      {@const c = lookColor(look)}
       {@const fini = isDone(t)}
       <div class="row task" class:fini>
-        <button class="check" style="--c: {typeColor(k)}" onclick={() => tick(t)}
+        <button class="check" style="--c: {c}" onclick={() => tick(t)}
           aria-label={fini ? 'Rouvrir' : 'Terminer'}>{fini ? '●' : '○'}</button>
-        {#if !fini && suggestions(t).length}
-          <button class="bulb" aria-label={'Idées · '+t.title} onclick={()=>tick(t)}>💡</button>
-        {/if}
         <button class="line" onclick={() => (open = open === t.id ? null : t.id)}>
-          {#if fini || !suggestions(t).length}<span class="dot" style="--c: {typeColor(k)}">{typeIcon(k)}</span>{/if}
+          <Pastille {t} />
           <span class="lbl">{dailyTitle(t, now)}</span>
           {#if runs(t)}
             {@const days = daysLeft(t)}
@@ -298,7 +282,7 @@
             </span>
           {/if}
           {#if counts(t)}<span class="when">{countOn(t, now)}{countGoal(t) ? `/${countGoal(t)}` : ''}</span>{/if}
-          {#if repeats(t)}<span class="when" title="Elle revient {repeatLabel(t)}">↻</span>{:else}<span class="when" title="Ponctuelle" aria-label="Ponctuelle">◆</span>{/if}
+          {#if repeats(t)}<span class="when" title="Elle revient {repeatLabel(t)}"><Icone k="autorenew" /></span>{/if}
           {#if (t.subs ?? []).length && !counts(t)}<span class="when">{subsDoneOn(t, now)}/{(t.subs ?? []).length}</span>{/if}
           <!-- Plusieurs priorités à la fois : chaque ligne dit la sienne. -->
           <span class="p" class:p0={prioOf(t) === 0} style="--c: var(--p{prioOf(t)})">{PRIO[prioOf(t)]}</span>
@@ -312,8 +296,8 @@
           {#if t.meta?.formatIdees && !fini}<Fiche task={t}/>{/if}
           <!-- Qui elle est, en pastilles : son type, son rythme. Une tâche à idées le dit déjà. -->
           <div class="chips">
-            {#if !t.meta?.formatIdees}<span class="chip tint" style="--c: {typeColor(k)}">{typeIcon(k)} {typeName(k)}</span>{/if}
-            {#if repeats(t)}<span class="chip">↻ {cap(repeatLabel(t))}</span>{/if}
+            {#if !t.meta?.formatIdees}<span class="chip tint" style="--c: {c}"><Icone k={look} /> {LOOKS[look].name}</span>{/if}
+            {#if repeats(t)}<span class="chip"><Icone k="autorenew" /> {cap(repeatLabel(t))}</span>{/if}
 
           </div>
             <div class="prios">
@@ -325,7 +309,7 @@
           {#if writing === t.id + '|'}
             <Textes {t} onclose={() => wrote('', false)} />
           {:else if textsFrom(t.meta, k).any}
-            <Cartes x={textsFrom(t.meta, k)} color={typeColor(k)} flush />
+            <Cartes x={textsFrom(t.meta, k)} color={c} flush />
           {/if}
           <!-- Les sous-tâches : c'est le travail. Une vidéo montre son idée sous son nom,
                et s'ouvre sur les mêmes cartes. -->
@@ -337,7 +321,7 @@
             {@const ticked = subDoneOn(t, s, now)}
             <!-- Une vidéo vide attend d'être remplie : un clic dessus ouvre de quoi l'écrire. -->
             <div class="subline">
-              <button class="tick" style="color: {ticked ? 'var(--ok)' : typeColor(k)}" onclick={() => tickSub(t, s)}
+              <button class="tick" style="color: {ticked ? 'var(--ok)' : c}" onclick={() => tickSub(t, s)}
                 aria-label="{ticked ? 'Rouvrir' : 'Terminer'} {s.title}">{ticked ? '●' : '○'}</button>
               <button class="subname" class:done={ticked} onclick={() => (x.any ? flipSub(key) : k === 'video' ? (writing = key) : tickSub(t, s))}>
                 <span class="names">
@@ -348,19 +332,19 @@
               </button>
               {#if hasScript(k) && (k === 'video' || x.any)}
                 <button class="pen" onclick={() => (writing = writing === key ? '' : key)}
-                  title="Écrire son script, son hook, sa description" aria-label="Écrire les textes de {s.title}">✏️</button>
+                  title="Écrire son script, son hook, sa description" aria-label="Écrire les textes de {s.title}"><Icone k="edit" /></button>
               {/if}
             </div>
             {#if writing === key}
               <Textes {t} {s} onclose={(saved) => wrote(key, saved)} />
-            {:else if x.any && shown}<Cartes {x} color={typeColor(k)} />{/if}
+            {:else if x.any && shown}<Cartes {x} color={c} />{/if}
           {/each}
           {#each (writing === t.id + '|' ? [] : filledFields(t)) as [key, label]}
             <h4>{label}</h4>
             <Note text={String(t.meta[key])} />
           {/each}
           {#if (!t.meta?.formatIdees || fini) && instructions(t)}<Note text={instructions(t)} />{/if}
-          {#if repeats(t) || counts(t)}<p class="sect">🗓️ Cette semaine</p>{/if}
+          {#if repeats(t) || counts(t)}<p class="sect"><Icone k="date_range" /> Cette semaine</p>{/if}
           {#if repeats(t)}
             {@const mon = mondayOf(now)}
             {@const r = record(t, mon, addDays(now, 1))}
@@ -383,23 +367,23 @@
           {/if}
           {#if counts(t)}
             <button class="count" onclick={() => tick(t)}>
-              <b># {countSay(t, countOn(t, now))}{countGoal(t) ? ` sur ${countGoal(t)}` : ''} aujourd'hui</b> <u style="color: {typeColor(k)}">Modifier</u>
+              <b># {countSay(t, countOn(t, now))}{countGoal(t) ? ` sur ${countGoal(t)}` : ''} aujourd'hui</b> <u style="color: {c}">Modifier</u>
             </button>
           {/if}
           {#each t.links ?? [] as u}<a class="link" href={u} target="_blank" rel="noreferrer">{u}</a>{/each}
           <!-- Tout se remplit à la main : les textes d'un côté, le reste de la tâche de l'autre. -->
           <div class="acts">
             {#if ownWrite(t, k) && writing !== t.id + '|'}
-              <button class="act" style="--c: {typeColor(k)}" onclick={() => (writing = t.id + '|')}>
-                ✏️ {textsFrom(t.meta, k).any || filledFields(t).length ? 'Modifier les textes' : hasScript(k) ? 'Écrire le script' : 'Remplir la fiche'}
+              <button class="act" style="--c: {c}" onclick={() => (writing = t.id + '|')}>
+                <Icone k="edit_note" /> {textsFrom(t.meta, k).any || filledFields(t).length ? 'Modifier les textes' : hasScript(k) ? 'Écrire le script' : 'Remplir la fiche'}
               </button>
             {/if}
             <!-- D'une boîte à l'autre. Ce qui revient, un appel ou une échéance du jour sont dans
                  Today d'office : rien à déplacer. -->
             {#if !repeats(t) && !t.call && !pressing(t)}
-              <button class="act" onclick={() => toggleToday(t)}>{pickedToday(t) ? '✅ Remettre dans To do' : '☀️ Mettre dans Today'}</button>
+              <button class="act" onclick={() => toggleToday(t)}><Icone k={pickedToday(t) ? 'task_alt' : 'wb_sunny'} /> {pickedToday(t) ? 'Remettre dans To do' : 'Mettre dans Today'}</button>
             {/if}
-            <button class="act" onclick={() => { writing = ''; editing = t.id; }}>⚙️ Modifier la tâche</button>
+            <button class="act" onclick={() => { writing = ''; editing = t.id; }}><Icone k="tune" /> Modifier la tâche</button>
           </div>
         </div>
       {/if}
@@ -430,7 +414,6 @@
   @media(max-width:365px){.top .library span{display:none}}
   @media(max-width:390px){.card div.top{padding:5px 3px;gap:2px}.top .tool{padding:6px}}
 
-  .bulb {background:none;border:0;padding:0;min-width:30px;min-height:40px;font-size:17px;cursor:pointer}
 
   .task .lbl {font-size:14px;font-weight:600}
   .menu hr {border:none;border-top:1px solid var(--line)}
@@ -452,12 +435,10 @@
   .count { font-weight: 800; color: var(--sub); white-space: nowrap; }
   .vide { padding: 14px; color: var(--sub); margin: 0; }
   .row { display: flex; align-items: center; gap: 8px; padding: 4px 12px; border-top: 1px solid var(--line); }
-  .sq { display: inline-block; width: 13px; height: 13px; border-radius: 4px; background: var(--c); vertical-align: middle; }
   .row.ag .h.day { font-size: 12.5px; }
   button.lbl { text-align: left; background: none; border: none; font: inherit; font-weight: 600; color: inherit; cursor: pointer; padding: 0; }
   button.lbl:hover { text-decoration: underline; }
   .row.ag { padding: 9px 12px; }
-  .row.ag .ico { font-size: 18px; width: 26px; text-align: center; }
   .row.ag .h { width: 62px; font-weight: 800; color: var(--sub); }
   .row.ag.on { background: color-mix(in srgb, var(--c) 13%, transparent); box-shadow: inset 3px 0 0 var(--c); }
   .row.ag.on .lbl, .row.ag.on .h { color: var(--ink); font-weight: 900; }
@@ -468,7 +449,6 @@
   .row.ag.rem { padding: 4px 6px 4px 12px; }
   .row.ag.rem .h.red { color: var(--p0); font-size: 12.5px; }
   .row.ag.rem.fini .lbl { text-decoration: line-through; color: var(--sub); }
-  .row.ag.rem.fini .ico { opacity: .5; }
   .rep { color: var(--sub); }
   .tel { text-decoration: none; font-size: 15px; }
   .check { width: 28px; height: 28px; border-radius: 50%; border: none; background: none; color: var(--c);
@@ -477,17 +457,13 @@
   .x:hover { opacity: 1; }
   .line { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; border: none;
           font: inherit; color: inherit; text-align: left; cursor: pointer; padding: 5px 0; }
-  .dot { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--c); display: inline-flex;
-         align-items: center; justify-content: center; font-size: 13px; flex: none;
-         background: color-mix(in srgb, var(--c) 10%, transparent); }
   .task.fini .lbl { text-decoration: line-through; color: var(--sub); }
   .body { padding: 2px 14px 12px 60px; border-top: 1px solid var(--line); }
   .body .type { font-size: 12.5px; font-weight: 900; }
   .body h4 { margin: 10px 0 2px; font-size: 11px; letter-spacing: .6px; text-transform: uppercase; color: var(--sub); }
   .sub { display: block; background: none; border: none; font: inherit; color: inherit; cursor: pointer; padding: 3px 0; }
   .link { display: block; font-size: 13px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; }
-  .legend { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
-  .legend .dot { width: auto; height: auto; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 700; }
+  .legend { padding: 8px 10px; border-top: 1px solid var(--line); }
   .vide {
     margin: 0;
     padding: 12px 14px;
@@ -513,7 +489,6 @@
   .filter { position: relative; }
   .filter .tool { color: var(--sub); }
   .filter .tool.hides { color: #3b82f6; }
-  .filter svg { display: block; }
   .veil { position: fixed; inset: 0; z-index: 19; background: none; border: none; cursor: default; }
   .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; padding: 6px; border-radius: 14px;
           background: var(--card); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0, 0, 0, .28); }

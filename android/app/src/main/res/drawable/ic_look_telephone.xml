@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fait par bin/icones.py depuis lib/icones.dart : ne pas modifier à la main. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="28dp" android:height="28dp" android:viewportWidth="28" android:viewportHeight="28">
+    <path android:fillColor="#3814B8A6"
+        android:pathData="M8,0h12a8,8 0 0 1 8,8v12a8,8 0 0 1 -8,8h-12a8,8 0 0 1 -8,-8v-12a8,8 0 0 1 8,-8Z" />
+    <path android:fillColor="#FF14B8A6" android:pathData="M11.68 9.62 8.98 6.92C9.21 6.38 9.73 5.97 10.34 5.97L17.66 6C18.44 6 19.09 6.65 19.09 7.44V17.04L17.66 15.57V9.62H11.68ZM20.19 21.21C19.91 21.52 19.43 21.52 19.16 21.21L19.02 21.08C18.79 21.62 18.27 22.03 17.66 22.03H10.34C9.56 22.03 8.91 21.35 8.91 20.56V10.96L6.79 8.84C6.48 8.57 6.48 8.09 6.79 7.81C7.06 7.54 7.54 7.54 7.81 7.81L20.19 20.19C20.46 20.46 20.46 20.94 20.19 21.21ZM16.32 18.38 10.34 12.43V18.38H16.32Z" />
+</vector>

@@ -4,6 +4,7 @@
   // l'idée, et les étapes ; un clic sur l'une d'elles ouvre Publier. Même ligne que lib/video.dart.
   import { PRIO, prioOf, textsFrom } from './store.svelte.js';
   import { PUBLIER, videoOf, nextStep } from './video.js';
+  import { taskColor } from './types.js';
   import Pastille from './Pastille.svelte';
   import Cartes from './Cartes.svelte';
   import VideoReglages from './VideoReglages.svelte';
@@ -13,7 +14,7 @@
   const steps = $derived(t.subs ?? []);
   const next = $derived(nextStep(t));
   const done = $derived(steps.filter((s) => s.done).length);
-  const color = $derived(videoOf(t).format === 'youtube' ? '#f03a2e' : '#8b5cf6');
+  const color = $derived(taskColor(t));
   const text = $derived((t.note ?? '').trim());
 </script>
 

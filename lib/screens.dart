@@ -274,32 +274,6 @@ class _MonthGrid extends StatelessWidget {
   }
 }
 
-const _blockColors = [
-  Color(0xFFF97316),
-  Color(0xFF16A34A),
-  Color(0xFF9333EA),
-  Color(0xFF2563EB),
-  Color(0xFF0D9488),
-];
-Color _blockColor(String label) =>
-    _blockColors[label.codeUnits.fold<int>(0, (a, b) => a + b) % _blockColors.length];
-
-/// L'icône d'un bloc, d'après son nom.
-IconData _blockIcon(String label) {
-  final l = label.toLowerCase();
-  if (l.contains('sport')) return Icons.fitness_center_rounded;
-  if (l.contains('rue')) return Icons.record_voice_over_rounded;
-  if (l.contains('répét') || l.contains('repet') || l.contains('destiny')) {
-    return Icons.theater_comedy_rounded;
-  }
-  if (l.contains('écri') || l.contains('ecri')) return Icons.edit_rounded;
-  if (l.contains('vidéo') || l.contains('video') || l.contains('montage')) {
-    return Icons.videocam_rounded;
-  }
-  if (l.contains('lecture')) return Icons.menu_book_rounded;
-  return Icons.event_rounded;
-}
-
 /// Grille horaire façon agenda : les jours en colonnes, les heures en lignes,
 /// les blocs en rectangles de couleur placés à leur heure.
 class _TimeGrid extends StatelessWidget {
@@ -499,9 +473,9 @@ class _TimeGrid extends StatelessWidget {
                 for (final o in s.occs(d))
                   () {
                     final st = s.statusOf(o);
-                    return box(s.labelOf(o), _blockColor(o.block.label), o.start, o.end,
+                    return box(s.labelOf(o), blockLook(o.block.label).$2, o.start, o.end,
                         alpha: st == 'manque' || st == 'hors' ? .4 : 1,
-                        icon: st == 'tenu' ? Icons.check_circle : _blockIcon(o.block.label),
+                        icon: st == 'tenu' ? Icons.check_circle : blockLook(o.block.label).$1,
                         onTap: () => openBlock(context, o.block, occ: o));
                   }(),
                 for (final e in s.eventsOn(d))
@@ -514,7 +488,7 @@ class _TimeGrid extends StatelessWidget {
                     final g = eventGenre('${e['t']}');
                     return box(g.name, agendas.colorOf('${e['a']}'), (e['s'] as num).toInt(),
                         (e['e'] as num).toInt(),
-                        icon: reminderGenres[g.genre]?.$3,
+                        icon: eventLook('${e['t']}', Colors.white).$1,
                         inset: wide ? 96 : 9,
                         onTap: () => openGoogle(context, e));
                   }(),
@@ -585,14 +559,14 @@ class _TimeGrid extends StatelessWidget {
                               padding: EdgeInsets.symmetric(
                                   horizontal: wide ? 9 : 2, vertical: wide ? 3 : 1),
                               decoration: BoxDecoration(
-                                  color: genreOf(e).$4,
+                                  color: reminderLook(e).$2,
                                   borderRadius: BorderRadius.circular(99),
                                   border: Border.all(color: p.card, width: 1.5)),
                               child: Row(mainAxisSize: MainAxisSize.min, children: [
                                 Icon(
                                     e['done'] == true
                                         ? Icons.check_rounded
-                                        : genreOf(e).$3,
+                                        : reminderLook(e).$1,
                                     size: wide ? 16 : 13,
                                     color: Colors.white),
                                 if (wide)

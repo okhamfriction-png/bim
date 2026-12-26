@@ -3,7 +3,7 @@
   // jour par jour, et c'est lui que lisent les KPI.
   import { app, ymd, countAsk, countGoal, countOn, setCount, isDone } from './store.svelte.js';
   import { blankDaily, subsOn } from './jours.js';
-  import { typeColor, typeOf } from './types.js';
+  import { taskColor, typeOf } from './types.js';
 
   // `done` : appelé quand ce compte vient de finir la tâche du jour (elle quitte le To do),
   // avec le compte d'avant, pour pouvoir revenir dessus.
@@ -14,7 +14,7 @@
   const limit = !past ? (task.subs ?? []).length : blankDaily(task) ? subsOn(task, day).length : 0;
   // Ouvert pour cocher : on part de 1, pas de zéro, et d'une de plus si des sous-tâches le sont.
   let n = $state(limit && !past ? Math.min(limit, countOn(task, day) + 1) : countOn(task, day) || 1);
-  const c = typeColor(typeOf(task));
+  const c = taskColor(task);
   const goal = countGoal(task);
   // Les raccourcis : jusqu'à 50 pour le micro-trottoir, où l'on aborde beaucoup de monde ;
   // jusqu'à 10 pour le reste ; de 1 au nombre de sous-tâches quand il y en a peu.

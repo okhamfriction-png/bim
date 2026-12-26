@@ -2,6 +2,7 @@
   // Les cartes d'un jeu de textes, toujours dans le même ordre : Script, Hook, Description. Les
   // mêmes pour une vidéo, un micro-trottoir ou une maxime : on reconnaît la forme. Chacune se
   // copie d'un geste. Même dessin que sur le téléphone (TextCards, lib/tout.dart).
+  import Icone from './Icone.svelte';
   let { x, color, flush = false } = $props(); // `flush` : sans retrait à gauche
 
   let copied = $state('');
@@ -29,17 +30,17 @@
 {#snippet card(id, icon, label, text, kind, parts = [])}
   <div class="card">
     <div class="chead">
-      <span class="cicon">{icon}</span>
+      <span class="cicon"><Icone k={icon} /></span>
       <b>{label}</b>
       <button class="ccopy" class:ok={copied === id} class:ko={copied === 'raté:' + id}
         onclick={() => copyBlock(id, text)}>
-        {copied === id ? '✓ Copié' : copied === 'raté:' + id ? 'Copie refusée' : '⧉ Copier'}
+        <Icone k={copied === id ? 'check' : copied === 'raté:' + id ? 'close' : 'copy'} /> {copied === id ? 'Copié' : copied === 'raté:' + id ? 'Copie refusée' : 'Copier'}
       </button>
     </div>
     {#if kind === 'script'}
       {#each parts as [k, name, body, mark]}
         <div class="part {k}">
-          <span class="pname">{mark} {name}</span>
+          <span class="pname"><Icone k={mark} /> {name}</span>
           {#each body.split('\n').filter((l) => l.trim()) as line}<p>{line.trim()}</p>{/each}
         </div>
       {/each}
@@ -50,10 +51,10 @@
 {/snippet}
 
 <div class="cards" class:flush style="--c: {color}">
-  {#if x.script.length}{@render card('script', '🎙️', 'Script', x.scriptText, 'script', x.script)}{/if}
-  {#if x.hook}{@render card('hook', '🔤', 'Hook', x.hook, 'hook')}{/if}
-  {#if x.description}{@render card('desc', '📝', 'Description', x.description, 'text')}{/if}
-  {#each x.extras as [label, text]}{@render card(label, '🗒️', label, text, 'text')}{/each}
+  {#if x.script.length}{@render card('script', 'mic', 'Script', x.scriptText, 'script', x.script)}{/if}
+  {#if x.hook}{@render card('hook', 'title', 'Hook', x.hook, 'hook')}{/if}
+  {#if x.description}{@render card('desc', 'edit_note', 'Description', x.description, 'text')}{/if}
+  {#each x.extras as [label, text]}{@render card(label, 'sticky_note_2', label, text, 'text')}{/each}
 </div>
 
 <style>
@@ -63,7 +64,7 @@
           padding: 10px 10px 13px 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, .04); }
   .chead { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
   .chead b { flex: 1; font-size: 15px; font-weight: 800; }
-  .cicon { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; font-size: 15px;
+  .cicon { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; font-size: 15px; color: var(--c);
            background: color-mix(in srgb, var(--c) 14%, transparent); }
   .ccopy { border: none; cursor: pointer; font: inherit; font-size: 13px; font-weight: 800; color: var(--ink);
            padding: 6px 13px; border-radius: 99px; background: color-mix(in srgb, var(--c) 13%, transparent); }

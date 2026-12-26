@@ -1,4 +1,5 @@
 <script>
+  import Icone from './Icone.svelte';
   import {
     vault, exists, allNotes, noteCats, NOTE_ICON, NOTE_COLOR, NOTE_WHAT, createVault, unlock, lock,
     saveNote, removeNote,
@@ -114,7 +115,7 @@
 </script>
 
 <article class="courses">
-  <div class="title"><span>🛒</span><b>Courses</b><small>{courseItems().filter((i) => !i.done).length || 'Rien'} à acheter</small></div>
+  <div class="title"><span><Icone k="shopping_cart" /></span><b>Courses</b><small>{courseItems().filter((i) => !i.done).length || 'Rien'} à acheter</small></div>
   {#if courses.error}<p class="err pad">{courses.error} <button class="link" onclick={syncCourses}>Réessayer</button></p>{/if}
   {#each courseItems() as i (i.id)}
     <label class="item" class:done={i.done}>
@@ -132,7 +133,7 @@
 {#if !vault.unlocked && !exists() && !(app.repo && app.token)}
   <!-- Pas relié : le coffre existe peut-être ailleurs, on n'en crée pas un second. -->
   <div class="gate">
-    <div class="big">🔗</div>
+    <div class="big"><Icone k="link" /></div>
     <h3>Relie d'abord cet ordinateur</h3>
     <p class="muted">
       Ton coffre de notes est rangé dans ton dépôt GitHub. Relie Bim ici, puis ouvre le coffre avec
@@ -142,7 +143,7 @@
   </div>
 {:else if !vault.unlocked}
   <form class="gate" onsubmit={go}>
-    <div class="big">🔒</div>
+    <div class="big"><Icone k="lock" /></div>
     <h3>{exists() ? 'Tes notes sont sous clé' : 'Crée ton coffre de notes'}</h3>
     <p class="muted">
       {exists()
@@ -165,11 +166,11 @@
     {#if cat}
       <button class="back" onclick={() => (cat = '')} aria-label="Tous les dossiers">←</button>
     {/if}
-    <span class="ico">{cat ? (NOTE_ICON[cat] ?? '🏷️') : '📁'}</span>
+    <span class="ico"><Icone k={cat ? (NOTE_ICON[cat] ?? 'label') : 'folder'} /></span>
     <b>{cat || 'Mes notes'}</b>
     <span class="grow"></span>
     <button class="btn" onclick={() => edit(null)} title="Note détaillée">+ Détaillée</button>
-    <button class="btn" onclick={lock} title="Fermer le coffre sur cet ordinateur">🔓</button>
+    <button class="btn" onclick={lock} title="Fermer le coffre sur cet ordinateur"><Icone k="lock_open" /></button>
   </div>
   {#if allNotes().length > 5}
     <div class="bar search"><input bind:value={query} placeholder="Chercher dans tout le coffre" /></div>
@@ -185,13 +186,13 @@
         {#each noteCats() as c}
           {@const n = allNotes().filter((x) => x.cat === c).length}
           <button class="folder" class:full={n > 0} style="--c: {NOTE_COLOR[c] ?? '#667085'}" onclick={() => (cat = c)}>
-            <span class="line1"><span class="pill">{NOTE_ICON[c] ?? '🏷️'}</span><span class="n">{n}</span></span>
+            <span class="line1"><span class="pill"><Icone k={NOTE_ICON[c] ?? 'label'} /></span><span class="n">{n}</span></span>
             <b>{c}</b>
             {#if NOTE_WHAT[c]}<small>{NOTE_WHAT[c]}</small>{/if}
           </button>
         {/each}
       </div>
-      {#if pinned.length}<h4 class="sect">📌 Épinglées</h4>{/if}
+      {#if pinned.length}<h4 class="sect"><Icone k="push_pin" /> Épinglées</h4>{/if}
       {#if !allNotes().length}
         <p class="muted empty">Le coffre est vide. Écris une ligne au-dessus, ou ouvre un dossier pour y ranger ta première note.</p>
       {/if}
@@ -202,9 +203,9 @@
     {#each list as n (n.id)}
       <article>
         <button class="title" onclick={() => edit(n)} title="Modifier">
-          <span>{NOTE_ICON[n.cat] ?? '🏷️'}</span>
+          <span style="color: {NOTE_COLOR[n.cat] ?? '#667085'}"><Icone k={NOTE_ICON[n.cat] ?? 'label'} /></span>
           <b>{n.title || 'Sans titre'}</b>
-          <small>{n.cat}{n.items.length ? ` · ${n.items.filter((i) => i.done).length}/${n.items.length}` : ''}{n.pinned ? ' · 📌' : ''}</small>
+          <small>{n.cat}{n.items.length ? ` · ${n.items.filter((i) => i.done).length}/${n.items.length}` : ''}{#if n.pinned} · <Icone k="push_pin" />{/if}</small>
         </button>
         {#if n.body}
           <div class="row">
@@ -244,7 +245,7 @@
     <textarea rows="4" bind:value={editing.body} placeholder="Le texte de la note (adresse, code de bâtiment…)"></textarea>
     <div class="cats wrap top">
       {#each noteCats() as c}
-        <button class:on={editing.cat === c && !otherCat.trim()} onclick={() => { editing.cat = c; otherCat = ''; }}>{NOTE_ICON[c] ?? '🏷️'} {c}</button>
+        <button class:on={editing.cat === c && !otherCat.trim()} onclick={() => { editing.cat = c; otherCat = ''; }}><Icone k={NOTE_ICON[c] ?? 'label'} /> {c}</button>
       {/each}
     </div>
     {#if ['Mots de passe', 'Jetons'].includes(editing.cat) || editing.secret}

@@ -1,8 +1,8 @@
 // Les idées suivent leur tâche. Les garder hors de subs évite de plafonner
 // le compteur vidéo et de les effacer au changement de journée.
 export const formats = {
-  story: '📱 Story', micro: '🎤 Micro-trottoir', jeu: '🎭 Impro et défis',
-  face: '🎬 Face caméra', youtube: '▶️ YouTube', montage: '✂️ Montage'
+  story: 'Story', micro: 'Micro-trottoir', jeu: 'Impro et défis',
+  face: 'Face caméra', youtube: 'YouTube', montage: 'Montage'
 };
 export const ideas = t => t.meta?.idees ?? [];
 export function appendIdea(t, text) {

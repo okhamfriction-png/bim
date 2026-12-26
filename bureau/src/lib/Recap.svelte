@@ -2,9 +2,10 @@
   // Le récap : tout ce qui est programmé. Deux onglets : ce qui revient (les éphémères, avec leurs
   // jours qu'on change d'un clic), et ce qui reste tant que ce n'est pas fait (les persistantes, avec
   // leur date limite). Même fenêtre que sur le téléphone (lib/recap.dart).
+  import Icone from './Icone.svelte';
   import { app, ymd, addDays, todayTasks, repeats, repeatOf, repeatLabel, repeatDays, repeatKidDays, splitsOnKids,
     nextDue, flipDay, setDeadline, deadlineOf, runs, parked, stays, pressing, toggleToday } from './store.svelte.js';
-  import { typeOf, typeColor } from './types.js';
+  import { taskColor } from './types.js';
   import { fromPublier } from './video.js';
   import Pastille from './Pastille.svelte';
   import VideoReglages from './VideoReglages.svelte';
@@ -46,7 +47,7 @@
 <div class="veil" onclick={close} role="presentation"></div>
 <div class="panel" role="dialog" aria-label="Récap">
   <div class="head">
-    <h3>🗓️ Récap</h3>
+    <h3><Icone k="event_note" /> Récap</h3>
     <button class="x" onclick={close} aria-label="Fermer">✕</button>
   </div>
   <div class="seg">
@@ -56,19 +57,19 @@
   <div class="list">
     {#if tab === 'e'}
       {#each back as { t, next } (t.id)}
-        {@const c = typeColor(typeOf(t))}
+        {@const c = taskColor(t)}
         <div class="one">
           <div class="row">
             <button class="name" onclick={() => flip(t)} title="Tout régler">
               <Pastille {t} /><b>{t.title}</b>
             </button>
             <span class="when">{when(next)}</span>
-            <button class="tune" onclick={() => flip(t)} title="Tout régler" aria-label="Régler {t.title}">⚙️</button>
+            <button class="tune" onclick={() => flip(t)} title="Tout régler" aria-label="Régler {t.title}"><Icone k="tune" /></button>
           </div>
           {#if repeatOf(t) === 'jours'}
             {#each splitsOnKids(t) ? [false, true] : [false] as kids}
               <div class="days" style="--c: {kids ? '#ec4899' : c}">
-                <i title={splitsOnKids(t) ? (kids ? 'Semaines avec les enfants' : 'Semaines sans les enfants') : ''}>{splitsOnKids(t) ? (kids ? '👨‍👧' : '🧘') : ''}</i>
+                <i title={splitsOnKids(t) ? (kids ? 'Semaines avec les enfants' : 'Semaines sans les enfants') : ''}>{#if splitsOnKids(t)}<Icone k={kids ? 'family_restroom' : 'self_improvement'} />{/if}</i>
                 {#each LETTERS as l, i}
                   {@const on = (kids ? repeatKidDays(t) : repeatDays(t)).includes(i + 1)}
                   <button class:on onclick={() => flipDay(t, i + 1, kids)} aria-pressed={on} aria-label={NAMES[i]} title={NAMES[i]}>{l}</button>
@@ -98,8 +99,8 @@
                 onchange={(e) => setDeadline(t, e.currentTarget.value)} />
               <!-- Dans Today d'office quand c'est un appel ou le dernier jour : rien à basculer. -->
               <button class="sun" class:on={today} disabled={forced} onclick={() => toggleToday(t)}
-                title={today ? 'Dans Today' : 'Mettre dans Today'} aria-label={today ? 'Dans Today' : 'Mettre dans Today'}>☀️</button>
-              <button class="tune" onclick={() => flip(t)} title="Tout régler" aria-label="Régler {t.title}">⚙️</button>
+                title={today ? 'Dans Today' : 'Mettre dans Today'} aria-label={today ? 'Dans Today' : 'Mettre dans Today'}><Icone k="wb_sunny" /></button>
+              <button class="tune" onclick={() => flip(t)} title="Tout régler" aria-label="Régler {t.title}"><Icone k="tune" /></button>
             </div>
             {#if editing === t.id && fromPublier(t)}<VideoReglages {t} onclose={() => (editing = null)} />
             {:else if editing === t.id}<Task {t} bare drag={false} onclose={() => (editing = null)} />{/if}

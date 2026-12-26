@@ -89,14 +89,14 @@ extension IdeesTache on Task {
 
   String get formatIdee =>
       const {
-        'story': '📱 Story',
-        'micro': '🎤 Micro-trottoir',
-        'jeu': '🎭 Impro et défis',
-        'face': '🎬 Face caméra',
-        'youtube': '▶️ YouTube',
-        'montage': '✂️ Montage',
+        'story': 'Story',
+        'micro': 'Micro-trottoir',
+        'jeu': 'Impro et défis',
+        'face': 'Face caméra',
+        'youtube': 'YouTube',
+        'montage': 'Montage',
       }[meta['formatIdees']] ??
-      '📌';
+      '';
 }
 
 String sujet(Map<String, dynamic> item) {

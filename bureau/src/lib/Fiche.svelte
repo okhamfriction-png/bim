@@ -1,6 +1,7 @@
 <script>
   // Une tâche de contenu dépliée : ses idées, un sujet et une ligne chacune. Le détail d'une idée et les
   // consignes du format sont là, repliés. Même fiche que lib/fiche.dart.
+  import Icone from './Icone.svelte';
   import { suggestions, instructions, ideaTitle, ideaLine } from './idees.js';
   let { task, idea = null } = $props();
   const items = $derived(idea ? [idea] : suggestions(task));
@@ -25,9 +26,9 @@
   <ul>{#each lines as line}<li>{line}</li>{/each}</ul>
 {/snippet}
 {#snippet plan(i)}
-  {#if format==='jeu'}<strong>🎬 À jouer</strong>{/if}
+  {#if format==='jeu'}<strong><Icone k="theatre" /> À jouer</strong>{/if}
   {#if i.texte!==ideaTitle(i)}{@render list(steps(i))}{/if}
-  {#if format==='jeu'||format==='micro'}<strong>🎥 Avant de filmer, demande l’accord pour la prise de vue et la diffusion.</strong>{/if}
+  {#if format==='jeu'||format==='micro'}<strong><Icone k="video" /> Avant de filmer, demande l’accord pour la prise de vue et la diffusion.</strong>{/if}
 {/snippet}
 {#snippet ligne(i)}
   <details><summary>{ideaTitle(i)}{#if ideaLine(i)}<small>{ideaLine(i)}</small>{/if}</summary>{@render plan(i)}</details>
@@ -39,13 +40,13 @@
     {#each items.slice(0,3) as i (i.texte)}{@render ligne(i)}{/each}
     {#if items.length>3}
       <details>
-        <summary>💡 Autres idées ({items.length-3})</summary>
+        <summary><Icone k="lightbulb" c="#e9a217" /> Autres idées ({items.length-3})</summary>
         {#each items.slice(3) as i (i.texte)}{@render ligne(i)}{/each}
       </details>
     {/if}
     {#if note}
       <details open={!items.length}>
-        <summary>📋 {format==='jeu'||format==='micro' ? 'Matériel et déroulé de la sortie' : 'Consignes du format'}</summary>
+        <summary><Icone k="checklist" /> {format==='jeu'||format==='micro' ? 'Matériel et déroulé de la sortie' : 'Consignes du format'}</summary>
         {@render list(bullets(note))}
       </details>
     {/if}

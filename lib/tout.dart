@@ -20,64 +20,62 @@ import 'rangs.dart';
 import 'sante.dart';
 import 'screens.dart';
 import 'store.dart';
+import 'icones.dart';
 import 'types.dart';
 import 'ui.dart';
 import 'video.dart';
 import 'url_io.dart' if (dart.library.js_interop) 'url_web.dart';
 
-/// Ce qu'on reconnaît dans le libellé d'un bloc fixe, pour lui donner son icône et sa couleur.
-const _looks = <(List<String>, IconData, Color)>[
-  (['réveil', 'reveil', 'lever', 'debout'], Icons.alarm_rounded, Color(0xFFF59E0B)),
-  (['sport', 'muscu', 'course', 'marche', 'salle'], Icons.fitness_center_rounded,
-      Color(0xFF22C55E)),
-  (['paris', 'train', 'trajet', 'rer', 'route'], Icons.train_rounded, Color(0xFF0EA5E9)),
-  (['repas', 'manger', 'midi', 'dîner', 'diner'], Icons.restaurant_rounded,
-      Color(0xFFEC4899)),
-  (['coucher', 'dodo', 'nuit', 'sommeil'], Icons.bedtime_rounded, Color(0xFF6366F1)),
-  (['naël', 'nael', 'enfants', 'famille', 'école', 'ecole'], Icons.family_restroom_rounded,
-      Color(0xFF14B8A6)),
-  (['lecture', 'lire'], Icons.menu_book_rounded, Color(0xFF8B5CF6)),
-];
+/// Les icônes, à un appui de l'en-tête des tâches : ce que chacune veut dire.
+void openLegend(BuildContext context) => sheet<void>(context, const IconGrid());
 
-(IconData, Color) blockLook(String label) {
-  final s = label.toLowerCase();
-  for (final l in _looks) {
-    for (final w in l.$1) {
-      if (s.contains(w)) return (l.$2, l.$3);
-    }
-  }
-  // Tout le reste, ce sont ses créneaux de travail.
-  return (Icons.work_rounded, const Color(0xFF3B82F6));
-}
-
-/// La légende des couleurs, à un appui de l'en-tête des tâches.
-void openLegend(BuildContext context) {
-  final p = Pal.of(context);
-  showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: p.card,
-    showDragHandle: true,
-    builder: (context) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Les types',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: p.ink)),
-          const SizedBox(height: 10),
-          for (final k in typeOrder)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 7),
-              child: Row(children: [
-                TypeDot(k),
-                const SizedBox(width: 12),
-                Text(typeName(k),
-                    style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: p.ink)),
+/// Toutes les icônes avec leur nom. Avec [onPick], on en choisit une ; vide, elle redevient
+/// automatique.
+class IconGrid extends StatelessWidget {
+  final String current;
+  final void Function(String)? onPick;
+  const IconGrid({this.current = '', this.onPick, super.key});
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    Widget cell(String k, String name, Widget pic) => Semantics(
+          button: onPick != null,
+          selected: onPick != null && current == k,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: onPick == null ? null : () => onPick!(k),
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+              decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  color: onPick != null && current == k ? p.accent.withValues(alpha: .22) : null),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                pic,
+                const SizedBox(height: 5),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(name,
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: p.ink)),
+                ),
               ]),
             ),
+          ),
+        );
+    return LayoutBuilder(builder: (context, box) {
+      final w = (box.maxWidth / (box.maxWidth / 82).floor()).floorToDouble();
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Text(onPick == null ? 'Les icônes' : 'Choisir l\'icône',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: p.ink)),
+        const SizedBox(height: 8),
+        Wrap(children: [
+          if (onPick != null)
+            SizedBox(width: w, child: cell('', 'Automatique', Icon(Icons.auto_awesome_rounded, size: 34, color: p.sub))),
+          for (final e in looks.entries)
+            SizedBox(width: w, child: cell(e.key, e.value.$1, TypeDot(e.key))),
         ]),
-      ),
-    ),
-  );
+      ]);
+    });
+  }
 }
 
 /// Ce qui est fait quitte la liste : on le dit, et on peut revenir dessus aussitôt.
@@ -328,7 +326,7 @@ class _HistorySheetState extends State<HistorySheet> {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 5),
               child: Row(children: [
-                TypeDot(typeOf(t), size: 28),
+                TypeDot.of(t, size: 28),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(t.title,
@@ -366,7 +364,7 @@ class _HistorySheetState extends State<HistorySheet> {
     final t = e.task;
     final d = dateOf(e.day);
     final k = typeOf(t);
-    final c = typeColor(k);
+    final c = taskLook(t).$2;
     final own = t.textsOn(d);
     final subs = t.subsOn(d);
     final now = e.day == ymd(today);
@@ -453,27 +451,28 @@ class _HistorySheetState extends State<HistorySheet> {
   }
 }
 
-/// La pastille d'un type : l'icône dans un rond de sa couleur, jamais un fond plein.
+/// La pastille d'un sujet : l'icône dans son carré teinté, comme dans Publier.
 class TypeDot extends StatelessWidget {
   final String type;
   final Task? task;
   final double size;
   const TypeDot(this.type, {this.size = 34, super.key}) : task = null;
 
-  /// Celle d'une tâche : une vidéo de Publier porte l'icône de son format.
+  /// Celle d'une tâche : ce qu'elle est vraiment, au-delà de son type.
   const TypeDot.of(Task this.task, {this.size = 34, super.key}) : type = '';
   @override
   Widget build(BuildContext context) {
-    final (icon, c) = task == null ? (typeIcon(type), typeColor(type)) : taskLook(task!);
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: c, width: 2),
-        color: c.withValues(alpha: .10),
+    final k = task == null ? type : lookOf(task!);
+    final c = lookColor(k);
+    return Semantics(
+      label: looks[k]?.$1,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(size * .28), color: c.withValues(alpha: .16)),
+        child: Icon(lookIcon(k), size: size * .62, color: c),
       ),
-      child: Icon(icon, size: size * .52, color: c),
     );
   }
 }
@@ -649,14 +648,8 @@ class _Agenda extends StatelessWidget {
             final g = l.$5;
             final cur = l.$1 >= 0 && l.$1 <= m && m < l.$2;
             final past = l.$2 <= m;
-            // Un événement porte l'icône de son genre (spectacle, répétition, appel…), sinon la
-            // couleur de son agenda.
-            final kind = g == null ? null : reminderGenres[eventGenre('${g['t']}').genre];
-            final (icon, color) = g == null
-                ? blockLook(l.$3)
-                : kind != null
-                    ? (kind.$3, kind.$4)
-                    : (Icons.event_rounded, agendas.colorOf('${g['a']}'));
+            final (icon, color) =
+                g == null ? blockLook(l.$3) : eventLook('${g['t']}', agendas.colorOf('${g['a']}'));
             final o = l.$6;
             return InkWell(
               onTap: g != null
@@ -706,7 +699,7 @@ class _Agenda extends StatelessWidget {
           Builder(builder: (context) {
             final done = e['done'] == true;
             final late = '${e['date']}' != ymd(now);
-            final (_, _, glyph, bell) = genreOf(e);
+            final (glyph, bell) = reminderLook(e);
             return InkWell(
               onTap: () => openReminder(context, event: e),
               onLongPress: () {
@@ -976,7 +969,7 @@ class _PrioFilter extends StatelessWidget {
               closeOnActivate: false,
               onChanged: (_) => store.setTodayFilter(priorities, flip(store.todayKinds, i)),
               trailingIcon: Text('${tasks.where((t) => t.repeats == (i == 1)).length}'),
-              child: Text(i == 0 ? '◆ Ponctuelles' : '↻ Récurrentes'),
+              child: Text(i == 0 ? 'Ponctuelles' : '↻ Récurrentes'),
             ),
         ],
       ],
@@ -1031,7 +1024,7 @@ class _CountSheetState extends State<CountSheet> {
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     final t = widget.task;
-    final c = typeColor(typeOf(t));
+    final c = taskLook(t).$2;
     final goal = t.countGoal;
     Widget step(int d, IconData icon) => IconButton(
           onPressed: () => setState(() => n = (n + d).clamp(0, limit ?? 999).toInt()),
@@ -1240,7 +1233,7 @@ class _TaskLineState extends State<TaskLine> {
     final t = widget.task;
     if (t.fromPublier) return VideoLine(t, showPrio: widget.showPrio);
     final k = typeOf(t);
-    final c = typeColor(k);
+    final (icon, c) = taskLook(t);
     final done = store.isDone(t);
     final showGuide = !done && !t.whole && t.meta['formatIdees'] != null;
     final now = DateTime.now();
@@ -1293,10 +1286,7 @@ class _TaskLineState extends State<TaskLine> {
                   size: 25),
               visualDensity: VisualDensity.compact,
             ),
-            if (!done && t.suggestions.isNotEmpty)
-              IconButton(tooltip:'Idées · ${t.title}',onPressed:validate,
-                icon:const Icon(Icons.lightbulb_outline),visualDensity:VisualDensity.compact)
-            else TypeDot(k, size: 30),
+            TypeDot.of(t, size: 30),
             const SizedBox(width: 11),
             Expanded(
               child: Text(t.meta['titresJour']?['${now.weekday}'] ?? t.title,
@@ -1322,12 +1312,12 @@ class _TaskLineState extends State<TaskLine> {
                         fontWeight: FontWeight.w900,
                         color: done ? const Color(0xFF16A34A) : p.sub)),
               ),
-            Padding(
-              padding: const EdgeInsets.only(left: 6),
-              child: Icon(t.repeats ? Icons.autorenew_rounded : Icons.diamond_rounded,
-                  semanticLabel: t.repeats ? 'Récurrente' : 'Ponctuelle',
-                  size: t.repeats ? 16 : 11, color: p.sub),
-            ),
+            if (t.repeats)
+              Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: Icon(Icons.autorenew_rounded,
+                    semanticLabel: 'Récurrente', size: 16, color: p.sub),
+              ),
             if (t.subs.isNotEmpty && !t.counts)
               Padding(
                 padding: const EdgeInsets.only(left: 6),
@@ -1354,7 +1344,7 @@ class _TaskLineState extends State<TaskLine> {
             if (showGuide) Fiche(t, key: ValueKey(t.id)),
             // Une tâche à idées dit déjà ce qu'elle est : pas de redite.
             if (!showGuide || t.repeats) Wrap(spacing: 6, runSpacing: 6, children: [
-              if (!showGuide) InfoChip(typeIcon(k), typeName(k), c, tint: true),
+              if (!showGuide) InfoChip(icon, looks[lookOf(t)]!.$1, c, tint: true),
               if (t.repeats) InfoChip(Icons.autorenew_rounded, cap(t.repeatLabel), p.sub),
               if (!showGuide && t.source.isNotEmpty)
                 InfoChip(Icons.chat_bubble_outline_rounded, t.source, p.sub),
@@ -1684,13 +1674,13 @@ class _TextsSheetState extends State<TextsSheet> {
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
-    final c = typeColor(type);
+    final c = taskLook(widget.task).$2;
     return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            TypeDot(type, size: 30),
+            TypeDot.of(widget.task, size: 30),
             const SizedBox(width: 10),
             Expanded(
               child: Text(widget.sub?.title ?? widget.task.title,
