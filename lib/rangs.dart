@@ -38,7 +38,7 @@ class RangsBande extends StatelessWidget {
                       child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     for (final (i, o) in l.indexed) ...[
                       if (i > 0) gap,
-                      SizedBox(width: o.sante ? 118 : 152, child: Medaille(o)),
+                      SizedBox(width: 118, child: Medaille(o)),
                     ]
                   ]))),
         );
@@ -71,13 +71,13 @@ class Medaille extends StatelessWidget {
         style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: soft));
     final medal = Icon(r.icon, size: seule ? 40 : 24, color: on ? Colors.white : r.a);
     final but = Icon(o.icon, size: seule ? 26 : 20, color: on ? Colors.white : o.color);
-    // Une case Santé se reconnaît à son icône ; une tâche porte son nom.
-    final nom = o.sante && !seule
+    // À plusieurs, l'icône suffit ; seule, elle a la place de dire son nom.
+    final nom = !seule
         ? const SizedBox.shrink()
         : Text(o.nom,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: seule ? 14 : 12, fontWeight: FontWeight.w800, color: soft));
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: soft));
     return Semantics(
       button: true,
       label: '${o.nom} : ${dureeSerie(o.jours)}, rang ${r.nom}',
@@ -116,8 +116,7 @@ class Medaille extends StatelessWidget {
               : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
                     but,
-                    const SizedBox(width: 5),
-                    Expanded(child: nom),
+                    const Spacer(),
                     medal,
                   ]),
                   const SizedBox(height: 7),
@@ -193,7 +192,7 @@ class SeriesListe extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
-    final l = [for (final o in objectifs(records: true)) if (o.sante || o.record > 0) o];
+    final l = objectifs(records: true);
     return Column(children: [
       for (final o in l)
         Padding(
@@ -269,7 +268,7 @@ class SerieCourte extends StatelessWidget {
 }
 
 /// Les séries des cinq colonnes Santé, par clé.
-Map<String, Objectif> seriesSante() => {for (final o in objectifs()) if (o.sante) o.type: o};
+Map<String, Objectif> seriesSante() => {for (final o in objectifs()) o.id: o};
 
 /// Un rang atteint : la médaille arrive au milieu de l'écran, après le panier. Plus le rang est haut,
 /// plus ça brille.

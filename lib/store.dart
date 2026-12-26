@@ -1071,7 +1071,7 @@ class Store extends ChangeNotifier {
               if (o.rang != null)
                 {
                   'r': o.rang!.emoji,
-                  if (o.sante) 'k': o.type else 'ty': o.type,
+                  'k': o.id,
                   'j': o.jours,
                   'f': serieJusqua(o.serie, DateTime(now.year, now.month, now.day)),
                 }

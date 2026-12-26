@@ -1,8 +1,7 @@
 // Les séries : depuis combien de temps un objectif est tenu sans en rater un, et le rang que ça donne.
-// Les objectifs sont les cinq cases Santé et les tâches qui reviennent certains jours de la semaine.
+// Les objectifs sont les cinq cases Santé, elles seules : les tâches ont déjà leurs points.
 // Mêmes règles que sur le téléphone (lib/series.dart), mêmes cas d'essai (mcp/essais/series.json).
-import { app, ymd, addDays, dateOf, dueOn, doneDays, repeatOf, HEALTH } from './store.svelte.js';
-import { typeOf, typeIcon, typeColor } from './types.js';
+import { app, ymd, addDays, dateOf, HEALTH } from './store.svelte.js';
 
 export const RANGS = [
   { jours: 7, nom: 'Bronze', duree: '7 jours', icon: '🥉', a: '#b4632a', b: '#8a4518' },
@@ -22,17 +21,17 @@ export const dureeSerie = (jours) => (jours < 14 ? `${jours} jour${jours > 1 ? '
 const utc = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
 const ecart = (a, b) => Math.round((utc(b) - utc(a)) / 86400000);
 
-/** Du premier au dernier jour tenu, sans jour attendu manqué entre les deux. La journée en cours ne
+/** Du premier au dernier jour tenu, sans jour manqué entre les deux. La journée en cours ne
  *  casse rien, et la veille se coche encore aujourd'hui. `tenu` rend false pour un jour dit raté, null
  *  pour un jour pas rempli. `attend` : la veille n'est pas encore cochée. */
-export function serieDe(auj, depuis, attendu, tenu) {
+export function serieDe(auj, depuis, tenu) {
   let debut = null, fin = null, trou = false;
   for (let d = auj, i = 0; d >= depuis; d = addDays(d, -1), i++) {
     const h = tenu(d);
     if (h === true) {
       fin ??= d;
       debut = d;
-    } else if (attendu(d)) {
+    } else {
       if (h === false || i > 1) break;
       if (i === 1) trou = true;
     }
@@ -43,36 +42,27 @@ export function serieDe(auj, depuis, attendu, tenu) {
   return { jours: ecart(debut, fin) + 1 - (attend && +fin === +auj ? 1 : 0), attend, debut, fin };
 }
 /** La plus longue série de toujours, celle en cours comprise. */
-export function recordDe(auj, depuis, enCours, attendu, tenu) {
+export function recordDe(auj, depuis, enCours, tenu) {
   let best = enCours, debut = null;
   for (let d = depuis; d < addDays(auj, -1); d = addDays(d, 1)) {
     if (tenu(d) === true) {
       debut ??= d;
       best = Math.max(best, ecart(debut, d) + 1);
-    } else if (attendu(d)) debut = null;
+    } else debut = null;
   }
   return best;
 }
 
-/** Tous les objectifs, la plus longue série d'abord. Le record relit tout : seulement si on le montre. */
+/** Les cinq objectifs, la plus longue série d'abord. Le record relit tout : seulement si on le montre. */
 export function objectifs({ records = false } = {}) {
   const auj = new Date(new Date(app.now).setHours(0, 0, 0, 0));
-  const out = [];
-  const add = (o, depuis, attendu, tenu) => {
-    const s = serieDe(auj, depuis, attendu, tenu);
-    const index = rangIndex(s.jours);
-    out.push({ ...o, ...s, index, rang: RANGS[index] ?? null, prochain: RANGS[index + 1] ?? null,
-      record: records ? recordDe(auj, depuis, s.jours, attendu, tenu) : s.jours });
-  };
   const jours = new Map((app.doc.schedule?.events ?? []).filter((e) => e.sante && !e.deleted).map((e) => [e.sante, e]));
   const premier = jours.size ? dateOf([...jours.keys()].sort()[0]) : auj;
-  for (const [k, nom, color, icon] of HEALTH)
-    add({ id: `sante-${k}`, nom, icon, color, sante: k }, premier, () => true, (d) => jours.get(ymd(d))?.[k] ?? null);
-  for (const t of app.doc.tasks) {
-    if (t.deleted || repeatOf(t) !== 'jours' || t.status === 'dropped' || t.domain === 'Parking') continue;
-    const faits = new Set(doneDays(t)), k = typeOf(t);
-    add({ id: t.id, nom: t.title, icon: typeIcon(k), color: typeColor(k) },
-      dateOf(t.meta?.depuis ?? ymd(new Date(t.createdAt ?? app.now))), (d) => dueOn(t, d), (d) => (faits.has(ymd(d)) ? true : null));
-  }
+  const out = HEALTH.map(([id, nom, color, icon]) => {
+    const tenu = (d) => jours.get(ymd(d))?.[id] ?? null;
+    const s = serieDe(auj, premier, tenu), index = rangIndex(s.jours);
+    return { id, nom, color, icon, ...s, index, rang: RANGS[index] ?? null, prochain: RANGS[index + 1] ?? null,
+      record: records ? recordDe(auj, premier, s.jours, tenu) : s.jours };
+  });
   return out.sort((a, b) => b.jours - a.jours); // à égalité, l'ordre de l'écran
 }

@@ -105,8 +105,7 @@ class BimWidget : AppWidgetProvider() {
                 (0 until l.length()).mapNotNull { l.optJSONObject(it) }
                     .filter { it.optString("f") >= today }
                     .map { m ->
-                        val goal = healthLook.firstOrNull { it.first == m.optString("k") }?.second
-                            ?: typeLook(m.optString("ty")).first
+                        val goal = healthLook.firstOrNull { it.first == m.optString("k") }?.second.orEmpty()
                         "${m.optString("r")}$goal\u00A0${m.optInt("j")}\u00A0j"
                     }
             }.orEmpty()

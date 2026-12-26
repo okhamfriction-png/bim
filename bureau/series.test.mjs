@@ -28,31 +28,23 @@ const jours = (l = []) => new Set(l.flatMap((x) => {
   return out;
 }));
 for (const c of j.cas) test(c.nom, () => {
-  const auj = S.dateOf(c.auj ?? j.auj), depuis = S.dateOf(c.depuis ?? '2025-01-01');
+  const auj = S.dateOf(c.auj ?? j.auj), depuis = S.dateOf('2025-01-01');
   const faits = jours(c.faits), rates = jours(c.rates);
-  const attendu = (d) => (c.jours ?? [1, 2, 3, 4, 5, 6, 7]).includes(((d.getDay() + 6) % 7) + 1);
   const tenu = (d) => (faits.has(S.ymd(d)) ? true : rates.has(S.ymd(d)) ? false : null);
-  const s = R.serieDe(auj, depuis, attendu, tenu);
-  assert.deepEqual([s.jours, s.attend, R.recordDe(auj, depuis, s.jours, attendu, tenu)], c.attendu);
+  const s = R.serieDe(auj, depuis, tenu);
+  assert.deepEqual([s.jours, s.attend, R.recordDe(auj, depuis, s.jours, tenu)], c.attendu);
   assert.equal(R.RANGS[R.rangIndex(s.jours)]?.nom ?? null, c.rang);
 });
 
-test("la santé et les tâches de la semaine, la plus longue d'abord ; le reste ne compte pas", () => {
-  const ilYa = (n) => S.ymd(S.addDays(new Date(), -n));
-  const serie = (n) => Array.from({ length: n }, (_, i) => ilYa(i + 1));
-  const t = (id, meta) => ({ id, title: id, domain: 'Contenu', status: 'todo', subs: [], createdAt: Date.now() - 60 * 864e5, meta });
+test("les cinq cases Santé, la plus longue d'abord ; les tâches ont déjà leurs points", () => {
+  const serie = (n) => Array.from({ length: n }, (_, i) => S.ymd(S.addDays(new Date(), -i - 1)));
   S.app.doc = {
-    tasks: [
-      t('chaque-jour', { type: 'video', repete: 'jours', jours: [1, 2, 3, 4, 5, 6, 7], depuis: ilYa(40), faits: serie(15) }),
-      t('chaque-mois', { repete: 'mois', faits: serie(1) }),
-      t('une-fois', { faits: serie(1) }),
-    ],
+    tasks: [{ id: 'chaque-jour', title: 'Chaque jour', domain: 'Contenu', status: 'todo', subs: [], createdAt: 1,
+      meta: { repete: 'jours', jours: [1, 2, 3, 4, 5, 6, 7], depuis: '2026-01-01', faits: serie(15) } }],
     schedule: { events: serie(8).map((d, i) => ({ id: `s${i}`, sante: d, m: true, p: i < 3 || null })) },
   };
-  const l = R.objectifs();
-  assert.deepEqual(l.slice(0, 3).map((o) => [o.id, o.jours, o.rang?.nom ?? null]),
-    [['chaque-jour', 15, 'Argent'], ['sante-m', 8, 'Bronze'], ['sante-p', 3, null]]);
-  assert.equal(l.length, 6);
+  assert.deepEqual(R.objectifs().map((o) => [o.id, o.jours, o.rang?.nom ?? null]),
+    [['m', 8, 'Bronze'], ['p', 3, null], ['r', 0, null], ['l', 0, null], ['t', 0, null]]);
 });
 test('les mêmes rangs, aux mêmes jours, sur le téléphone et au bureau', () => {
   const dart = readFileSync(join(ici, '../lib/series.dart'), 'utf8');

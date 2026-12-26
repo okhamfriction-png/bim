@@ -1,7 +1,7 @@
 <script>
   // Les séries, une par ligne : en cours, puis ce qui reste avant le rang suivant. Dans la fiche et les KPI.
   import { objectifs } from './series.js';
-  const l = $derived(objectifs({ records: true }).filter((o) => o.sante || o.record > 0));
+  const l = $derived(objectifs({ records: true }));
   const say = (o) => [
     o.attend && 'Hier à cocher',
     o.jours > 0 && o.prochain && `${o.prochain.nom} dans ${o.prochain.jours - o.jours} j`,

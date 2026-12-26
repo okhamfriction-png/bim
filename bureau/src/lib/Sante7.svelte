@@ -13,7 +13,7 @@
   import { objectifs } from './series.js';
 
   // Sous chaque icône : la série en cours, dès deux jours. Aux couleurs du rang ensuite.
-  const series = $derived(Object.fromEntries(objectifs().filter((o) => o.sante).map((o) => [o.sante, o])));
+  const series = $derived(Object.fromEntries(objectifs().map((o) => [o.id, o])));
   const SHORT = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'];
   const today = $derived(new Date(new Date(app.now).setHours(0, 0, 0, 0)));
   // Replié, on voit hier et aujourd'hui ; un clic sur l'en-tête ouvre les sept jours.

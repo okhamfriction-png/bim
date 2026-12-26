@@ -39,12 +39,11 @@ void main() {
       };
   for (final c in j['cas'] as List) {
     test(c['nom'], () {
-      final auj = dateOf(c['auj'] ?? j['auj']), depuis = dateOf(c['depuis'] ?? '2025-01-01');
+      final auj = dateOf(c['auj'] ?? j['auj']), depuis = dateOf('2025-01-01');
       final faits = jours(c['faits']), rates = jours(c['rates']);
-      bool attendu(DateTime d) => (c['jours'] as List? ?? const [1, 2, 3, 4, 5, 6, 7]).contains(d.weekday);
       bool? tenu(DateTime d) => faits.contains(ymd(d)) ? true : (rates.contains(ymd(d)) ? false : null);
-      final s = serieDe(auj, depuis, attendu: attendu, tenu: tenu);
-      final r = recordDe(auj, depuis, s.jours, attendu: attendu, tenu: tenu);
+      final s = serieDe(auj, depuis, tenu);
+      final r = recordDe(auj, depuis, s.jours, tenu);
       final i = rangIndex(s.jours);
       expect([s.jours, s.attend, r], c['attendu']);
       expect(i < 0 ? null : rangs[i].nom, c['rang']);
@@ -63,25 +62,19 @@ void main() {
     }
   }
 
-  test('la santé et les tâches de la semaine, la plus longue d\'abord ; le reste ne compte pas', () {
+  test('les cinq cases Santé, la plus longue d\'abord ; les tâches ont déjà leurs points', () {
     sante('m', 8);
     sante('p', 3);
-    Task t(String id, Map<String, dynamic> meta) => Task.fromJson({
-          'id': id, 'title': id, 'domain': 'Contenu', 'status': 'todo', 'priority': 0, 'rank': 1,
-          'createdAt': ilYa(60).millisecondsSinceEpoch, 'updatedAt': 1, 'subs': [], 'meta': meta,
-        });
-    store.tasks.addAll([
-      t('chaque-jour', {
-        'type': 'video', 'repete': 'jours', 'jours': [1, 2, 3, 4, 5, 6, 7], 'depuis': ymd(ilYa(40)),
+    store.tasks.add(Task.fromJson({
+      'id': 'chaque-jour', 'title': 'Chaque jour', 'domain': 'Contenu', 'status': 'todo', 'priority': 0,
+      'rank': 1, 'createdAt': 1, 'updatedAt': 1, 'subs': [],
+      'meta': {
+        'repete': 'jours', 'jours': [1, 2, 3, 4, 5, 6, 7], 'depuis': ymd(ilYa(40)),
         'faits': [for (var i = 1; i <= 15; i++) ymd(ilYa(i))],
-      }),
-      t('chaque-mois', {'repete': 'mois', 'faits': [ymd(ilYa(1))]}),
-      t('une-fois', {'faits': [ymd(ilYa(1))]}),
-    ]);
-    final l = objectifs();
-    expect([for (final o in l.take(3)) (o.id, o.jours, o.rang?.nom)],
-        [('chaque-jour', 15, 'Argent'), ('sante-m', 8, 'Bronze'), ('sante-p', 3, null)]);
-    expect(l.length, 6); // cinq cases, une tâche
+      },
+    }));
+    expect([for (final o in objectifs()) (o.id, o.jours, o.rang?.nom)],
+        [('m', 8, 'Bronze'), ('p', 3, null), ('r', 0, null), ('l', 0, null), ('t', 0, null)]);
   });
 
   Future<void> show(WidgetTester tester, Widget child, {double w = 1080}) async {

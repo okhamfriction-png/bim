@@ -1,5 +1,5 @@
 // Les séries : depuis combien de temps un objectif est tenu sans en rater un, et le rang que ça donne.
-// Les objectifs sont les cinq cases Santé et les tâches qui reviennent certains jours de la semaine.
+// Les objectifs sont les cinq cases Santé, elles seules : les tâches ont déjà leurs points.
 // Mêmes règles au bureau (bureau/src/lib/series.js), mêmes cas d'essai (mcp/essais/series.json).
 import 'dart:math';
 
@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'models.dart';
 import 'sante.dart';
 import 'store.dart';
-import 'types.dart';
 
 /// Un rang : à partir de combien de jours, son nom, ce que ça fait en clair, et son habit.
 class Rang {
@@ -45,11 +44,10 @@ int _ecart(DateTime a, DateTime b) => DateTime.utc(b.year, b.month, b.day)
     .difference(DateTime.utc(a.year, a.month, a.day))
     .inDays;
 
-/// Du premier au dernier jour tenu, sans jour attendu manqué entre les deux. La journée en cours ne
+/// Du premier au dernier jour tenu, sans jour manqué entre les deux. La journée en cours ne
 /// casse rien, et la veille se coche encore aujourd'hui : c'est comme ça qu'il remplit la santé.
 /// `tenu` rend false pour un jour dit raté, null pour un jour pas rempli.
-Serie serieDe(DateTime auj, DateTime depuis,
-    {required bool Function(DateTime) attendu, required bool? Function(DateTime) tenu}) {
+Serie serieDe(DateTime auj, DateTime depuis, bool? Function(DateTime) tenu) {
   DateTime? debut, fin;
   var trou = false;
   for (var d = auj, i = 0; !d.isBefore(depuis); d = _plus(d, -1), i++) {
@@ -57,7 +55,7 @@ Serie serieDe(DateTime auj, DateTime depuis,
     if (h == true) {
       fin ??= d;
       debut = d;
-    } else if (attendu(d)) {
+    } else {
       if (h == false || i > 1) break;
       if (i == 1) trou = true;
     }
@@ -70,15 +68,14 @@ Serie serieDe(DateTime auj, DateTime depuis,
 }
 
 /// La plus longue série de toujours, celle en cours comprise.
-int recordDe(DateTime auj, DateTime depuis, int enCours,
-    {required bool Function(DateTime) attendu, required bool? Function(DateTime) tenu}) {
+int recordDe(DateTime auj, DateTime depuis, int enCours, bool? Function(DateTime) tenu) {
   var best = enCours;
   DateTime? debut;
   for (var d = depuis; d.isBefore(_plus(auj, -1)); d = _plus(d, 1)) {
     if (tenu(d) == true) {
       debut ??= d;
       best = max(best, _ecart(debut, d) + 1);
-    } else if (attendu(d)) {
+    } else {
       debut = null;
     }
   }
@@ -87,13 +84,12 @@ int recordDe(DateTime auj, DateTime depuis, int enCours,
 
 /// Un objectif et où il en est.
 class Objectif {
-  final String id, nom, type; // `type` : la case Santé (« p », « m »…) ou le type de la tâche
-  final bool sante;
+  final String id, nom; // `id` : la case Santé, « p », « m »…
   final IconData icon;
   final Color color;
   final Serie serie;
   final int record;
-  const Objectif(this.id, this.nom, this.type, this.sante, this.icon, this.color, this.serie, this.record);
+  const Objectif(this.id, this.nom, this.icon, this.color, this.serie, this.record);
 
   int get jours => serie.jours;
   int get index => rangIndex(jours);
@@ -101,35 +97,23 @@ class Objectif {
   Rang? get prochain => index + 1 < rangs.length ? rangs[index + 1] : null;
 }
 
-/// Tous les objectifs, la plus longue série d'abord. Le record relit tout : seulement si on le montre.
-List<Objectif> objectifs({bool records = false, DateTime? now}) {
-  final n = now ?? DateTime.now();
+/// Les cinq objectifs, la plus longue série d'abord. Le record relit tout : seulement si on le montre.
+List<Objectif> objectifs({bool records = false}) {
+  final n = DateTime.now();
   final auj = DateTime(n.year, n.month, n.day);
-  final out = <Objectif>[];
-  void add(String id, String nom, String type, bool sante, IconData icon, Color color, DateTime depuis,
-      bool Function(DateTime) attendu, bool? Function(DateTime) tenu) {
-    final s = serieDe(auj, depuis, attendu: attendu, tenu: tenu);
-    final r = records ? recordDe(auj, depuis, s.jours, attendu: attendu, tenu: tenu) : s.jours;
-    out.add(Objectif(id, nom, type, sante, icon, color, s, r));
-  }
-
   final jours = <String, Map>{
     for (final e in store.schedule.events)
       if (e['sante'] is String && e['deleted'] != true) e['sante'] as String: e
   };
   final premier = jours.isEmpty ? auj : dateOf(jours.keys.reduce((a, b) => a.compareTo(b) < 0 ? a : b));
-  for (final k in santeKeys) {
-    add('sante-${k.$1}', k.$2, k.$1, true, k.$4, k.$3, premier, (_) => true,
-        (d) => jours[ymd(d)]?[k.$1] as bool?);
-  }
-  for (final t in store.tasks) {
-    if (t.deleted || t.repeat != 'jours' || t.status == 'dropped' || t.parked) continue;
-    final faits = t.doneDays.toSet();
-    final from = t.repeatFrom;
-    final (icon, color) = taskLook(t);
-    add(t.id, t.title, typeOf(t), false, icon, color, DateTime(from.year, from.month, from.day),
-        (d) => t.dueOn(d, kids: store.kidsOn(d)), (d) => faits.contains(ymd(d)) ? true : null);
-  }
+  final out = <Objectif>[
+    for (final k in santeKeys)
+      () {
+        bool? tenu(DateTime d) => jours[ymd(d)]?[k.$1] as bool?;
+        final s = serieDe(auj, premier, tenu);
+        return Objectif(k.$1, k.$2, k.$4, k.$3, s, records ? recordDe(auj, premier, s.jours, tenu) : s.jours);
+      }()
+  ];
   final rang = {for (final (i, o) in out.indexed) o.id: i}; // à égalité, l'ordre de l'écran
   return out..sort((a, b) => a.jours != b.jours ? b.jours - a.jours : rang[a.id]! - rang[b.id]!);
 }

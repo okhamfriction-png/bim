@@ -13,7 +13,7 @@
       <button class="medaille" class:attend={o.attend} class:brille={!o.attend && o.index >= 3} style="--a: {o.rang.a}; --b: {o.rang.b}; --i: {o.index}"
         aria-label="{o.nom} : {dureeSerie(o.jours)}, rang {o.rang.nom}" title={o.nom} onclick={() => (fiche = true)}>
         <span class="rang" aria-hidden="true">{o.rang.icon}</span>
-        <span class="texte">{#if !o.sante || l.length === 1}<em>{o.nom}</em>{/if}<b>{dureeSerie(o.jours)}</b>
+        <span class="texte">{#if l.length === 1}<em>{o.nom}</em>{/if}<b>{dureeSerie(o.jours)}</b>
           <small>{o.attend ? 'Hier à cocher' : `${o.rang.nom}${o.jours >= 14 && o.jours > o.rang.jours ? ` · ${o.jours} j` : ''}`}</small></span>
         <span class="but" aria-hidden="true">{o.icon}</span>
       </button>
