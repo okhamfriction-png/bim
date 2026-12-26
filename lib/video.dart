@@ -143,15 +143,13 @@ class _VideoLineState extends State<VideoLine> {
                     Icon(script ? Icons.expand_less_rounded : Icons.expand_more_rounded,
                         size: 21, color: p.sub),
                     const SizedBox(width: 10),
-                    Text('Script',
+                    Text(script ? 'Replier' : 'Script',
                         style: TextStyle(
                             fontSize: 14.5, fontWeight: FontWeight.w600, color: p.sub)),
                   ]),
                 ),
               ),
-              if (script)
-                CopyCard(Icons.mic_rounded, 'Script', t.note.trim(), c,
-                    child: noteBody(context, t.note.trim(), size: 15)),
+              if (script) TextCards(Texts.from({'script': t.note}, 'video'), c),
             ],
           ]),
         ),

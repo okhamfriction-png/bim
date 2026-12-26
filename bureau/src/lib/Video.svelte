@@ -2,7 +2,7 @@
   // Une vidéo de Publier. Ses étapes, son titre et son texte se règlent là-bas : ici on lit où elle en
   // est, et c'est tout. Fermée : son format, son titre, l'étape en cours. Dépliée : une ligne sur
   // l'idée, et les étapes ; un clic sur l'une d'elles ouvre Publier. Même ligne que lib/video.dart.
-  import { PRIO, prioOf } from './store.svelte.js';
+  import { PRIO, prioOf, textsFrom } from './store.svelte.js';
   import { PUBLIER, videoOf, nextStep } from './video.js';
   import Pastille from './Pastille.svelte';
   import Cartes from './Cartes.svelte';
@@ -43,8 +43,8 @@
     </div>
     <!-- Un short se dit face caméra : son texte est là, replié. Une YouTube n'en a pas. -->
     {#if text}
-      <button class="fold" onclick={() => (script = !script)} aria-expanded={script}><i>{script ? '▴' : '▾'}</i>Script</button>
-      {#if script}<Cartes x={{ hook: '', description: '', script: [], extras: [['Script', text]], any: true }} {color} flush />{/if}
+      <button class="fold" onclick={() => (script = !script)} aria-expanded={script}><i>{script ? '▴' : '▾'}</i>{script ? 'Replier' : 'Script'}</button>
+      {#if script}<Cartes x={textsFrom({ script: text }, 'video')} {color} flush />{/if}
     {/if}
     {#if tuning}<VideoReglages {t} {said} />{/if}
   </div>

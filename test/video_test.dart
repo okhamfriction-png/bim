@@ -6,6 +6,7 @@ import 'package:bim/models.dart';
 import 'package:bim/recap.dart';
 import 'package:bim/store.dart';
 import 'package:bim/tout.dart';
+import 'package:bim/ui.dart';
 import 'package:bim/video.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -181,5 +182,24 @@ void main() {
     await tester.tap(find.text(yt.title));
     await tester.pumpAndSettle();
     expect(find.byType(VideoSheet), findsOneWidget);
+  });
+
+  ecran('la connexion : un signe vert, ou une croix rouge, sans mot', (tester) async {
+    addTearDown(() => store
+      ..repo = ''
+      ..token = ''
+      ..syncState = 'off');
+    await show(tester, const SyncSign());
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget); // pas relié
+    store
+      ..repo = 'essai/essai'
+      ..token = 'faux'
+      ..syncState = 'ok';
+    await show(tester, const SyncSign(size: 23));
+    expect(tester.widget<Icon>(find.byIcon(Icons.wifi_rounded)).color, const Color(0xFF22C55E));
+    store.syncState = 'error';
+    await show(tester, const SyncSign(size: 24));
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+    expect(find.byType(Text), findsNothing);
   });
 }
