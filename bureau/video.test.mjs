@@ -67,3 +67,25 @@ test("l'idée devenue vidéo n'est ni proposée ni archivée ; un sujet, une lig
   assert.equal(ideaLine({ texte: 'Pilote — Raconter\nla suite.' }), 'Raconter la suite.');
   assert.equal(ideaLine({ texte: 'Mon titre\n\nAccroche.\nCorps.', resume: 'Mon titre' }), 'Accroche. Corps.');
 });
+
+test('jamais avec les enfants : la tâche ne vient plus ces semaines-là, et revient d’un appui', () => {
+  const t = { title: 'Défi impro', status: 'todo', createdAt: 0, meta: { repete: 'jours', jours: [2, 4, 6], depuis: '2026-12-01' } };
+  S.app.doc = { ...lire(), tasks: [t], schedule: { anchor: '2026-12-21', nameA: 'Avec enfants', nameB: 'Sans enfants', blocks: [] } };
+  const task = S.app.doc.tasks[0];
+  assert.equal(S.dueOn(task, jour(26)), true); // sans réglage : comme les autres semaines
+  S.setKidDays(task, [2, 4]);
+  assert.equal(S.dueOn(task, jour(26)), false);
+  assert.equal(S.dueOn(task, jour(24)), true);
+  // Ses réglages ouverts, elle reste à l'écran pour qu'on finisse de choisir.
+  task.id = 'd';
+  assert.deepEqual([S.todayTasks(jour(26)).length, S.todayTasks(jour(26), 'd').length], [0, 1]);
+  S.flipDay(task, 2, true); S.flipDay(task, 4, true);
+  assert.equal(S.neverKids(task), true);
+  assert.equal(S.dueOn(task, jour(24)), false);
+  assert.equal(S.dueOn(task, jour(31)), true); // la semaine suivante, sans eux
+  assert.equal(S.repeatLabel(task), 'mar., jeu., sam. sans les enfants, jamais avec');
+  S.flipDay(task, 4, true);
+  assert.deepEqual([S.neverKids(task), S.repeatKidDays(task)], [false, [4]]);
+  S.setKidDays(task, null);
+  assert.equal(S.splitsOnKids(task), false);
+});

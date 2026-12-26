@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { archiveVideos, advance, appendIdea, archiveIdea, restoreIdea, suggestions, instructions, ideas, writtenIdea, sameIdea, ideaTitle, ideaLine } from './src/lib/idees.js';
+import { archiveVideos, advance, appendIdea, archiveIdea, restoreIdea, suggestions, instructions, ideas, writtenIdea, sameIdea, ideaTitle, ideaLine, dailyTitle } from './src/lib/idees.js';
 const day='2026-12-24';
 test('ordre priorité, effort, et stabilité des données',()=>{
  const t={meta:{idees:[{texte:'C',priorite:2},{texte:'B',priorite:0,effort:3},{texte:'A',priorite:0,effort:1},{texte:'D',priorite:3}]}};
@@ -60,4 +60,16 @@ test('un sujet trop long se coupe entre deux mots, la suite reprend au mot entie
  const i={texte:'Aborder sans être lourd : les signaux à lire avant de parler · Accroche'};
  assert.equal(ideaTitle(i),'Aborder sans être lourd : les signaux à lire avant de…');
  assert.equal(ideaLine(i),'parler · Accroche');
+});
+test('le titre YouTube suit l’étape de Publier, sinon le jour',()=>{
+ const t={title:'YouTube long',meta:{formatIdees:'youtube',titresJour:{2:'YouTube · écrire',4:'YouTube · filmer',6:'YouTube · monter'}}};
+ const samedi=new Date(2026,11,26);
+ const video=(format,n,plus={})=>({status:'todo',priority:2,rank:0,meta:{video:{format}},...plus,
+  subs:['Écriture','Tournage','Plans Higgsfield','Montage'].map((title,i)=>({title,done:i<n}))});
+ assert.equal(dailyTitle(t,samedi),'YouTube · monter');
+ assert.equal(dailyTitle(t,samedi,[video('youtube',0)]),'YouTube · écrire');
+ assert.equal(dailyTitle(t,samedi,[video('short',0)]),'YouTube · monter');
+ assert.equal(dailyTitle(t,samedi,[video('youtube',0,{deleted:true})]),'YouTube · monter');
+ assert.equal(dailyTitle(t,samedi,[video('youtube',0),video('youtube',1,{priority:0})]),'YouTube · filmer');
+ assert.equal(dailyTitle({title:'Défi impro'},samedi,[video('youtube',0)]),'Défi impro');
 });

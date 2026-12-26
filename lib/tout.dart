@@ -1290,7 +1290,7 @@ class _TaskLineState extends State<TaskLine> {
             TypeDot.of(t, size: 30),
             const SizedBox(width: 11),
             Expanded(
-              child: Text(t.meta['titresJour']?['${now.weekday}'] ?? t.title,
+              child: Text(titreDuJour(t, now, store.tasks),
                   maxLines: open ? 3 : 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(

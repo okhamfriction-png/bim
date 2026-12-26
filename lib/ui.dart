@@ -586,7 +586,8 @@ class _TaskSheetState extends State<TaskSheet> {
       'repete': repeat,
       'depuis': widget.task?.meta['depuis'] ?? ymd(DateTime.now()),
       if (repeat == 'jours') 'jours': (days.toList()..sort()),
-      if (repeat == 'jours' && splitKids) 'joursAvec': (kidDays.toList()..sort()),
+      if (repeat == 'jours' && splitKids)
+        if (kidDays.isEmpty) 'jamaisAvec': true else 'joursAvec': (kidDays.toList()..sort()),
       if (repeat == 'dates') 'dates': (dates.toList()..sort()),
     };
   }
@@ -640,6 +641,7 @@ class _TaskSheetState extends State<TaskSheet> {
       t.meta.remove('repete');
       t.meta.remove('jours');
       t.meta.remove('joursAvec');
+      t.meta.remove('jamaisAvec');
       t.meta.remove('dates');
       t.meta.remove('compte');
       t.meta.remove('cible');
@@ -795,6 +797,12 @@ class _TaskSheetState extends State<TaskSheet> {
             ]),
           ),
       ],
+      if (repeat == 'jours' && splitKids && kidDays.isEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text('Jamais les semaines avec les enfants',
+              style: TextStyle(fontSize: 13, color: p.sub)),
+        ),
       if (repeat == 'dates') ...[
         Padding(
           padding: const EdgeInsets.only(top: 10),

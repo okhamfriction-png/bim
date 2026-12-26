@@ -105,6 +105,30 @@ extension IdeesTache on Task {
       '';
 }
 
+/// Ce qu'il y a à faire d'une vidéo, selon son étape dans Publier.
+const _gestes = {
+  'Écriture': 'écrire',
+  'Tournage': 'filmer',
+  'Plans Higgsfield': 'plans Higgsfield',
+  'Montage': 'monter',
+};
+
+/// Le titre d'une tâche ce jour-là. « YouTube · monter » le samedi, sauf si une vidéo YouTube est en
+/// cours dans Publier : c'est alors son étape à elle, on ne monte pas ce qui n'est pas écrit.
+String titreDuJour(Task t, DateTime jour, Iterable<Task> toutes) {
+  final titres = t.meta['titresJour'];
+  if (titres is! Map) return t.title;
+  if (t.meta['formatIdees'] == 'youtube') {
+    final encours = [
+      for (final v in toutes)
+        if (v.open && v.video['format'] == 'youtube' && v.nextSub != null) v,
+    ]..sort((a, b) => a.prio != b.prio ? a.prio.compareTo(b.prio) : a.rank.compareTo(b.rank));
+    final geste = _gestes[encours.firstOrNull?.nextSub?.title];
+    if (geste != null) return 'YouTube · $geste';
+  }
+  return titres['${jour.weekday}'] ?? t.title;
+}
+
 /// Une idée comme on la garde : sur une ligne, une majuscule au début.
 String ideePropre(String valeur) {
   final t = valeur.trim().replaceAll(RegExp(r'\s+'), ' ');

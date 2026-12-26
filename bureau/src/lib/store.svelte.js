@@ -226,8 +226,10 @@ export const repeatOf = (t) => t.meta?.repete ?? '';
 export const repeats = (t) => ['jours', 'mois', 'an', 'dates'].includes(repeatOf(t));
 export const repeatDays = (t) => (Array.isArray(t.meta?.jours) ? t.meta.jours : []);
 const repeatDates = (t) => (Array.isArray(t.meta?.dates) ? t.meta.dates : []);
-export const repeatKidDays = (t) => (Array.isArray(t.meta?.joursAvec) ? t.meta.joursAvec : []);
-export const splitsOnKids = (t) => repeatKidDays(t).length > 0;
+export const repeatKidDays = (t) => (!neverKids(t) && Array.isArray(t.meta?.joursAvec) ? t.meta.joursAvec : []);
+/** Jamais les semaines avec les enfants : tous leurs jours ont été retirés. */
+export const neverKids = (t) => t.meta?.jamaisAvec === true;
+export const splitsOnKids = (t) => neverKids(t) || repeatKidDays(t).length > 0;
 const repeatFrom = (t) => dateOf(t.meta?.depuis ?? ymd(new Date(t.createdAt ?? app.now)));
 export const doneDays = (t) => (Array.isArray(t.meta?.faits) ? t.meta.faits : []);
 const JOURS = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
@@ -240,7 +242,8 @@ export function dueOn(t, d) {
   const mode = repeatOf(t);
   if (mode === 'dates') return repeatDates(t).includes(ymd(d));
   if (mode === 'jours') {
-    // Les semaines avec les enfants, certaines tâches s'arrêtent le vendredi.
+    // Les semaines avec les enfants, certaines tâches s'arrêtent le vendredi, d'autres ne viennent pas.
+    if (kidsWeek(d) && neverKids(t)) return false;
     const days = kidsWeek(d) && splitsOnKids(t) ? repeatKidDays(t) : repeatDays(t);
     return days.length ? days.includes(((d.getDay() + 6) % 7) + 1) : true;
   }
@@ -263,7 +266,7 @@ export function repeatLabel(t) {
       return days.map((i) => JOURS[i - 1]).join(', ');
     };
     if (!splitsOnKids(t)) return say(repeatDays(t));
-    return `${say(repeatDays(t))} sans les enfants, ${say(repeatKidDays(t))} avec`;
+    return `${say(repeatDays(t))} sans les enfants, ${neverKids(t) ? 'jamais' : say(repeatKidDays(t))} avec`;
   }
   if (mode === 'mois') return `le ${repeatFrom(t).getDate()} de chaque mois`;
   if (mode === 'an') {
@@ -518,13 +521,13 @@ export function deadlineLabel(t) {
  *  D'abord Today : les appels, ce qui arrive à échéance, ce qui revient, ce qu'il a mis dans sa
  *  journée. Puis To do, par priorité (P0 à P3) ; dans chacune, ce qui a une date, par échéance,
  *  puis le reste ; le parking ferme la marche. `stays` dit de quel côté est une tâche. */
-export function todayTasks(day = new Date(app.now)) {
+export function todayTasks(day = new Date(app.now), keep = null) {
   const back = [];
   const rep = [];
   for (const t of app.doc.tasks) {
     if (t.deleted) continue;
     if (repeats(t)) {
-      if (dueOn(t, day) && !isDone(t, day)) rep.push(t);
+      if ((dueOn(t, day) || t.id === keep) && !isDone(t, day)) rep.push(t);
       continue;
     }
     if (isOpen(t)) back.push(t);
@@ -569,13 +572,19 @@ export function nextDue(t) {
 
 /** Ajoute ou retire un jour de la semaine à une tâche qui revient ; `kids` : ceux des semaines
  *  avec les enfants. Il en reste toujours un : sans aucun jour, elle ne reviendrait plus, sans
- *  que rien ne le dise. */
+ *  que rien ne le dise. Avec les enfants, on peut tout retirer : elle ne vient pas. */
 export function flipDay(t, day, kids = false) {
-  const key = kids ? 'joursAvec' : 'jours';
   const l = (kids ? repeatKidDays(t) : repeatDays(t)).slice();
   l.includes(day) ? l.splice(l.indexOf(day), 1) : l.push(day);
+  if (kids) return setKidDays(t, l);
   if (!l.length) return;
-  t.meta = { ...(t.meta ?? {}), [key]: l.sort() };
+  t.meta = { ...(t.meta ?? {}), jours: l.sort() };
+  touch(t);
+}
+/** Les jours des semaines avec les enfants : aucun = jamais, null = les mêmes que d'habitude. */
+export function setKidDays(t, l) {
+  const { joursAvec, jamaisAvec, ...meta } = t.meta ?? {};
+  t.meta = !l ? meta : l.length ? { ...meta, joursAvec: l.slice().sort() } : { ...meta, jamaisAvec: true };
   touch(t);
 }
 

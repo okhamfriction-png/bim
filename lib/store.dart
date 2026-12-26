@@ -570,12 +570,16 @@ class Store extends ChangeNotifier {
 
   /// Ajoute ou retire un jour de la semaine à une tâche qui revient ; `kids` : ceux des
   /// semaines avec les enfants. Il en reste toujours un : sans aucun jour, elle ne reviendrait
-  /// plus, sans que rien ne le dise.
+  /// plus, sans que rien ne le dise. Avec les enfants, on peut tout retirer : elle ne vient pas.
   void flipDay(Task t, int day, {bool kids = false}) {
     final l = (kids ? t.repeatKidDays : t.repeatDays).toList();
     l.contains(day) ? l.remove(day) : l.add(day);
-    if (l.isEmpty) return;
-    t.meta[kids ? 'joursAvec' : 'jours'] = l..sort();
+    if (kids) {
+      t.repeatKidDays = l;
+    } else {
+      if (l.isEmpty) return;
+      t.meta['jours'] = l..sort();
+    }
     touch(t);
   }
 
@@ -1052,7 +1056,7 @@ class Store extends ChangeNotifier {
             for (final t in q.take(40))
               {
                 'p': t.prio,
-                't': t.title,
+                't': titreDuJour(t, now, tasks),
                 'c': t.cat,
                 'k': t.kindOf,
                 'call': t.call,

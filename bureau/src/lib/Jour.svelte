@@ -130,7 +130,8 @@
 
   // Ce qui reste à faire, en deux boîtes. Today : aujourd'hui. To do : à terme. Ce qui est coché
   // n'y est plus : c'est dans l'historique.
-  const all = $derived(todayTasks(now).filter(t => !t.meta?.apercuIdees));
+  // La tâche dont les réglages sont ouverts reste là : lui retirer aujourd'hui ne referme pas sa fiche.
+  const all = $derived(todayTasks(now, open === editing ? editing : null).filter(t => !t.meta?.apercuIdees));
   const today = $derived(all.filter((t) => !stays(t)));
   const visible = $derived(today.filter(t => app.ui.todayPrios.includes(prioOf(t)) &&
     app.ui.todayKinds.includes(Number(repeats(t)))).sort((a,b)=>prioOf(a)-prioOf(b)));
@@ -274,7 +275,7 @@
           aria-label={fini ? 'Rouvrir' : 'Terminer'}>{fini ? '●' : '○'}</button>
         <button class="line" onclick={() => (open = open === t.id ? null : t.id)}>
           <Pastille {t} />
-          <span class="lbl">{dailyTitle(t, now)}</span>
+          <span class="lbl">{dailyTitle(t, now, app.doc.tasks)}</span>
           {#if runs(t)}
             {@const days = daysLeft(t)}
             <span class="dead" class:red={days <= 1} class:warn={days > 1 && days <= 7}>

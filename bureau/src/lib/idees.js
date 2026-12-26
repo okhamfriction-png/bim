@@ -1,5 +1,6 @@
 // Les idées suivent leur tâche. Les garder hors de subs évite de plafonner
 // le compteur vidéo et de les effacer au changement de journée.
+import { videoOf, nextStep } from './video.js';
 export const formats = {
   story: 'Story', micro: 'Micro-trottoir', jeu: 'Impro et défis',
   face: 'Face caméra', youtube: 'YouTube', montage: 'Montage'
@@ -86,6 +87,17 @@ export function ideaLine(i) {
 }
 /** Ce qui se relit dans les archives : pas une idée devenue vidéo, elle vit dans sa tâche. */
 export const archivedIdeas = t => ideas(t).filter(i => i.etat === 'faite' && !i.video);
-export function dailyTitle(t, day) {
-  return t.meta?.titresJour?.[day.getDay() || 7] || t.title;
+/** Ce qu'il y a à faire d'une vidéo, selon son étape dans Publier. */
+const GESTES = { Écriture: 'écrire', Tournage: 'filmer', 'Plans Higgsfield': 'plans Higgsfield', Montage: 'monter' };
+/** Le titre d'une tâche ce jour-là. « YouTube · monter » le samedi, sauf si une vidéo YouTube est en
+    cours dans Publier : c'est alors son étape à elle, on ne monte pas ce qui n'est pas écrit. */
+export function dailyTitle(t, day, tasks = []) {
+  if (!t.meta?.titresJour) return t.title;
+  if (t.meta.formatIdees === 'youtube') {
+    const [v] = tasks.filter(v => !v.deleted && v.status === 'todo' && videoOf(v)?.format === 'youtube' && nextStep(v))
+      .sort((a,b) => (a.priority??2)-(b.priority??2) || a.rank-b.rank);
+    const geste = v && GESTES[nextStep(v).title];
+    if (geste) return 'YouTube · '+geste;
+  }
+  return t.meta.titresJour[day.getDay() || 7] || t.title;
 }

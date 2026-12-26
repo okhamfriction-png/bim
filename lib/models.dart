@@ -406,8 +406,22 @@ class Task {
 
   /// Les jours retenus les semaines avec les enfants ; vide = les mêmes que d'habitude.
   List<int> get repeatKidDays =>
-      [for (final d in (meta['joursAvec'] as List?) ?? const []) (d as num).toInt()];
-  bool get splitsOnKids => repeatKidDays.isNotEmpty;
+      neverKids ? const [] : [for (final d in (meta['joursAvec'] as List?) ?? const []) (d as num).toInt()];
+
+  /// Jamais les semaines avec les enfants : tous leurs jours ont été retirés.
+  bool get neverKids => meta['jamaisAvec'] == true;
+  bool get splitsOnKids => neverKids || repeatKidDays.isNotEmpty;
+
+  /// Les jours des semaines avec les enfants ; aucun = jamais.
+  set repeatKidDays(List<int> l) {
+    meta.remove('jamaisAvec');
+    meta.remove('joursAvec');
+    if (l.isEmpty) {
+      meta['jamaisAvec'] = true;
+    } else {
+      meta['joursAvec'] = l.toList()..sort();
+    }
+  }
 
   /// Dates choisies (aaaa-mm-jj) pour le mode 'dates'.
   List<String> get repeatDates =>
@@ -426,7 +440,7 @@ class Task {
       [for (final d in (meta['faits'] as List?) ?? const []) '$d'];
 
   /// Est-elle attendue ce jour-là ? `kids` dit si la semaine est une semaine avec les
-  /// enfants : certaines tâches s'arrêtent alors le vendredi.
+  /// enfants : certaines tâches s'arrêtent alors le vendredi, d'autres ne viennent pas du tout.
   bool dueOn(DateTime d, {bool kids = false}) {
     switch (repeat) {
       case 'jours':

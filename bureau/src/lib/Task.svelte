@@ -5,7 +5,7 @@
   import { tick } from 'svelte';
   import {
     PRIO, prioOf, setPrio, CATS, unitsLabel, dateOf, catOf, unitPoints, ownPoints, setOwnPoints, typePointsOf,
-    repeatOf, setRepeat, repeatLabel, flipDay,
+    repeatOf, setRepeat, repeatLabel, flipDay, repeatKidDays, splitsOnKids, neverKids, setKidDays,
     complete, reopen, toggleSub, subDoneOn, addSub, removeSub, renameSub, duplicate, remove, touch, whole, setPrise, priseSummary, noted, kindOf, BLOCK_FIELDS, blockSummary, hasData, setSubField,
   } from './store.svelte.js';
   import Note from './Note.svelte';
@@ -84,15 +84,9 @@
     setRepeat(t, 'dates', { dates: d });
   }
   // Les semaines avec les enfants : d'autres jours, souvent du lundi au vendredi.
-  const kidsSplit = (t) => Array.isArray(t.meta?.joursAvec) && t.meta.joursAvec.length > 0;
-  const kidOn = (t, i) => (t.meta?.joursAvec ?? []).includes(i);
   function flipKidSplit(t) {
-    if (kidsSplit(t)) t.meta = { ...(t.meta ?? {}), joursAvec: [] };
-    else {
-      const base = Array.isArray(t.meta?.jours) ? t.meta.jours : [1, 2, 3, 4, 5, 6, 7];
-      t.meta = { ...(t.meta ?? {}), joursAvec: base.filter((d) => d <= 5) };
-    }
-    touch(t);
+    const base = Array.isArray(t.meta?.jours) ? t.meta.jours : [1, 2, 3, 4, 5, 6, 7];
+    setKidDays(t, splitsOnKids(t) ? null : base.filter((d) => d <= 5));
   }
   // Ce qu'elle compte en se cochant, et l'échéance d'une tâche qui court.
   function setMeta(t, key, value) {
@@ -271,16 +265,17 @@
         {/if}
         {#if repeatOf(t) === 'jours'}
           <div class="wide">
-            <button class="jour kids" class:on={kidsSplit(t)} onclick={() => flipKidSplit(t)}>
+            <button class="jour kids" class:on={splitsOnKids(t)} onclick={() => flipKidSplit(t)}>
               <Icone k="family_restroom" /> Pas les mêmes jours avec les enfants
             </button>
           </div>
-          {#if kidsSplit(t)}
+          {#if splitsOnKids(t)}
             <div class="wide jours">
               {#each JOURS as j, i}
-                <button class="jour kid" class:on={kidOn(t, i + 1)} onclick={() => flipDay(t, i + 1, true)}>{j}</button>
+                <button class="jour kid" class:on={repeatKidDays(t).includes(i + 1)} onclick={() => flipDay(t, i + 1, true)}>{j}</button>
               {/each}
             </div>
+            {#if neverKids(t)}<small class="wide hint">Jamais les semaines avec les enfants</small>{/if}
           {/if}
         {/if}
         {#if repeatOf(t) === 'dates'}
