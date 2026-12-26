@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { archiveVideos, advance, appendIdea, archiveIdea, restoreIdea, suggestions, instructions, ideas } from './src/lib/idees.js';
+import { archiveVideos, advance, appendIdea, archiveIdea, restoreIdea, suggestions, instructions, ideas, writtenIdea, sameIdea, ideaTitle, ideaLine } from './src/lib/idees.js';
 const day='2026-12-24';
 test('ordre priorité, effort, et stabilité des données',()=>{
  const t={meta:{idees:[{texte:'C',priorite:2},{texte:'B',priorite:0,effort:3},{texte:'A',priorite:0,effort:1},{texte:'D',priorite:3}]}};
@@ -38,4 +38,26 @@ test('face cam, sélection multiple, contrôle et annulation',()=>{
  assert.deepEqual(suggestions(t).map(i=>i.texte),['B']);
  advance(t,day,true,false);
  assert.equal(suggestions(t).length,3);
+});
+test('idée nouvelle au moment de cocher : gardée, archivée du jour, et rendue si on décoche',()=>{
+ const t={meta:{formatIdees:'face',compte:'vidéos'}};
+ appendIdea(t,'Oser dire bonjour');
+ assert.equal(writtenIdea(t,'   '),null);
+ assert.equal(writtenIdea(t,'  le  regard des autres '),'Le regard des autres');
+ // Déjà dans la liste, aux majuscules près : c'est celle-là, pas un doublon.
+ assert.equal(writtenIdea(t,'oser dire bonjour'),'Oser dire bonjour');
+ const neuve=writtenIdea(t,'le regard des autres');
+ assert.equal(appendIdea(t,neuve),true);
+ assert.equal(archiveVideos(t,['Oser dire bonjour',neuve],day),true);
+ assert.equal(suggestions(t).length,0);
+ // Déjà faite : on ne la recompte pas.
+ assert.equal(sameIdea(t,'LE REGARD DES AUTRES').etat,'faite');
+ assert.equal(writtenIdea(t,'LE REGARD DES AUTRES'),null);
+ advance(t,day,true,false);
+ assert.deepEqual(suggestions(t).map(i=>i.texte).sort(),['Le regard des autres','Oser dire bonjour']);
+});
+test('un sujet trop long se coupe entre deux mots, la suite reprend au mot entier',()=>{
+ const i={texte:'Aborder sans être lourd : les signaux à lire avant de parler · Accroche'};
+ assert.equal(ideaTitle(i),'Aborder sans être lourd : les signaux à lire avant de…');
+ assert.equal(ideaLine(i),'parler · Accroche');
 });

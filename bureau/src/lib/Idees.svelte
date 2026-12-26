@@ -4,7 +4,7 @@
   import Fiche from './Fiche.svelte';
   import { onMount } from 'svelte';
   import { app, touch, repeats } from './store.svelte.js';
-  import { faceCam, ideas, appendIdea, ideaTitle, ideaLine, archivedIdeas, suggestions, restoreIdea } from './idees.js';
+  import { faceCam, ideas, appendIdea, sameIdea, writtenIdea, ideaTitle, ideaLine, archivedIdeas, suggestions, restoreIdea } from './idees.js';
   let { task = null, close, choose = null } = $props();
   let dialog;
   let videos = $state([]);
@@ -12,14 +12,34 @@
   let history = $state(false);
   let all = $state(false);
   let draft = $state('');
+  // Écrites ici, au moment de cocher : elles n'entrent dans la tâche qu'une fois validées.
+  let fresh = $state([]);
+  let line = $state('');
+  const written = $derived(task && writtenIdea(task, line));
+  const known = $derived(task && sameIdea(task, line)?.etat === 'faite');
+  const chosen = $derived([...new Set([...videos, ...(written ? [written] : [])])]);
   const tasks = $derived(task ? [task] : app.doc.tasks.filter(t => !t.deleted && !t.meta?.apercuIdees &&
     (ideas(t).length || (t.meta?.formatIdees && (repeats(t) || t.status==='todo'))))
     .sort((a,b)=>a.priority-b.priority || a.rank-b.rank));
-  const groups = $derived(tasks.map(t=>({t, list:history ? archivedIdeas(t) : suggestions(t)})));
+  const groups = $derived(tasks.map(t=>({t, list:history ? archivedIdeas(t)
+    : [...fresh.map(texte=>({texte})), ...suggestions(t).filter(i=>!fresh.includes(i.texte))]})));
   const total = $derived(groups.reduce((sum,g)=>sum+g.list.length,0));
   onMount(()=>dialog.showModal());
   function add(t) {
     if (appendIdea(t,draft)) { touch(t); draft=''; all=true; }
+  }
+  /** Une vidéo de plus dans la liste, déjà cochée ; le champ se vide pour la suivante. */
+  function another() {
+    if (!written) return;
+    if (!sameIdea(task, written) && !fresh.includes(written)) fresh.push(written);
+    if (!videos.includes(written)) videos.push(written);
+    line = '';
+  }
+  function save() {
+    const picked = multi ? chosen : written ? [written] : [];
+    if (!picked.length) return;
+    if (picked.map(x => appendIdea(task, x)).some(Boolean)) touch(task);
+    choose(multi ? picked : picked[0]);
   }
 </script>
 
@@ -28,17 +48,21 @@
     <h2>{#if task}<Pastille t={task} /> {task.title}{:else}<Icone k="lightbulb" c="#e9a217" /> Idées{/if}</h2>
     <button aria-label="Fermer les idées" onclick={close}>✕</button>
   </header>
-  {#if multi}
-    <p>Coche chaque vidéo réalisée. Une vidéo = un point.</p>
-  {:else if task}
-    <p>Choisis le sujet réalisé. Les plus prioritaires et les plus simples arrivent en premier.</p>
+  {#if task}
+    <!-- Ce qu'on a tourné n'était pas dans la liste : on l'écrit, et on valide. -->
+    <form class="fresh" onsubmit={e=>{e.preventDefault(); multi ? another() : save()}}>
+      <Icone k="lightbulb" c="#e9a217" />
+      <input aria-label="Idée nouvelle" bind:value={line} placeholder="Idée nouvelle" autocapitalize="sentences"/>
+      {#if multi && written}<button title="Ajouter une autre vidéo" aria-label="Ajouter une autre vidéo"><Icone k="add" /></button>{/if}
+    </form>
+    {#if known}<p class="known">Cette idée est déjà faite</p>{/if}
   {:else}
     <nav>
       <button aria-pressed={!history} onclick={()=>history=false}>Idées</button>
       <button aria-pressed={history} onclick={()=>history=true}>Archives</button>
     </nav>
   {/if}
-  {#if !total}<p>{history ? 'Aucune idée archivée.' : 'Aucune idée disponible.'}</p>{/if}
+  {#if !total && !task}<p>{history ? 'Aucune idée archivée.' : 'Aucune idée disponible.'}</p>{/if}
   {#each groups as g (g.t.id)}
     {#if !task && (g.list.length || !history)}
       <h3><Pastille t={g.t} size={26} /> {g.t.title} · {g.list.length}</h3>
@@ -65,7 +89,7 @@
     {#if task && !multi && g.list.length>3}
       <button onclick={()=>all=!all}>{all ? 'Voir les trois premières' : 'Toutes les idées ('+g.list.length+')'}</button>
     {/if}
-    {#if !history}
+    {#if !history && !task}
       <details class="add" ontoggle={e=>{if(e.currentTarget.open) draft=''}}>
         <summary>＋ Ajouter une idée</summary>
         <form onsubmit={e=>{e.preventDefault();add(g.t)}}>
@@ -78,10 +102,12 @@
   {#if multi}
     <footer class="save">
       <button onclick={close}>Annuler</button>
-      <button class="action" disabled={!videos.length} onclick={()=>choose([...videos])}>Enregistrer · {videos.length} pt{videos.length>1?'s':''}</button>
+      <button class="action" disabled={!chosen.length} onclick={save}>Enregistrer · {chosen.length} pt{chosen.length>1?'s':''}</button>
     </footer>
   {:else if task}
-    <footer><button onclick={close}>Annuler</button><button onclick={()=>choose(null)}>Terminer sans archiver</button></footer>
+    <footer class="save"><button onclick={close}>Annuler</button>
+      {#if written}<button class="action" onclick={save}>Enregistrer</button>
+      {:else}<button onclick={()=>choose(null)}>Terminer sans archiver</button>{/if}</footer>
   {/if}
 </dialog>
 
@@ -111,6 +137,8 @@
  .add summary::after{display:none}
  p{white-space:pre-line;overflow-wrap:anywhere;font-size:14px;line-height:1.5;margin:0 0 12px;color:var(--sub)}
  .multi{list-style:none;padding:0}
+ .fresh{margin:2px 0 8px;font-size:19px}
+ .known{color:var(--p0);font-size:13px;margin:0 0 8px}
  label{display:flex;align-items:center;gap:12px;min-height:48px;font-size:14px;cursor:pointer;overflow-wrap:anywhere}
  label input{flex:none;width:20px;height:20px;min-height:0;padding:0;accent-color:var(--ink)}
  .save{position:sticky;bottom:0;padding:10px 0;background:var(--card)}

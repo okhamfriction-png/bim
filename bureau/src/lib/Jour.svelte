@@ -4,7 +4,7 @@
   import Pastille from './Pastille.svelte';
   import Fiche from './Fiche.svelte';
   import Idees from './Idees.svelte';
-  import { dailyTitle, instructions, suggestions, archiveIdea, archiveVideos } from './idees.js';
+  import { dailyTitle, instructions, suggestions, archiveIdea, archiveVideos, faceCam } from './idees.js';
   // L'ordre du jour, côté bureau : l'agenda du jour (créneaux, événements Google, rappels), puis
   // Today (à faire aujourd'hui) et To do (à faire à terme), deux boîtes qui se referment, puis la
   // santé repliée sur la journée. On ajoute par les deux icônes en bas à droite (Ajout.svelte). Même ordre et mêmes couleurs que sur le téléphone (lib/tout.dart).
@@ -75,7 +75,7 @@
   let picking = $state(null);
   let pickedText = $state(null);
   function tick(t) {
-    if (!isDone(t) && suggestions(t).length) {
+    if (!isDone(t) && (faceCam(t) || suggestions(t).length)) {
       picking = t.id;
       return;
     }

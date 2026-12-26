@@ -11,6 +11,22 @@ export function appendIdea(t, text) {
   t.meta = {...t.meta, idees: [...ideas(t), {texte, etat:'reserve'}]};
   return true;
 }
+/** Une idée comme on la garde : sur une ligne, une majuscule au début. */
+export function cleanIdea(text) {
+  const x = (text ?? '').trim().replace(/\s+/g,' ');
+  return x && x[0].toUpperCase() + x.slice(1);
+}
+/** L'idée de la liste qui dit déjà ça, aux majuscules près. */
+export function sameIdea(t, text) {
+  const x = cleanIdea(text).toLowerCase();
+  return ideas(t).find(i => i.texte.toLowerCase() === x);
+}
+/** Ce que dit le champ « Idée nouvelle » : elle, ou celle de la liste qui dit déjà la même chose.
+    Rien s'il est vide, ou si l'idée est déjà faite. */
+export function writtenIdea(t, text) {
+  const known = sameIdea(t, text);
+  return known ? (known.etat === 'faite' ? null : known.texte) : cleanIdea(text) || null;
+}
 // Les anciens choix restent un indice de priorité, jamais une validation automatique.
 function score(i) {
   const subject = ideaTitle(i);
@@ -60,7 +76,7 @@ export function instructions(t) {
 export function ideaTitle(i) {
   if (i.resume) return i.resume;
   const line = i.texte.split(/(?<=[.!?])\s| — |\n/)[0];
-  return line.length > 58 ? line.slice(0,55).trimEnd()+'…' : line;
+  return line.length > 58 ? line.slice(0,55).replace(/\s+\S*$/,'')+'…' : line;
 }
 /** La ligne sous le sujet : le début de ce que l'idée dit de plus ; vide si elle tient dans son sujet. */
 export function ideaLine(i) {

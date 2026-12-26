@@ -1089,14 +1089,15 @@ class _CountSheetState extends State<CountSheet> {
 Future<void> tickTask(BuildContext context, Task t, {DateTime? day}) async {
   final d = day ?? DateTime.now();
   String? choice;
-  if (!store.isDone(t,d) && ymd(d)==ymd(DateTime.now()) && t.suggestions.isNotEmpty) {
+  if (!store.isDone(t,d) && ymd(d)==ymd(DateTime.now()) &&
+      (t.faceCam || t.suggestions.isNotEmpty)) {
     if(t.faceCam){
-      final videos=await sheet<Set<String>>(context,Idees(task:t));
+      final videos=await sheet<Set<String>>(context,Idees(task:t),fixe:true);
       if(videos==null || !context.mounted || store.isDone(t,d) || ymd(d)!=ymd(DateTime.now()))return;
       if(t.archiverVideos(videos,ymd(d)))store.setCount(t,videos.length,day:d);
       return;
     }
-    final result=await sheet<String>(context, Idees(task:t));
+    final result=await sheet<String>(context, Idees(task:t),fixe:true);
     if(result==null || !context.mounted || store.isDone(t,d))return;
     if(result.isNotEmpty)choice=result;
   }

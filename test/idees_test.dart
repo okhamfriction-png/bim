@@ -109,4 +109,118 @@ void main() {
     expect(t.suggestions.length, 4);
     await tester.pump(const Duration(seconds: 5));
   });
+
+  Future<void> cocher(WidgetTester tester, Task t) async {
+    store.tasks.clear();
+    store.add(t);
+    await tester.pumpWidget(
+      MaterialApp(home: Scaffold(body: TaskLine(t, onDone: () {}))),
+    );
+    await tester.tap(find.byIcon(Icons.radio_button_unchecked_rounded).first);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('face cam, une idée nouvelle : écrite, validée, un point', (tester) async {
+    final t = example();
+    t.meta['formatIdees'] = 'face';
+    t.meta['compte'] = 'vidéos';
+    await cocher(tester, t);
+    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNull);
+    await tester.enterText(find.byType(TextField), 'le regard  des autres');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enregistrer · 1 pt'));
+    await tester.pumpAndSettle();
+    expect(t.countOn(DateTime.now()), 1);
+    expect(t.idees.last['texte'], 'Le regard des autres');
+    expect(t.idees.last['etat'], 'faite');
+    expect(t.suggestions.length, 4);
+    // Décochée : l'idée n'est pas perdue, elle rejoint la liste.
+    store.setCount(t, 0);
+    expect(t.suggestions.length, 5);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('face cam, deux idées nouvelles et une piochée, puis une déjà faite', (tester) async {
+    final t = example();
+    t.meta['formatIdees'] = 'face';
+    t.meta['compte'] = 'vidéos';
+    t.archiverIdee('D', '2026-01-01');
+    await cocher(tester, t);
+    await tester.enterText(find.byType(TextField), 'une première');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.byType(CheckboxListTile), findsNWidgets(4));
+    expect(tester.widget<CheckboxListTile>(find.byType(CheckboxListTile).first).value, isTrue);
+    // Annuler ne laisserait rien : elle n'est pas encore dans la tâche.
+    expect(t.idees.length, 4);
+    await tester.tap(find.text('A'));
+    await tester.enterText(find.byType(TextField), 'd');
+    await tester.pumpAndSettle();
+    expect(find.text('Cette idée est déjà faite'), findsOneWidget);
+    expect(find.text('Enregistrer · 2 pts'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'une seconde');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enregistrer · 3 pts'));
+    await tester.pumpAndSettle();
+    expect(t.countOn(DateTime.now()), 3);
+    expect(t.suggestions.map((i) => i['texte']), ['B', 'C']);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('face cam sans plus aucune idée : on peut encore en écrire une', (tester) async {
+    final t = example();
+    t.meta['formatIdees'] = 'face';
+    t.meta['compte'] = 'vidéos';
+    t.meta['idees'] = [];
+    await cocher(tester, t);
+    await tester.enterText(find.byType(TextField), 'seule');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enregistrer · 1 pt'));
+    await tester.pumpAndSettle();
+    expect(t.countOn(DateTime.now()), 1);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('story, une idée nouvelle termine la tâche', (tester) async {
+    final t = example();
+    await cocher(tester, t);
+    expect(find.text('Terminer sans archiver'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'les coulisses');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(store.isDone(t), isTrue);
+    expect(t.idees.last['texte'], 'Les coulisses');
+    expect(t.idees.last['etat'], 'faite');
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  test('un sujet trop long se coupe entre deux mots, la suite reprend au mot entier', () {
+    final i = {'texte': 'Aborder sans être lourd : les signaux à lire avant de parler · Accroche'};
+    expect(sujet(i), 'Aborder sans être lourd : les signaux à lire avant de…');
+    expect(ligneIdee(i), 'parler · Accroche');
+  });
+
+  testWidgets('clavier ouvert : le champ et le bouton restent à l’écran', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(412, 892);
+    addTearDown(tester.view.reset);
+    final t = example();
+    t.meta['formatIdees'] = 'face';
+    t.meta['compte'] = 'vidéos';
+    for (var i = 0; i < 15; i++) {
+      t.ajouterIdee('Idée numéro $i, assez longue pour tenir sur deux lignes dans la liste');
+    }
+    await cocher(tester, t);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 330);
+    await tester.enterText(find.byType(TextField), 'une idée');
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(tester.getBottomLeft(find.byType(FilledButton)).dy, lessThanOrEqualTo(892 - 330));
+    expect(tester.getTopLeft(find.byType(TextField)).dy, greaterThan(0));
+    await tester.tap(find.text('Enregistrer · 1 pt'));
+    await tester.pumpAndSettle();
+    expect(t.countOn(DateTime.now()), 1);
+    await tester.pump(const Duration(seconds: 5));
+  });
 }

@@ -17,6 +17,12 @@ extension IdeesTache on Task {
     return true;
   }
 
+  /// L'idée de la liste qui dit déjà ça, aux majuscules près.
+  Map<String, dynamic>? ideeDite(String valeur) {
+    final dite = ideePropre(valeur).toLowerCase();
+    return idees.where((i) => '${i['texte']}'.toLowerCase() == dite).firstOrNull;
+  }
+
   List<Map<String, dynamic>> get suggestions {
     final active = idees.where((i) => i['etat'] != 'faite').toList();
     final indices = active.asMap().map((k, v) => MapEntry(v, k));
@@ -99,13 +105,19 @@ extension IdeesTache on Task {
       '';
 }
 
+/// Une idée comme on la garde : sur une ligne, une majuscule au début.
+String ideePropre(String valeur) {
+  final t = valeur.trim().replaceAll(RegExp(r'\s+'), ' ');
+  return t.isEmpty ? t : t[0].toUpperCase() + t.substring(1);
+}
+
 String sujet(Map<String, dynamic> item) {
   final text = (item['texte'] as String)
       .split(RegExp(r'(?<=[.!?])\s| — |\n'))
       .first;
   return item['resume'] ??
       (text.runes.length > 58
-          ? '${String.fromCharCodes(text.runes.take(55))}…'
+          ? '${String.fromCharCodes(text.runes.take(55)).replaceFirst(RegExp(r'\s+\S*$'), '')}…'
           : text);
 }
 

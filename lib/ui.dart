@@ -383,7 +383,8 @@ class Pick extends StatelessWidget {
   }
 }
 
-Future<T?> sheet<T>(BuildContext context, Widget child) => showModalBottomSheet<T>(
+/// `fixe` : la feuille ne défile pas d'un bloc, l'écran garde lui-même son bouton sous les yeux.
+Future<T?> sheet<T>(BuildContext context, Widget child, {bool fixe = false}) => showModalBottomSheet<T>(
       context: context,
       isScrollControlled: true,
       constraints: const BoxConstraints(maxWidth: 640),
@@ -392,8 +393,10 @@ Future<T?> sheet<T>(BuildContext context, Widget child) => showModalBottomSheet<
       builder: (c) => Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.of(c).viewInsets.bottom),
         child: SafeArea(
-            child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 16), child: child)),
+            child: fixe
+                ? Padding(padding: const EdgeInsets.fromLTRB(20, 20, 20, 12), child: child)
+                : SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 16), child: child)),
       ),
     );
 
