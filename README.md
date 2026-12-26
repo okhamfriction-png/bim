@@ -43,6 +43,17 @@ La règle d'affichage d'un geste en attente existe en trois langages (`agendas.p
 `bureau/src/lib/gestes.js`) et passe les mêmes cas, `mcp/essais/gestes.json` :
 `/usr/bin/python3 mcp/essais/agendas_test.py`, `node mcp/essais/gestes_test.mjs`, `flutter test`.
 
+## Vidéos de Publier
+
+Une tâche par script de Publier, qui en commande tout : `bin/bim video --fichier etat.json` pose l'état complet d'une
+vidéo (format décrit dans `cmd_video`). Rejouer le même fichier ne change rien. Ses étapes sont ses sous-tâches :
+validée là-bas, une étape compte un point le jour dit ; dévalidée, le point s'en va. Rien ne se coche dans Bim, on y
+choisit seulement sa priorité et son jour. L'idée d'origine quitte les idées, et y revient si le script est rangé. Une
+vidéo retirée dans Bim n'est pas recréée.
+
+Les trois langages relisent les mêmes données, `mcp/essais/video.json` : `python3 -B mcp/essais/video_test.py`,
+`node --test bureau/video.test.mjs`, `flutter test`.
+
 ## Installer sur Android
 
 Télécharge l'APK : https://github.com/okhamfriction-png/bim/releases/latest/download/bim.apk
