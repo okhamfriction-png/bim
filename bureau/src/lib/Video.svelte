@@ -2,12 +2,18 @@
   // Une vidéo de Publier. Ses étapes, son titre et son texte se règlent là-bas : ici on lit où elle en
   // est, et c'est tout. Fermée : son format, son titre, l'étape en cours. Dépliée : une ligne sur
   // l'idée, et les étapes ; un clic sur l'une d'elles ouvre Publier. Même ligne que lib/video.dart.
-  import { PRIO, prioOf, textsFrom } from './store.svelte.js';
+  import { PRIO, prioOf } from './store.svelte.js';
   import { PUBLIER, videoOf, nextStep } from './video.js';
   import { taskColor } from './types.js';
   import Pastille from './Pastille.svelte';
-  import Cartes from './Cartes.svelte';
+  import Icone from './Icone.svelte';
   import VideoReglages from './VideoReglages.svelte';
+  let lecteur = $state();
+  const titres = new Set(['COLD OPEN','HOOK','LE CHAT DANS LE FOUR','ET','MAIS','DONC','MAIS / DONC','TRANSMISSION','RÉSOLUTION','SIGNATURE','JEU THÉÂTRAL',"TEXTE À L'ÉCRAN",'ACCROCHE','CORPS','CHUTE']);
+  const blocs = $derived(text.split(/\n\s*\n/).map(x => {
+    const [nom,...reste] = x.split('\n');
+    return titres.has(nom.trim()) ? [nom.trim(),reste.join('\n')] : ['',x];
+  }));
   let { t, open, flip, said } = $props();
   let script = $state(false);
   let tuning = $state(false);
@@ -45,13 +51,40 @@
     <!-- Un short se dit face caméra : son texte est là, replié. Une YouTube n'en a pas. -->
     {#if text}
       <button class="fold" onclick={() => (script = !script)} aria-expanded={script}><i>{script ? '▴' : '▾'}</i>{script ? 'Replier' : 'Script'}</button>
-      {#if script}<Cartes x={textsFrom({ script: text }, 'video')} {color} flush />{/if}
+      <button class="fold" onclick={() => { lecteur.showModal(); lecteur.scrollTop=0; }}><i><Icone k="open_in_full" /></i>Mode tournage</button>
+      <button class="fold" onclick={async () => {
+        try { await navigator.clipboard.writeText(text); said?.('Script copié'); }
+        catch { said?.('Copie indisponible sur ce navigateur'); }
+      }}><i><Icone k="copy" /></i>Copier</button>
+      {#snippet trame()}
+        {#each blocs as [nom, contenu]}
+          <section data-step={nom}>{#if nom}<strong>{nom}</strong>{/if}<p>{contenu}</p></section>
+        {/each}
+      {/snippet}
+      {#if script}{@render trame()}{/if}
+      <dialog bind:this={lecteur} aria-label="Mode tournage">
+        <header><span>{t.title}</span><button onclick={() => lecteur.close()}>Fermer ×</button></header>
+        <main>{@render trame()}</main>
+      </dialog>
     {/if}
     {#if tuning}<VideoReglages {t} {said} />{/if}
   </div>
 {/if}
 
 <style>
+  dialog{position:fixed;inset:0;width:100%;height:100dvh;max-width:none;max-height:none;background:#10131a;color:white;padding:0;border:0;margin:0;overscroll-behavior:contain}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 5%;position:sticky;top:0;background:#171d29}
+  header span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  header button{font:inherit;color:white;background:#323d50;padding:12px;border:0;border-radius:12px;cursor:pointer;white-space:nowrap}
+  main{max-width:980px;margin:auto;padding:12px 6% 25vh}
+  section{padding:10px 0;overflow-wrap:anywhere}
+  section p{white-space:pre-wrap;margin:6px 0;line-height:1.4}
+  main section{padding:24px 0;border-bottom:1px solid #ffffff30;color:#95caff}
+  main section[data-step=MAIS]{color:#ffac99}
+  main section[data-step=DONC],main section[data-step=RÉSOLUTION]{color:#77e4b7}
+  main strong{font-size:clamp(16px,2vw,24px);letter-spacing:.06em}
+  main p{font-size:clamp(23px,3vw,40px);color:white}
+
   .row { display: flex; align-items: center; gap: 8px; padding: 4px 12px; border-top: 1px solid var(--line); }
   .ring { width: 28px; height: 28px; display: grid; place-items: center; flex: none; }
   .ring i { width: 19px; height: 19px; border-radius: 50%;

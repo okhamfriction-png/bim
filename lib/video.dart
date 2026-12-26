@@ -9,6 +9,7 @@ import 'store.dart';
 import 'tout.dart';
 import 'types.dart';
 import 'ui.dart';
+import 'tournage.dart';
 
 const _fait = Color(0xFF22C55E);
 
@@ -32,6 +33,23 @@ class VideoLine extends StatefulWidget {
 
 class _VideoLineState extends State<VideoLine> {
   bool open = false, script = false;
+
+  /// Ce qu'on fait du script : le lire ici, le lire en grand, le copier.
+  Widget _geste(IconData icon, double size, String label, VoidCallback act) {
+    final p = Pal.of(context);
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: act,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+        child: Row(children: [
+          SizedBox(width: 21, height: 21, child: Icon(icon, size: size, color: p.sub)),
+          const SizedBox(width: 10),
+          Text(label, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: p.sub)),
+        ]),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -134,22 +152,16 @@ class _VideoLineState extends State<VideoLine> {
             ]),
             // Un short se dit face caméra : son texte est là, replié. Une YouTube n'en a pas.
             if (t.note.trim().isNotEmpty) ...[
-              InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () => setState(() => script = !script),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-                  child: Row(children: [
-                    Icon(script ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                        size: 21, color: p.sub),
-                    const SizedBox(width: 10),
-                    Text(script ? 'Replier' : 'Script',
-                        style: TextStyle(
-                            fontSize: 14.5, fontWeight: FontWeight.w600, color: p.sub)),
-                  ]),
-                ),
-              ),
-              if (script) TextCards(Texts.from({'script': t.note}, 'video'), c),
+              _geste(script ? Icons.expand_less_rounded : Icons.expand_more_rounded, 21,
+                  script ? 'Replier' : 'Script', () => setState(() => script = !script)),
+              _geste(Icons.open_in_full_rounded, 17, 'Mode tournage',
+                  () => ouvrirCamera(context, t.title, t.note)),
+              _geste(Icons.copy_rounded, 17, 'Copier', () async {
+                final said = ScaffoldMessenger.of(context);
+                await Clipboard.setData(ClipboardData(text: t.note));
+                said.showSnackBar(const SnackBar(content: Text('Script copié')));
+              }),
+              if (script) TrameCamera(t.note),
             ],
           ]),
         ),
