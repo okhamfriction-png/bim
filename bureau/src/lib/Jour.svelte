@@ -19,6 +19,8 @@
   import { TYPE_ORDER, TYPE_FIELDS, genreOf, typeOf, typeName, typeIcon, typeColor, filledFields, GENRES, eventGenre, telUrl } from './types.js';
   import Textes from './Textes.svelte';
   import Task from './Task.svelte';
+  import Video from './Video.svelte';
+  import { fromPublier } from './video.js';
   import Note from './Note.svelte';
   import Sante7 from './Sante7.svelte';
   import Bloc from './Bloc.svelte';
@@ -272,6 +274,9 @@
 
   {/each}
   {#snippet row(t, box)}
+    {#if fromPublier(t)}
+      <Video {t} {said} open={open === t.id} flip={() => (open = open === t.id ? null : t.id)} />
+    {:else}
       {@const k = typeOf(t)}
       {@const fini = isDone(t)}
       <div class="row task" class:fini>
@@ -302,9 +307,9 @@
       {:else if open === t.id}
         <div class="body">
           {#if t.meta?.formatIdees && !fini}<Fiche task={t}/>{/if}
-          <!-- Qui elle est, en pastilles : son type, son rythme, d'où elle vient. -->
+          <!-- Qui elle est, en pastilles : son type, son rythme. Une tâche à idées le dit déjà. -->
           <div class="chips">
-            <span class="chip tint" style="--c: {typeColor(k)}">{typeIcon(k)} {typeName(k)}</span>
+            {#if !t.meta?.formatIdees}<span class="chip tint" style="--c: {typeColor(k)}">{typeIcon(k)} {typeName(k)}</span>{/if}
             {#if repeats(t)}<span class="chip">↻ {cap(repeatLabel(t))}</span>{/if}
 
           </div>
@@ -395,6 +400,7 @@
           </div>
         </div>
       {/if}
+    {/if}
   {/snippet}
   <Sante7 />
 </div>

@@ -62,6 +62,14 @@ export function ideaTitle(i) {
   const line = i.texte.split(/(?<=[.!?])\s| — |\n/)[0];
   return line.length > 58 ? line.slice(0,55).trimEnd()+'…' : line;
 }
+/** La ligne sous le sujet : le début de ce que l'idée dit de plus ; vide si elle tient dans son sujet. */
+export function ideaLine(i) {
+  const text = i.texte.trim(), title = ideaTitle(i).replace(/…$/, '');
+  const rest = text.startsWith(title) ? text.slice(title.length).replace(/^[\s—.:-]+/, '') : text;
+  return rest.replace(/\s+/g, ' ').trim();
+}
+/** Ce qui se relit dans les archives : pas une idée devenue vidéo, elle vit dans sa tâche. */
+export const archivedIdeas = t => ideas(t).filter(i => i.etat === 'faite' && !i.video);
 export function dailyTitle(t, day) {
   return t.meta?.titresJour?.[day.getDay() || 7] || t.title;
 }

@@ -1,4 +1,5 @@
 import { advance, faceCam } from './idees.js';
+import { fromPublier, keepVideo } from './video.js';
 // État de Bim sur le bureau : même fichier backlog.json que l'appli du téléphone
 // (dépôt GitHub privé), mêmes règles de fusion. Le bureau ne modifie que les tâches ;
 // l'agenda est lu tel quel. Seul réglage partagé qu'il écrit : le barème des points par type.
@@ -90,6 +91,10 @@ export function newDay(tasks, synced = false) {
   }
   return moved;
 }
+
+/** Relié, et la dernière synchro est passée ; sinon `offWhy` dit pourquoi. */
+export const connected = () => !!(app.repo && app.token) && app.sync !== 'error';
+export const offWhy = () => (app.repo && app.token ? app.error : "Pas encore relié : rien ne s'affiche tant que le jeton manque.");
 
 export function saveUi() {
   write('bim.ui', $state.snapshot(app.ui));
@@ -694,7 +699,8 @@ export const pointsType = (t) => {
 export const typePoints = (k) => Number(sched().points?.types?.[k] ?? POINT_TYPES[k]?.[2] ?? 1);
 /** Points par unité réglés sur cette tâche-là ; null : ceux de son type. */
 export const ownPoints = (t) => (Number.isFinite(t.meta?.points) ? Number(t.meta.points) : null);
-export const unitPoints = (t) => faceCam(t) ? 1 : Math.min(99, Math.max(0, ownPoints(t) ?? typePoints(pointsType(t))));
+/** Points par unité d'une tâche. Une vidéo de Publier vaut toujours un point par étape. */
+export const unitPoints = (t) => faceCam(t) || fromPublier(t) ? 1 : Math.min(99, Math.max(0, ownPoints(t) ?? typePoints(pointsType(t))));
 export function setOwnPoints(t, v) {
   t.meta ??= {};
   if (v == null) delete t.meta.points;
@@ -740,7 +746,8 @@ export function deliveries(t) {
  * et restées sans coche (`kept` faux), en tête de leur journée avec ce qui n'est fait qu'en partie
  * (`part` : deux vidéos sur trois). Aujourd'hui n'en compte pas : la journée n'est pas finie,
  * elles sont dans le To do.
- * Chaque ligne : { task, day (aaaa-mm-jj), at, count (0 si elle ne compte pas), points, kept, part }. */
+ * Chaque ligne : { task, day (aaaa-mm-jj), at, count (0 si elle ne compte pas), points, kept, part },
+ * et `step`, l'étape validée, pour une vidéo de Publier : une ligne par étape, le jour où elle l'a été. */
 export function history(from = null, to = null) {
   const n = new Date(app.now);
   const today = new Date(n.getFullYear(), n.getMonth(), n.getDate());
@@ -750,7 +757,13 @@ export function history(from = null, to = null) {
   for (const t of app.doc.tasks) {
     if (t.deleted) continue;
     const c = unitPoints(t);
-    if (repeats(t) || counts(t)) {
+    if (fromPublier(t)) {
+      for (const s of subs(t).filter((x) => x.done)) {
+        const at = s.doneAt ?? t.updatedAt;
+        const d = ymd(new Date(at));
+        if (inside(d)) out.push({ task: t, day: d, at, count: 0, points: c, kept: true, step: s.title });
+      }
+    } else if (repeats(t) || counts(t)) {
       const m = t.meta?.nombres ?? {};
       const unitsOn = (d) => (counts(t) ? (m[d] == null ? 1 : Number(m[d]) || 0) : 1);
       const held = new Set([...Object.keys(m), ...doneDays(t)].filter((d) => unitsOn(d) > 0));
@@ -1178,12 +1191,14 @@ export function setPrio(t, p) {
   touch(t);
 }
 export function complete(t) {
+  if (fromPublier(t)) return; // ses étapes se valident dans Publier
   advance(t, ymd(new Date(app.now)), t.status === "done", true);
   t.doneAt = Date.now();
   t.status = 'done';
   touch(t);
 }
 export function reopen(t) {
+  if (fromPublier(t)) return;
   advance(t, ymd(new Date(app.now)), t.status === "done", false);
   t.archived = false;
   t.doneAt = null;
@@ -1205,6 +1220,7 @@ function settle(t) {
   }
 }
 export function toggleSub(t, s) {
+  if (fromPublier(t)) return;
   // Une tâche qui revient : la case vaut pour aujourd'hui, et le compte du jour la suit.
   if (repeats(t)) {
     s.done = !subDoneOn(t, s);
@@ -1286,7 +1302,7 @@ export function setSubResult(t, s, v) {
 }
 export function addSub(t, title) {
   const s = title.trim();
-  if (!s) return;
+  if (!s || fromPublier(t)) return;
   t.subs = [...subs(t), { title: s, done: false }];
   settle(t);
   touch(t);
@@ -1355,6 +1371,10 @@ export function remove(t) {
   t.deleted = true;
   touch(t);
 }
+export function putBack(t) {
+  t.deleted = false;
+  touch(t);
+}
 /** Range une tâche dans un couloir de priorité (et un sprint), avant `before` ou en fin de couloir. */
 export function place(t, priority, sprint, before, lane) {
   t.priority = priority;
@@ -1393,13 +1413,14 @@ const canonSprints = (d) => {
  *  clôtures (pour un même sprint, la décision la plus récente l'emporte), les sprints, les
  *  rappels et les déplacements, réunis, le barème des points (le dernier réglé) et les blocs
  *  (le côté qui les a touchés en dernier). */
-function merge(remote) {
+export function merge(remote) {
   const mine = new Map(app.doc.tasks.map((t) => [t.id, t]));
   const out = [];
   for (const r of remote.tasks ?? []) {
     const l = mine.get(r.id);
     // À égalité, la version du dépôt : une modification d'ici porte toujours une date plus récente.
-    out.push(l && (l.updatedAt ?? 0) > (r.updatedAt ?? 0) ? $state.snapshot(l) : r);
+    const here = l && $state.snapshot(l);
+    out.push(!here ? r : (here.updatedAt ?? 0) > (r.updatedAt ?? 0) ? keepVideo(here, r) : keepVideo(r, here));
     mine.delete(r.id);
   }
   for (const l of mine.values()) out.push($state.snapshot(l));

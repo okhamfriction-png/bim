@@ -2,7 +2,7 @@
   import Fiche from './Fiche.svelte';
   import { onMount } from 'svelte';
   import { app, touch, repeats } from './store.svelte.js';
-  import { faceCam, formats, ideas, appendIdea, ideaTitle, suggestions, restoreIdea } from './idees.js';
+  import { faceCam, formats, ideas, appendIdea, ideaTitle, ideaLine, archivedIdeas, suggestions, restoreIdea } from './idees.js';
   let { task = null, close, choose = null } = $props();
   let dialog;
   let videos = $state([]);
@@ -13,7 +13,7 @@
   const tasks = $derived(task ? [task] : app.doc.tasks.filter(t => !t.deleted && !t.meta?.apercuIdees &&
     (ideas(t).length || (t.meta?.formatIdees && (repeats(t) || t.status==='todo'))))
     .sort((a,b)=>a.priority-b.priority || a.rank-b.rank));
-  const groups = $derived(tasks.map(t=>({t, list:history ? ideas(t).filter(i=>i.etat==='faite') : suggestions(t)})));
+  const groups = $derived(tasks.map(t=>({t, list:history ? archivedIdeas(t) : suggestions(t)})));
   const total = $derived(groups.reduce((sum,g)=>sum+g.list.length,0));
   onMount(()=>dialog.showModal());
   function add(t) {
@@ -45,10 +45,10 @@
       {#each (task && !multi && !all ? g.list.slice(0,3) : g.list) as i (i.texte)}
         <li>
           {#if multi}
-            <label><input type="checkbox" bind:group={videos} value={i.texte}/>{ideaTitle(i)}</label>
+            <label><input type="checkbox" bind:group={videos} value={i.texte}/><span>{ideaTitle(i)}{#if ideaLine(i)}<small>{ideaLine(i)}</small>{/if}</span></label>
           {:else}
           <details>
-            <summary>{ideaTitle(i)}</summary>
+            <summary>{ideaTitle(i)}{#if ideaLine(i)}<small>{ideaLine(i)}</small>{/if}</summary>
             <Fiche task={g.t} idea={i}/>
             {#if history}
               <button onclick={()=>{restoreIdea(g.t,i.texte);touch(g.t)}}>Remettre dans les idées</button>
@@ -96,7 +96,10 @@
  button:disabled{opacity:.5}
  nav button{flex:1}
  [aria-pressed=true],.action{background:var(--ink);color:var(--card)}
- ul{list-style:disc;padding:0 0 0 18px;margin:0}
+ ul{list-style:none;padding:0;margin:0}
+ small{display:block;font-size:12.5px;line-height:1.35;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ details[open]>summary small{display:none}
+ label span{min-width:0}
  li{border-bottom:1px solid var(--line);padding-bottom:2px}
  summary{display:block;font-size:14px;line-height:1.45;padding:11px 0;overflow-wrap:anywhere}
  summary::-webkit-details-marker{display:none}

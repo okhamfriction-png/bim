@@ -8,7 +8,8 @@
   import { app, ymd, dateOf, addDays, history, counts, countSay, repeats, toggleDone, reopen,
     toggleSub, togglePastSub, subDoneOn, noteOn, textsFrom } from './store.svelte.js';
   import { blankDaily, subsOn, keptOn, textsOn } from './jours.js';
-  import { typeOf, typeIcon, typeColor, filledFields } from './types.js';
+  import { typeOf, typeColor, filledFields } from './types.js';
+  import Pastille from './Pastille.svelte';
   import Cartes from './Cartes.svelte';
   import Compte from './Compte.svelte';
   import Note from './Note.svelte';
@@ -94,7 +95,7 @@
         {#if span !== null}
           <div class="day"><b>{say(d)}</b><span class="pts">{sum(list)} <i aria-hidden="true">🏀</i></span></div>
         {/if}
-        {#each list as e (e.task.id + e.day)}
+        {#each list as e (e.task.id + e.day + (e.step ?? ''))}
           {@const t = e.task}
           {@const on = dateOf(e.day)}
           {@const key = t.id + '|' + e.day}
@@ -102,6 +103,11 @@
           <!-- Les vidéos du jour se lisent « 2/4 » ; le reste dit ce qu'il a compté. -->
           {@const vids = blankDaily(t) && (keptOn(t, on) || e.day === today || !e.kept) ? subsOn(t, on) : []}
           {@const n = vids.filter((s) => ticked(t, s, on)).length}
+          {#if e.step}
+            <!-- Une étape validée dans Publier : elle se lit, elle ne se décoche pas d'ici. -->
+            <div class="row"><span class="check fixe">●</span>
+              <div class="line fixe"><Pastille {t} /><span class="names"><b>{t.title}</b><small>{e.step}</small></span></div></div>
+          {:else}
           <div class="row">
             <!-- Vert : faite. Rouge, vide : restée sans coche. Entre les deux : commencée. -->
             <button class="check" class:missed={!e.kept} onclick={() => tick(e)}
@@ -109,7 +115,7 @@
               aria-label={!e.kept ? 'La cocher ce jour-là' : counts(t) ? 'Modifier le compte' : 'Remettre à faire'}>
               {!e.kept ? '○' : e.part ? '◐' : '●'}</button>
             <button class="line" onclick={() => flip(key)}>
-              <span class="dot" style="--c: {typeColor(k)}">{typeIcon(k)}</span>
+              <Pastille {t} />
               <span class="lbl" class:full={open.has(key)}>{t.title}</span>
               {#if vids.length}<span class="when">{n}/{vids.length}</span>
               {:else if e.count > 0}<span class="when">{countSay(t, e.count)}</span>{/if}
@@ -149,6 +155,7 @@
                 <p class="rien">Rien d'écrit.</p>
               {/if}
             </div>
+          {/if}
           {/if}
         {/each}
       {/each}
@@ -200,8 +207,8 @@
   .line { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 5px 6px; border: none; border-radius: 10px;
           background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
   .line:hover { background: color-mix(in srgb, var(--sub) 10%, transparent); }
-  .dot { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: 14px;
-         border: 1.5px solid var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
+  .fixe, .line.fixe:hover { cursor: default; background: none; }
+  .fixe .names b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
   .lbl.full { white-space: normal; }
   .when { font-size: 12.5px; font-weight: 800; color: var(--sub); white-space: nowrap; }

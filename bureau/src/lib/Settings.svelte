@@ -1,5 +1,6 @@
 <script>
-  import { app, saveUi, link, POINT_TYPES, typePoints, setTypePoints } from './store.svelte.js';
+  import { connected, offWhy, app, saveUi, link, POINT_TYPES, typePoints, setTypePoints } from './store.svelte.js';
+  import Reseau from './Reseau.svelte';
   import { syncNotes } from './notes.svelte.js';
   import Google from './Google.svelte';
 
@@ -62,9 +63,8 @@
   {/if}
   <label class="field">Dépôt<input bind:value={repo} autocomplete="off" placeholder="compte/bim-data" /></label>
   <label class="field">Jeton d'accès GitHub<input type="password" bind:value={token} autocomplete="off" /></label>
-  <p class:err={app.sync === 'error'} class="state">
-    {app.sync === 'ok' ? 'Synchronisé' : app.sync === 'sync' ? 'Synchronisation…' : app.sync === 'error' ? app.error : 'Pas encore relié : rien ne s\'affiche tant que le jeton manque.'}
-  </p>
+  <!-- Relié : le signe vert suffit. Sinon, la croix, et ce qui ne va pas. -->
+  <p class="state" class:err={!connected()}><Reseau />{#if !connected()}<span>{offWhy()}</span>{/if}</p>
   <button class="btn primary" disabled={app.sync === 'sync'} onclick={() => link(repo, token).then(syncNotes)}>
     Relier et synchroniser
   </button>
@@ -84,7 +84,7 @@
   .seg button { flex: 1; padding: 7px; border-radius: 8px; font-weight: 700; color: var(--sub); }
   .seg button.on { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
   .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; color: var(--sub); }
-  .state { margin: 4px 0; font-weight: 600; color: var(--sub); }
+  .state { display: flex; align-items: flex-start; gap: 9px; margin: 6px 0 10px; font-weight: 600; color: var(--sub); }
   .state.err { color: var(--p0); }
   .primary { padding: 11px; }
   p { margin: 0; }

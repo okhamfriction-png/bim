@@ -4,7 +4,10 @@
   // leur date limite). Même fenêtre que sur le téléphone (lib/recap.dart).
   import { app, ymd, addDays, todayTasks, repeats, repeatOf, repeatLabel, repeatDays, repeatKidDays, splitsOnKids,
     nextDue, flipDay, setDeadline, deadlineOf, runs, parked, stays, pressing, toggleToday } from './store.svelte.js';
-  import { typeOf, typeIcon, typeColor } from './types.js';
+  import { typeOf, typeColor } from './types.js';
+  import { fromPublier } from './video.js';
+  import Pastille from './Pastille.svelte';
+  import VideoReglages from './VideoReglages.svelte';
   import Saisie from './Saisie.svelte';
   import Task from './Task.svelte';
 
@@ -57,7 +60,7 @@
         <div class="one">
           <div class="row">
             <button class="name" onclick={() => flip(t)} title="Tout régler">
-              <span class="dot" style="--c: {c}">{typeIcon(typeOf(t))}</span><b>{t.title}</b>
+              <Pastille {t} /><b>{t.title}</b>
             </button>
             <span class="when">{when(next)}</span>
             <button class="tune" onclick={() => flip(t)} title="Tout régler" aria-label="Régler {t.title}">⚙️</button>
@@ -89,7 +92,7 @@
           <div class="one">
             <div class="row">
               <button class="name" onclick={() => flip(t)} title="Tout régler">
-                <span class="dot" style="--c: {typeColor(typeOf(t))}">{typeIcon(typeOf(t))}</span><b>{t.title}</b>
+                <Pastille {t} /><b>{t.title}</b>
               </button>
               <input type="date" class:none={!runs(t)} class:red={pressing(t)} value={deadlineOf(t)} title="Date limite" aria-label="Date limite de {t.title}"
                 onchange={(e) => setDeadline(t, e.currentTarget.value)} />
@@ -98,7 +101,8 @@
                 title={today ? 'Dans Today' : 'Mettre dans Today'} aria-label={today ? 'Dans Today' : 'Mettre dans Today'}>☀️</button>
               <button class="tune" onclick={() => flip(t)} title="Tout régler" aria-label="Régler {t.title}">⚙️</button>
             </div>
-            {#if editing === t.id}<Task {t} bare drag={false} onclose={() => (editing = null)} />{/if}
+            {#if editing === t.id && fromPublier(t)}<VideoReglages {t} onclose={() => (editing = null)} />
+            {:else if editing === t.id}<Task {t} bare drag={false} onclose={() => (editing = null)} />{/if}
           </div>
         {/each}
       {:else}
@@ -131,8 +135,6 @@
   .row { display: flex; align-items: center; gap: 8px; }
   .name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; text-align: left; padding: 4px 0; }
   .name b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
-  .dot { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: 14px;
-         border: 1.5px solid var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
   .when { font-size: 13px; font-weight: 800; color: var(--sub); white-space: nowrap; }
   .tune, .sun { font-size: 15px; padding: 5px 6px; border-radius: 8px; }
   .tune:hover, .sun:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 8%, transparent); }

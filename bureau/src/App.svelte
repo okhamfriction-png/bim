@@ -1,5 +1,5 @@
 <script>
-  import {
+  import { connected, offWhy,
     app, sync, ymd, dateOf, addDays, weekStart, valueWeek, valueToday,
     healthTotal, HEALTH, HEALTH_MAX, bonus, BONUS_EVERY, saveUi, valueBetween, kidsWeek, startDay,
   } from './lib/store.svelte.js';
@@ -15,6 +15,7 @@
   import Recap from './lib/Recap.svelte';
   import Agenda from './lib/Agenda.svelte';
   import Settings from './lib/Settings.svelte';
+  import Reseau from './lib/Reseau.svelte';
   import Notes from './lib/Notes.svelte';
   import Liaison from './lib/Liaison.svelte';
   import { findLiaison } from './lib/liaison.js';
@@ -131,9 +132,8 @@
       <span class="ball" aria-hidden="true">🏀</span>
     </button>
     <span class="grow"></span>
-    <button class="sync {app.sync}" onclick={sync} title={app.sync === 'error' ? app.error : 'Synchroniser'}>
-      <i></i><span>{app.sync === 'ok' ? 'Synchronisé' : app.sync === 'sync' ? 'Synchro…' : app.sync === 'error' ? 'Erreur de synchro' : 'Non relié'}</span>
-    </button>
+    <!-- Vert, tout va bien : un clic resynchronise. Rouge : il ouvre de quoi relier. -->
+    <button class="sync" onclick={() => (connected() ? sync() : (settings = true))} title={connected() ? 'Connecté' : offWhy()}><Reseau /></button>
     {#if view === 'jour'}
       <button class="ico" onclick={() => (recap = {})} title="Récap des tâches à venir" aria-label="Récap des tâches à venir">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2.5" /><path d="M16 2v4M8 2v4M7.5 11h9M7.5 15.5h5.5" /></svg>
@@ -300,12 +300,7 @@
   .toast span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .toast button { border: none; background: none; font: inherit; font-weight: 900; color: var(--accent); cursor: pointer; padding: 0; flex: none; }
   .closed { font-size: 13.5px; }
-  .sync { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--sub); }
-  .sync i { width: 9px; height: 9px; border-radius: 50%; background: var(--p4); }
-  .sync.ok i { background: var(--ok); }
-  .sync.sync i { background: var(--accent); }
-  .sync.error i { background: var(--p0); }
-  .sync.error { color: var(--p0); }
+  .sync { display: grid; place-items: center; padding: 6px; border-radius: 10px; }
   .unlinked { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 20px 14px;
               padding: 14px 16px; border-radius: 16px; border: 1.5px solid #f59e0b;
               background: color-mix(in srgb, #f59e0b 12%, var(--card)); }
@@ -373,7 +368,6 @@
     .ico { order: 4; }
     .date { order: 5; flex: 1 1 calc(100% - 130px); font-size: 15px; }
     .pts { order: 6; }
-    .sync span { display: none; }
     .unlinked { margin: 0 12px 12px; }
     main { padding: 0 12px 10px; }
     .score { flex-wrap: wrap; }

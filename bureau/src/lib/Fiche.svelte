@@ -1,10 +1,11 @@
 <script>
-  import { suggestions, instructions, ideaTitle } from './idees.js';
+  // Une tâche de contenu dépliée : ses idées, un sujet et une ligne chacune. Le détail d'une idée et les
+  // consignes du format sont là, repliés. Même fiche que lib/fiche.dart.
+  import { suggestions, instructions, ideaTitle, ideaLine } from './idees.js';
   let { task, idea = null } = $props();
   const items = $derived(idea ? [idea] : suggestions(task));
   const format = $derived(task.meta?.formatIdees);
   const note = $derived(instructions(task));
-  const headings = {jeu:'🎭 Défi proposé',micro:'🎤 Question à poser',story:'📱 Story à publier',face:'🎬 Face cam à tourner',youtube:'▶️ Épisode proposé',montage:'✂️ Extrait à monter'};
   function bullets(text) {
     return text.split(/\n|(?<=[.!?])\s+(?!»)/u)
       .map(s=>s.trim().replace(/^(?:\d+[.)]|[-•*])\s+/, '')).filter(Boolean);
@@ -28,22 +29,19 @@
   {#if i.texte!==ideaTitle(i)}{@render list(steps(i))}{/if}
   {#if format==='jeu'||format==='micro'}<strong>🎥 Avant de filmer, demande l’accord pour la prise de vue et la diffusion.</strong>{/if}
 {/snippet}
+{#snippet ligne(i)}
+  <details><summary>{ideaTitle(i)}{#if ideaLine(i)}<small>{ideaLine(i)}</small>{/if}</summary>{@render plan(i)}</details>
+{/snippet}
 {#if idea}
   {@render plan(idea)}
 {:else}
   <section>
-    {#if items.length}
-      <strong>{headings[format] ?? '💡 Idée proposée'}</strong>
-      <h3>{ideaTitle(items[0])}</h3>
-      {@render plan(items[0])}
-      {#if items.length>1}
-        <details>
-          <summary>💡 Autres idées ({items.length-1})</summary>
-          {#each items.slice(1) as i (i.texte)}
-            <details><summary>{ideaTitle(i)}</summary>{@render plan(i)}</details>
-          {/each}
-        </details>
-      {/if}
+    {#each items.slice(0,3) as i (i.texte)}{@render ligne(i)}{/each}
+    {#if items.length>3}
+      <details>
+        <summary>💡 Autres idées ({items.length-3})</summary>
+        {#each items.slice(3) as i (i.texte)}{@render ligne(i)}{/each}
+      </details>
     {/if}
     {#if note}
       <details open={!items.length}>
@@ -56,7 +54,8 @@
 <style>
  section{background:var(--soft);border-radius:14px;padding:12px 14px;margin:0 0 12px;overflow-wrap:anywhere}
  strong{display:block;font-size:13px;font-weight:650;color:var(--sub);margin:4px 0}
- h3{font-size:17px;line-height:1.28;margin:5px 0 12px}
+ small{display:block;font-size:12.5px;font-weight:400;line-height:1.35;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ details[open]>summary small{display:none}
  ul{list-style:disc;padding:0 0 0 18px;font-size:14px;line-height:1.45;margin:6px 0 12px}
  li{margin:6px 0;overflow-wrap:anywhere}
  details{border-top:1px solid var(--line)}
