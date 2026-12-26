@@ -246,6 +246,7 @@ class Notes extends ChangeNotifier {
       _key = key;
       _prefs.setString('notesKey', base64.encode(await key.extractBytes()));
       await _decryptAll();
+      sync(); // et ce qui attend dans la boîte de dépôt
       return null;
     } finally {
       busy = false;
@@ -299,6 +300,70 @@ class Notes extends ChangeNotifier {
     _debounce = Timer(const Duration(milliseconds: 1500), sync);
   }
 
+  // ---- Boîte de dépôt (depot.json) ----
+  // Ce qu'une session pose avec `bim note`. Elle n'a pas le code du coffre : c'est Bim qui range ces notes
+  // dedans, chiffrées, dès qu'il est ouvert. L'identifiant vient du dépôt : deux appareils qui rangent en
+  // même temps ne font qu'une note, et une note supprimée ne revient pas. Même règle que bureau/src/lib/depot.js.
+
+  Uri get _depotUrl => Uri.parse('https://api.github.com/repos/${store.repo}/contents/depot.json');
+
+  /// La boîte et son sha, ou rien si elle est vide, absente ou illisible : les notes passent avant elle.
+  Future<(Map<String, dynamic>, String)?> _readDepot(Map<String, String> headers) async {
+    try {
+      final r = await http
+          .get(_depotUrl.replace(queryParameters: {'t': '${nowMs()}'}), headers: headers)
+          .timeout(const Duration(seconds: 20));
+      if (r.statusCode != 200) return null;
+      final j = jsonDecode(r.body) as Map<String, dynamic>;
+      final doc = jsonDecode(utf8.decode(base64.decode((j['content'] as String).replaceAll('\n', ''))))
+          as Map<String, dynamic>;
+      return (doc['notes'] as List? ?? []).isEmpty ? null : (doc, j['sha'] as String);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Les notes posées qui ne sont pas encore dans le coffre.
+  List<Map<String, dynamic>> _waiting(Map<String, dynamic> depot) {
+    final here = {for (final r in raw) r['id']};
+    return [
+      for (final n in (depot['notes'] as List? ?? []))
+        if (n is Map && n['id'] is String && '${n['titre'] ?? ''}'.isNotEmpty && !here.contains(n['id']))
+          Map<String, dynamic>.from(n)
+    ];
+  }
+
+  Future<void> _fileDepot(Map<String, dynamic> depot) async {
+    final l = _waiting(depot);
+    for (final d in l) {
+      final n = Note(
+          id: d['id'] as String,
+          updatedAt: (d['le'] as num?)?.toInt() ?? 0,
+          title: '${d['titre']}',
+          cat: '${d['dossier'] ?? ''}'.isEmpty ? 'Mémos' : '${d['dossier']}',
+          body: '${d['texte'] ?? ''}');
+      raw.add({'id': n.id, 'updatedAt': n.updatedAt, 'c': await _enc(jsonEncode(n.toPlain()))});
+      _open[n.id] = n;
+    }
+    if (l.isNotEmpty) _persist();
+  }
+
+  /// Le coffre est enregistré : la boîte se vide. Raté ou devancé, ce sera au prochain passage.
+  Future<void> _emptyDepot(Map<String, dynamic> depot, String sha, Map<String, String> headers) async {
+    try {
+      final left = const JsonEncoder.withIndent(' ').convert({...depot, 'v': 1, 'notes': _waiting(depot)});
+      await http
+          .put(_depotUrl,
+              headers: headers,
+              body: jsonEncode({
+                'message': 'bim : dépôt rangé',
+                'content': base64.encode(utf8.encode(left)),
+                'sha': sha,
+              }))
+          .timeout(const Duration(seconds: 20));
+    } catch (_) {}
+  }
+
   // ---- Synchro (fichier notes.json du dépôt privé) ----
 
   Future<void> sync() async {
@@ -313,6 +378,7 @@ class Notes extends ChangeNotifier {
       'X-GitHub-Api-Version': '2022-11-28',
     };
     try {
+      final depot = unlocked ? await _readDepot(headers) : null;
       for (var i = 0; i < 3; i++) {
         final r = await http
             .get(Uri.parse('$base?t=${nowMs()}'), headers: headers)
@@ -328,6 +394,7 @@ class Notes extends ChangeNotifier {
           throw 'GitHub a répondu ${r.statusCode}';
         }
         if (!exists) break;
+        if (depot != null && unlocked) await _fileDepot(depot.$1);
         final mine = _encode();
         if (mine == theirs) break;
         final p = await http
@@ -345,6 +412,7 @@ class Notes extends ChangeNotifier {
         }
         if (i == 2) throw 'Conflit de synchro, réessaie';
       }
+      if (depot != null && unlocked) await _emptyDepot(depot.$1, depot.$2, headers);
       state = 'idle';
       error = '';
     } on TimeoutException {

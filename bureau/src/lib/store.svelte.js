@@ -1,3 +1,4 @@
+import { lookOf } from './types.js';
 import { advance, faceCam } from './idees.js';
 import { fromPublier, keepVideo } from './video.js';
 // État de Bim sur le bureau : même fichier backlog.json que l'appli du téléphone
@@ -697,8 +698,10 @@ export const pointsType = (t) => {
 export const typePoints = (k) => Number(sched().points?.types?.[k] ?? POINT_TYPES[k]?.[2] ?? 1);
 /** Points par unité réglés sur cette tâche-là ; null : ceux de son type. */
 export const ownPoints = (t) => (Number.isFinite(t.meta?.points) ? Number(t.meta.points) : null);
+/** Ce que le barème donne à une tâche, sans réglage à elle : installer une appli ne rapporte rien. */
+export const typePointsOf = (t) => (lookOf(t) === 'installation' ? 0 : typePoints(pointsType(t)));
 /** Points par unité d'une tâche. Une vidéo de Publier vaut toujours un point par étape. */
-export const unitPoints = (t) => faceCam(t) || fromPublier(t) ? 1 : Math.min(99, Math.max(0, ownPoints(t) ?? typePoints(pointsType(t))));
+export const unitPoints = (t) => faceCam(t) || fromPublier(t) ? 1 : Math.min(99, Math.max(0, ownPoints(t) ?? typePointsOf(t)));
 export function setOwnPoints(t, v) {
   t.meta ??= {};
   if (v == null) delete t.meta.points;

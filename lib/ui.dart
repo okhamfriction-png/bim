@@ -589,10 +589,7 @@ class _TaskSheetState extends State<TaskSheet> {
   }
 
   /// Ce que le barème donne à cette tâche, d'après son type.
-  int get _typePoints {
-    final k = type.isNotEmpty ? type : (call && domain == 'Mission' ? 'appel' : 'autre');
-    return store.schedule.typePts[k] ?? 1;
-  }
+  int get _typePoints => store.typePointsOf(_shown);
 
   /// Ce qu'on écrit pour le compte à tenir, pour l'échéance et pour ses points à elle.
   Map<String, dynamic> get _extraMeta {
@@ -913,7 +910,11 @@ class _TaskSheetState extends State<TaskSheet> {
         ],
         _label(context, 'POINTS'),
         Stepper2(
-            points == null ? 'Ceux de son type' : 'Réglés pour cette tâche',
+            points != null
+                ? 'Réglés pour cette tâche'
+                : lookOf(_shown) == 'installation'
+                    ? 'Une installation ne rapporte rien'
+                    : 'Ceux de son type',
             points ?? _typePoints,
             (v) => setState(() => points = v),
             sub: 'Par sous-tâche cochée, ou par chose comptée',
@@ -923,7 +924,7 @@ class _TaskSheetState extends State<TaskSheet> {
             alignment: Alignment.centerLeft,
             child: TextButton(
                 onPressed: () => setState(() => points = null),
-                child: Text('Revenir aux $_typePoints du type')),
+                child: Text('Revenir à $_typePoints')),
           ),
         Row(children: [
           Expanded(child: _label(context, 'DESCRIPTIF')),

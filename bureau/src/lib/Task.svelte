@@ -4,12 +4,12 @@
   import GrilleIcones from './GrilleIcones.svelte';
   import { tick } from 'svelte';
   import {
-    PRIO, prioOf, setPrio, CATS, unitsLabel, dateOf, catOf, unitPoints, ownPoints, setOwnPoints, typePoints, pointsType,
+    PRIO, prioOf, setPrio, CATS, unitsLabel, dateOf, catOf, unitPoints, ownPoints, setOwnPoints, typePointsOf,
     repeatOf, setRepeat, repeatLabel, flipDay,
     complete, reopen, toggleSub, subDoneOn, addSub, removeSub, renameSub, duplicate, remove, touch, whole, setPrise, priseSummary, noted, kindOf, BLOCK_FIELDS, blockSummary, hasData, setSubField,
   } from './store.svelte.js';
   import Note from './Note.svelte';
-  import { TYPE_ORDER, TYPES, typeOf, typeName } from './types.js';
+  import { TYPE_ORDER, TYPES, lookOf, typeOf, typeName } from './types.js';
 
   // `bare` : la fiche seule, sans sa ligne, posée sous une tâche dépliée de l'ordre du jour.
   let { t, drag = true, bare = false, onclose = null } = $props();
@@ -251,9 +251,9 @@
             <input type="number" min="0" max="99" value={unitPoints(t)}
               onchange={(e) => setOwnPoints(t, e.currentTarget.value === '' ? null : +e.currentTarget.value)} />
             {#if ownPoints(t) != null}
-              <button class="btn" type="button" onclick={() => setOwnPoints(t, null)}>Revenir aux {typePoints(pointsType(t))} du type</button>
+              <button class="btn" type="button" onclick={() => setOwnPoints(t, null)}>Revenir à {typePointsOf(t)}</button>
             {:else}
-              <small class="hint">Ceux de son type</small>
+              <small class="hint">{lookOf(t) === 'installation' ? 'Une installation ne rapporte rien' : 'Ceux de son type'}</small>
             {/if}
           </span>
         </label>

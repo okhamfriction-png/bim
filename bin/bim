@@ -10,6 +10,7 @@
   bim done <début du titre ou de l'identifiant>
   bim courses [article…]        sans article : voir la liste ; avec : les ajouter
   bim courses --pris <article>  cocher un article
+  bim note "Champ : valeur"… --dossier "Nom"   poser des notes ; Bim les range dans le coffre dès qu'il est ouvert
 
 Les tâches sont dans le fichier backlog.json du dépôt GitHub privé <compte>/bim-data
 (ou celui de la variable BIM_REPO). L'accès passe par `gh`, déjà connecté ; sur une machine
@@ -92,6 +93,7 @@ EMPTY = {
     "agendas.json": lambda: {"v": 1, "items": []},
     "google.json": lambda: {"v": 1, "agendas": {}, "items": []},
     "gestes.json": lambda: {"v": 1, "items": []},
+    "depot.json": lambda: {"v": 1, "notes": []},
 }
 
 
@@ -528,6 +530,38 @@ def cmd_courses(a):
             print(("[x] " if i.get("done") else "[ ] ") + i["text"])
 
 
+SOUS_CLE = ("mots de passe", "jetons")
+
+
+def cmd_note(a):
+    """La boîte de dépôt des Notes : en clair dans le dépôt privé jusqu'à ce que Bim la range dans le coffre."""
+    if a.dossier.strip().lower() in SOUS_CLE:
+        sys.exit("Un mot de passe ou un jeton ne passe pas par ici : la boîte n'est pas chiffrée. À écrire dans le coffre.")
+    if a.titre:
+        voulues = [(a.titre.strip(), _text(None, a.fichier) if a.fichier else "\n".join(a.notes))]
+    else:
+        coupees = [n.partition(" : ") for n in a.notes]
+        voulues = [(t.strip(), x.strip()) for t, _, x in coupees]
+    if any(not t for t, _ in voulues):
+        sys.exit("Une note a besoin d'un titre : \"Titre : texte\".")
+    if voulues:
+        def fn(doc):
+            la = {(n["dossier"].lower(), n["titre"].lower()): n for n in doc.setdefault("notes", [])}
+            for t, x in voulues:
+                n = la.get((a.dossier.lower(), t.lower()))
+                if n:
+                    n.update(texte=x, le=now_ms())
+                else:
+                    doc["notes"].append({"id": new_id(), "dossier": a.dossier, "titre": t, "texte": x, "le": now_ms()})
+        change(fn, "bim : dépôt", "depot.json")
+        print(f"Posé pour les Notes ({a.dossier}) : " + ", ".join(t for t, _ in voulues))
+        return
+    attend = read("depot.json").get("notes", [])
+    print("Rien en attente : tout est rangé dans le coffre." if not attend else "En attente du coffre :")
+    for n in attend:
+        print(f"  {n['dossier']} · {n['titre']}")
+
+
 # Les genres de rappel : les mêmes que dans l'appli (lib/types.dart, bureau/src/lib/types.js).
 GENRES = ("appel", "spectacle", "repet", "travail", "medical", "enfant", "admin", "perso")
 
@@ -830,6 +864,12 @@ def main():
     c.add_argument("articles", nargs="*")
     c.add_argument("--pris", help="cocher l'article qui commence ainsi")
     c.set_defaults(fn=cmd_courses)
+    no = sub.add_parser("note", help="poser des notes, rangées dans le coffre dès qu'il est ouvert ; sans rien : ce qui attend")
+    no.add_argument("notes", nargs="*", help='"Titre : texte", une par note')
+    no.add_argument("--dossier", default="Mémos", help="dossier du coffre (Mémos par défaut) ; un nouveau nom le crée")
+    no.add_argument("--titre", help="une seule note, dont le texte est donné tel quel")
+    no.add_argument("--fichier", help="fichier texte de cette note")
+    no.set_defaults(fn=cmd_note)
     ra = sub.add_parser("rappel", help="rappels de l'agenda : voir, ajouter, cocher")
     ra.add_argument("texte", nargs="?")
     ra.add_argument("-j", "--jour", help="jour, au format 2026-11-29 (aujourd'hui par défaut)")

@@ -69,6 +69,11 @@ export const withGenre = (name, genre) => (GENRES[genre] ? `${GENRES[genre].emoj
 /** Le sujet qu'un titre annonce, clé de LOOKS, ou null. Mêmes cas que sur le téléphone
  *  (mcp/essais/icones.json). */
 export function guessLook(title) {
+  if (!said.has(title)) said.set(title, guess(title)); // les points le demandent pour chaque tâche
+  return said.get(title);
+}
+const said = new Map();
+function guess(title) {
   const s = [...String(title ?? '').trim().toLowerCase()].map((c) => PLAIN[c] ?? c).join('');
   return RULES.find(([, re]) => re.test(s))?.[0] ?? null;
 }

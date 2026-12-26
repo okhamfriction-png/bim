@@ -83,7 +83,7 @@ const looks = <String, (String, IconData, Color)>{
 /// le titre (« Monter un Reel » est un montage), puis le sujet. La première règle qui prend gagne.
 const lookRules = <(String, String)>[
   ('appel', r'^(appel|appeler|rappeler|call|telephoner)\b'),
-  ('installation', r'^(installer|telecharger|mettre a jour)\b'),
+  ('installation', r'^(installer|reinstaller|telecharger)\b|^mettre a jour\b.*\b(app|applis?|application|apk|version|telephone|tablette|bim|publier|destinystory)\b'),
   ('ecoute', r'^(ecouter|reecouter)\b'),
   ('verif', r'^(valider|verifier|relire|controler|tester|regarder|revoir|choisir)\b'),
   ('tri', r'^(trier|tri|selectionner)\b'),
@@ -92,6 +92,7 @@ const lookRules = <(String, String)>[
   ('message', r'^(relance|relancer|repondre|envoyer|contacter|postuler|ecrire a)\b'),
   ('publication', r'^(publier|poster|programmer|mettre en ligne)\b'),
   ('ecriture', r'^(ecrire|rediger|dicter|noter)\b'),
+  ('installation', r'\bapk\b'),
   ('story', r'\b(story|stories)\b'),
   ('face', r'\bface[ -]?cam(era)?\b'),
   ('micro', r'\bmicros?[ -]trottoirs?\b'),
@@ -128,8 +129,11 @@ const _plain = {
   'ô': 'o', 'ö': 'o', 'û': 'u', 'ü': 'u', 'ù': 'u', 'ç': 'c', 'œ': 'oe', '’': '\'',
 };
 
-/// Le sujet que dit un titre, ou rien.
-String? guessLook(String title) {
+/// Le sujet que dit un titre, ou rien. Retenu : les points le demandent pour chaque tâche.
+String? guessLook(String title) => _said.putIfAbsent(title, () => _guess(title));
+final _said = <String, String?>{};
+
+String? _guess(String title) {
   final s = title.trim().toLowerCase().split('').map((c) => _plain[c] ?? c).join();
   for (final (k, r) in _rules) {
     if (r.hasMatch(s)) return k;

@@ -51,7 +51,7 @@ export const LOOKS = {
 /** Ce qu'un titre dit de lui-même : la première règle qui prend gagne. */
 export const RULES = [
   ['appel', /^(appel|appeler|rappeler|call|telephoner)\b/],
-  ['installation', /^(installer|telecharger|mettre a jour)\b/],
+  ['installation', /^(installer|reinstaller|telecharger)\b|^mettre a jour\b.*\b(app|applis?|application|apk|version|telephone|tablette|bim|publier|destinystory)\b/],
   ['ecoute', /^(ecouter|reecouter)\b/],
   ['verif', /^(valider|verifier|relire|controler|tester|regarder|revoir|choisir)\b/],
   ['tri', /^(trier|tri|selectionner)\b/],
@@ -60,6 +60,7 @@ export const RULES = [
   ['message', /^(relance|relancer|repondre|envoyer|contacter|postuler|ecrire a)\b/],
   ['publication', /^(publier|poster|programmer|mettre en ligne)\b/],
   ['ecriture', /^(ecrire|rediger|dicter|noter)\b/],
+  ['installation', /\bapk\b/],
   ['story', /\b(story|stories)\b/],
   ['face', /\bface[ -]?cam(era)?\b/],
   ['micro', /\bmicros?[ -]trottoirs?\b/],

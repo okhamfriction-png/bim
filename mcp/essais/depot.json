@@ -1,0 +1,9 @@
+{
+  "_": "La boîte de dépôt telle que `bim note` l'écrit (mcp/essais/note_test.py) ; relue par test/depot_test.dart et bureau/depot.test.mjs.",
+  "v": 1,
+  "notes": [
+    {"id": "n1", "dossier": "Société", "titre": "Numéro", "texte": "123 456", "le": 1700000001000},
+    {"id": "n2", "dossier": "Société", "titre": "Adresse", "texte": "1 rue de l'Exemple", "le": 1700000001000},
+    {"id": "n3", "dossier": "Mémos", "titre": "Déjà supprimée", "texte": "x", "le": 1700000001000}
+  ]
+}

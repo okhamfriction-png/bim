@@ -1,6 +1,7 @@
 // Coffre de notes : chiffré dans le navigateur (AES-256-GCM, clé tirée du code par PBKDF2),
 // rangé dans notes.json du dépôt privé. Même format que l'appli du téléphone (lib/notes.dart).
 import { app } from './store.svelte.js';
+import { aRanger, deposee, reste } from './depot.js';
 
 // Les courses ont leur propre liste, hors du coffre (courses.svelte.js).
 export const NOTE_CATS = [
@@ -154,6 +155,7 @@ export async function unlock(code) {
     if (!(await valid(k))) return "Ce n'est pas le bon code.";
     await remember(k);
     await decryptAll();
+    syncNotes(); // et ce qui attend dans la boîte de dépôt
     return null;
   } finally {
     vault.busy = false;
@@ -242,6 +244,40 @@ async function merge(remote) {
   if (touched) persist();
 }
 
+// ---- Boîte de dépôt (depot.json) : posée par `bim note`, rangée ici quand le coffre est ouvert ----
+
+const depotUrl = () => `https://api.github.com/repos/${app.repo}/contents/depot.json`;
+/** La boîte, ou null si elle est vide, absente ou illisible : les notes passent avant elle. */
+async function lireDepot(headers) {
+  try {
+    const r = await fetch(`${depotUrl()}?t=${Date.now()}`, { headers, cache: 'no-store' });
+    if (r.status !== 200) return null;
+    const j = await r.json();
+    const doc = JSON.parse(textb64(j.content));
+    return doc.notes?.length ? { doc, sha: j.sha } : null;
+  } catch {
+    return null;
+  }
+}
+async function ranger(depot) {
+  const l = aRanger(depot.doc, vault.file.notes);
+  for (const n of l.map(deposee)) {
+    vault.file.notes.push({ id: n.id, updatedAt: n.updatedAt, c: await enc(JSON.stringify(plainOf(n))) });
+    vault.open[n.id] = n;
+  }
+  if (l.length) persist();
+}
+/** Le coffre est enregistré : la boîte se vide. Raté ou devancé, ce sera au prochain passage. */
+async function viderDepot(depot, headers) {
+  try {
+    await fetch(depotUrl(), {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ message: 'bim : dépôt rangé (bureau)', content: b64text(JSON.stringify(reste(depot.doc, vault.file.notes), null, 1)), sha: depot.sha }),
+    });
+  } catch {}
+}
+
 let busy = false;
 export async function syncNotes() {
   if (!app.repo || !app.token || busy) return;
@@ -254,6 +290,7 @@ export async function syncNotes() {
     'X-GitHub-Api-Version': '2022-11-28',
   };
   try {
+    const depot = key ? await lireDepot(headers) : null;
     for (let i = 0; i < 3; i++) {
       const r = await fetch(`${base}?t=${Date.now()}`, { headers, cache: 'no-store' });
       let sha;
@@ -267,6 +304,7 @@ export async function syncNotes() {
         throw new Error(`GitHub a répondu ${r.status}`);
       }
       if (!exists()) break;
+      if (depot && key) await ranger(depot);
       const mine = $state.snapshot(vault.file);
       if (remote && stamp(mine) === stamp(remote)) break;
       mine.notes.sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -279,6 +317,7 @@ export async function syncNotes() {
       if (p.status !== 409 && p.status !== 422) throw new Error(`GitHub a refusé l'écriture (${p.status})`);
       if (i === 2) throw new Error('Conflit de synchro, réessaie');
     }
+    if (depot && key) await viderDepot(depot, headers);
     vault.sync = 'idle';
     vault.error = '';
   } catch (e) {

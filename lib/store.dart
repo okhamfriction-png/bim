@@ -1195,9 +1195,13 @@ class Store extends ChangeNotifier {
   // semaine, pas d'atteindre un chiffre. Le détail se lit dans le tableau de bord.
 
   /// Points par unité d'une tâche : ceux réglés sur elle, sinon ceux de son type. Une vidéo de
-  /// Publier vaut toujours un point par étape.
+  /// Publier vaut toujours un point par étape ; installer une appli n'en rapporte aucun.
   int unitPoints(Task t) =>
-      t.faceCam || t.fromPublier ? 1 : (t.ownPoints ?? schedule.typePts[t.pointsType] ?? 1).clamp(0, 99);
+      t.faceCam || t.fromPublier ? 1 : (t.ownPoints ?? typePointsOf(t)).clamp(0, 99);
+
+  /// Ce que le barème donne à une tâche, sans réglage à elle.
+  int typePointsOf(Task t) =>
+      lookOf(t) == 'installation' ? 0 : schedule.typePts[t.pointsType] ?? 1;
 
   static int _noon(String day) =>
       dateOf(day).add(const Duration(hours: 12)).millisecondsSinceEpoch;

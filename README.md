@@ -88,7 +88,13 @@ bin/bim add "Valider ce short" -d Contenu --file ~/Movies/short.mp4   # envoyé 
 bin/bim list
 bin/bim done "valider le montage"
 bin/bim rm "valider ce short"
+bin/bim note "SIREN : 123 456 789" "Adresse : 1 rue de l'Exemple" --dossier "Ma société"
 ```
+
+`bim note` pose des notes dans une boîte de dépôt (`depot.json`, dépôt privé). Bim les range dans le coffre, chiffrées, dès qu'il est ouvert, au
+téléphone ou au bureau, puis vide la boîte. Jamais de mot de passe ni de jeton par là : la boîte n'est pas chiffrée.
+
+Installer une appli ne rapporte aucun point (le sujet « Installation » des icônes), sauf points réglés à la main sur la tâche.
 
 ## Construire
 
