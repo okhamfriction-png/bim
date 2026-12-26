@@ -202,6 +202,11 @@ class Store extends ChangeNotifier {
 
   bool get linked => repo.isNotEmpty && token.isNotEmpty;
 
+  /// Relié, et la dernière synchro est passée ; sinon `offWhy` dit pourquoi.
+  bool get connected => linked && syncState != 'error';
+  String get offWhy =>
+      linked ? syncError : 'Pas encore relié : les tâches restent sur cet appareil.';
+
   Future<void> setLink(String r, String t) async {
     repo = r.trim();
     token = t.trim();
@@ -848,7 +853,14 @@ class Store extends ChangeNotifier {
     for (final t in tasks) {
       if (t.deleted) continue;
       final c = unitPoints(t);
-      if (t.repeats || t.counts) {
+      if (t.fromPublier) {
+        // Une ligne par étape, le jour où elle a été validée dans Publier.
+        for (final s in t.subs.where((s) => s.done)) {
+          final at = s.doneAt ?? t.updatedAt;
+          final d = ymd(DateTime.fromMillisecondsSinceEpoch(at));
+          if (inside(d)) out.add(Done(t, d, at, 0, c, step: s.title));
+        }
+      } else if (t.repeats || t.counts) {
         final m = t.counted;
         final held = {
           for (final d in {...m.keys, ...t.doneDays})
@@ -1042,7 +1054,8 @@ class Store extends ChangeNotifier {
                 'c': t.cat,
                 'k': t.kindOf,
                 'call': t.call,
-                'ty': typeOf(t),
+                'ty': t.fromPublier ? '${t.video['format']}' : typeOf(t),
+                if (t.fromPublier && t.nextSub != null) 'n': t.nextSub!.title, // l'étape en cours
                 if (stays(t)) 'stay': true, // To do : sous le trait, Today au-dessus
                 // Le compte du jour d'une tâche qui compte : « 1/15 », « 2/4 ».
                 if (t.counts)
@@ -1082,6 +1095,7 @@ class Store extends ChangeNotifier {
   }
 
   void complete(Task t) {
+    if (t.fromPublier) return; // ses étapes se valident dans Publier
     t.avancerIdee(ymd(DateTime.now()), t.status == 'done', true);
     t.doneAt = nowMs();
     t.status = 'done';
@@ -1089,6 +1103,7 @@ class Store extends ChangeNotifier {
   }
 
   void reopen(Task t) {
+    if (t.fromPublier) return;
     t.avancerIdee(ymd(DateTime.now()), t.status == 'done', false);
     t.archived = false;
     t.doneAt = null;
@@ -1165,9 +1180,10 @@ class Store extends ChangeNotifier {
   // On compte ce qui a été fait, c'est tout : le but est d'en faire le plus possible chaque
   // semaine, pas d'atteindre un chiffre. Le détail se lit dans le tableau de bord.
 
-  /// Points par unité d'une tâche : ceux réglés sur elle, sinon ceux de son type.
+  /// Points par unité d'une tâche : ceux réglés sur elle, sinon ceux de son type. Une vidéo de
+  /// Publier vaut toujours un point par étape.
   int unitPoints(Task t) =>
-      t.faceCam ? 1 : (t.ownPoints ?? schedule.typePts[t.pointsType] ?? 1).clamp(0, 99);
+      t.faceCam || t.fromPublier ? 1 : (t.ownPoints ?? schedule.typePts[t.pointsType] ?? 1).clamp(0, 99);
 
   static int _noon(String day) =>
       dateOf(day).add(const Duration(hours: 12)).millisecondsSinceEpoch;
@@ -1325,7 +1341,7 @@ class Store extends ChangeNotifier {
 
   void addSubs(Task t, String title, [int count = 1]) {
     final s = title.trim();
-    if (s.isEmpty || count < 1) return;
+    if (s.isEmpty || count < 1 || t.fromPublier) return;
     for (var i = 1; i <= count; i++) {
       t.subs.add(Sub(count == 1 ? s : '$s ($i/$count)'));
     }
@@ -1334,6 +1350,7 @@ class Store extends ChangeNotifier {
   }
 
   void toggleSub(Task t, Sub s) {
+    if (t.fromPublier) return;
     // Une tâche qui revient : la case vaut pour aujourd'hui, et le compte du jour la suit.
     if (t.repeats) {
       s.done = !t.subDoneOn(s, DateTime.now());
@@ -1467,6 +1484,11 @@ class Store extends ChangeNotifier {
 
   void remove(Task t) {
     t.deleted = true;
+    touch(t);
+  }
+
+  void putBack(Task t) {
+    t.deleted = false;
     touch(t);
   }
 
@@ -1821,7 +1843,8 @@ class Store extends ChangeNotifier {
 
   void _purge() {
     final old = nowMs() - const Duration(days: 60).inMilliseconds;
-    tasks.removeWhere((t) => t.deleted && t.updatedAt < old);
+    // Une vidéo retirée garde sa trace : Publier la croirait nouvelle, et elle reviendrait.
+    tasks.removeWhere((t) => t.deleted && t.updatedAt < old && !t.fromPublier);
   }
 
   /// Télécharge un fichier privé du dépôt de données (vidéo ou image jointe à une tâche).
@@ -1847,7 +1870,7 @@ class Store extends ChangeNotifier {
       if (l == null) {
         tasks.add(r);
       } else if (r.updatedAt > l.updatedAt) {
-        tasks[tasks.indexOf(l)] = r;
+        tasks[tasks.indexOf(l)] = r..keepVideo(l);
       } else if (r.updatedAt == l.updatedAt &&
           r.lot.isNotEmpty &&
           r.lot == l.lot &&
@@ -1856,6 +1879,8 @@ class Store extends ChangeNotifier {
         // pour ne pas se la renvoyer sans fin.
         l.subs = r.subs;
         l.meta = r.meta;
+      } else {
+        l.keepVideo(r);
       }
     }
     _mergeSchedule(remote.schedule);
@@ -2022,7 +2047,8 @@ class Done {
   final int points;
   final bool kept; // faux : attendue ce jour-là, et restée sans coche
   final bool part; // faite en partie : des vidéos restent sans coche
+  final String step; // l'étape validée, pour une vidéo de Publier
   const Done(this.task, this.day, this.at, this.count, this.points,
-      {this.kept = true, this.part = false});
+      {this.kept = true, this.part = false, this.step = ''});
   bool get whole => kept && !part;
 }

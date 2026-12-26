@@ -318,6 +318,27 @@ class Task {
   bool get parked => cat == 'Parking';
   bool get open => !deleted && status == 'todo';
 
+  // ---- Vidéos de Publier (`bim video`) ----
+  /// Ce que Publier a dit de cette vidéo : son format, son étape. Vide pour toute autre tâche.
+  Map get video => meta['video'] is Map ? meta['video'] as Map : const {};
+
+  /// Une vidéo de Publier : ses étapes sont ses sous-tâches, et c'est lui qui les coche.
+  bool get fromPublier => video.isNotEmpty;
+  String get sousTexte => '${video['sousTexte'] ?? ''}';
+
+  /// Une fois deux copies réunies, ce que Publier a écrit en dernier reste, même si l'autre copie
+  /// a été touchée après (sa priorité, son jour).
+  void keepVideo(Task other) {
+    if (((other.video['maj'] ?? 0) as num) <= ((video['maj'] ?? 0) as num)) return;
+    title = other.title;
+    note = other.note;
+    subs = other.subs;
+    status = other.status;
+    doneAt = other.doneAt;
+    archived = other.archived;
+    meta['video'] = other.video;
+  }
+
   /// Terminée pour de bon : cochée, et toutes ses sous-tâches aussi.
   bool get complete => status == 'done' && subs.every((s) => s.done);
 

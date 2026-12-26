@@ -107,7 +107,7 @@ class _IdeesState extends State<Idees> {
               'Choisis le sujet réalisé. Priorité aux idées simples à tourner.',
             ),
           if (history &&
-              !tasks.any((t) => t.idees.any((i) => i['etat'] == 'faite')))
+              !tasks.any((t) => t.archivees.isNotEmpty))
             const Text('Aucune idée archivée.'),
           for (final t in tasks) group(ctx, t),
           if (pick?.faceCam == true)
@@ -129,9 +129,7 @@ class _IdeesState extends State<Idees> {
     },
   );
   Widget group(BuildContext ctx, Task t) {
-    final items = history
-        ? t.idees.where((i) => i['etat'] == 'faite').toList()
-        : t.suggestions;
+    final items = history ? t.archivees : t.suggestions;
     final pick = widget.task != null;
     if (history && items.isEmpty) return const SizedBox.shrink();
     return Column(
@@ -154,6 +152,7 @@ class _IdeesState extends State<Idees> {
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
               title: Text(sujet(i), style: const TextStyle(fontSize: 14)),
+              subtitle: sousIdee(ctx, i),
               value: videos.contains(i['texte']),
               onChanged: (v) => setState(() {
                 if (v == true) {
@@ -167,10 +166,8 @@ class _IdeesState extends State<Idees> {
             ExpansionTile(
               key: ValueKey((t.id, i['texte'])),
               tilePadding: EdgeInsets.zero,
-              title: Text(
-                '•  ${sujet(i)}',
-                style: const TextStyle(fontSize: 14),
-              ),
+              title: Text(sujet(i), style: const TextStyle(fontSize: 14)),
+              subtitle: sousIdee(ctx, i),
               children: [
                 Fiche(t, idea:i),
                 if (history)

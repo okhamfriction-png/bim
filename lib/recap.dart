@@ -10,6 +10,7 @@ import 'store.dart';
 import 'tout.dart';
 import 'types.dart';
 import 'ui.dart';
+import 'video.dart';
 
 Future<void> openRecap(BuildContext context) => showModalBottomSheet<void>(
       context: context,
@@ -149,11 +150,11 @@ class _RecapSheetState extends State<RecapSheet> {
   Widget _name(Pal p, Task t) => Expanded(
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
-          onTap: () => sheet(context, TaskSheet(task: t)),
+          onTap: () => openTask(context, t),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Row(children: [
-              TypeDot(typeOf(t), size: 28),
+              TypeDot.of(t, size: 28),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(t.title,
@@ -168,7 +169,7 @@ class _RecapSheetState extends State<RecapSheet> {
       );
 
   Widget _tune(Pal p, Task t) => IconButton(
-      onPressed: () => sheet(context, TaskSheet(task: t)),
+      onPressed: () => openTask(context, t),
       tooltip: 'Tout régler',
       visualDensity: VisualDensity.compact,
       icon: Icon(Icons.tune_rounded, size: 20, color: p.sub));

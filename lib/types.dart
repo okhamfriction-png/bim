@@ -121,6 +121,14 @@ String typeName(String k) => taskTypes[k]?.$1 ?? 'Administratif';
 IconData typeIcon(String k) => taskTypes[k]?.$2 ?? Icons.description_rounded;
 Color typeColor(String k) => taskTypes[k]?.$3 ?? const Color(0xFF64748B);
 
+/// L'icône et la couleur d'une tâche : celles de son type, ou de son format pour une vidéo de
+/// Publier (les mêmes que là-bas : YouTube en rouge, short en violet).
+(IconData, Color) taskLook(Task t) => switch (t.video['format']) {
+      'youtube' => (Icons.smart_display_rounded, const Color(0xFFF03A2E)),
+      'short' => (Icons.smartphone_rounded, typeColor('video')),
+      _ => (typeIcon(typeOf(t)), typeColor(typeOf(t))),
+    };
+
 /// Le type d'une tâche : celui qu'elle porte, sinon celui qu'on devine de son type de points,
 /// de son appel ou de sa catégorie (Destiny, c'est le théâtre). Aucune ancienne tâche ne se retrouve sans couleur.
 String typeOf(Task t) {

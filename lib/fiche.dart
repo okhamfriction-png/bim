@@ -30,18 +30,28 @@ List<String> etapesIdee(Map<String, dynamic> idee, String? format) {
   );
 }
 
+/// La ligne grise sous le sujet d'une idée ; null si l'idée tient dans son sujet.
+Widget? sousIdee(BuildContext context, Map<String, dynamic> idee) {
+  final ligne = ligneIdee(idee);
+  return ligne.isEmpty
+      ? null
+      : Text(
+          ligne,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 12.5,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        );
+}
+
+/// Une tâche de contenu dépliée : ses idées, un sujet et une ligne chacune. Le détail d'une idée et
+/// les consignes du format sont là, repliés.
 class Fiche extends StatelessWidget {
   final Task task;
   final Map<String, dynamic>? idea;
   const Fiche(this.task, {super.key, this.idea});
-  static const headings = {
-    'jeu': '🎭 Défi proposé',
-    'micro': '🎤 Question à poser',
-    'story': '📱 Story à publier',
-    'face': '🎬 Face cam à tourner',
-    'youtube': '▶️ Épisode proposé',
-    'montage': '✂️ Extrait à monter',
-  };
   static const label = TextStyle(fontSize: 13, fontWeight: FontWeight.w600);
   Widget liste(List<String> lines) => Column(
     children: [
@@ -81,6 +91,17 @@ class Fiche extends StatelessWidget {
         ),
     ],
   );
+  Widget ligne(BuildContext context, Map<String, dynamic> i) => ExpansionTile(
+    key: ValueKey((task.id, i['texte'])),
+    tilePadding: EdgeInsets.zero,
+    dense: true,
+    title: Text(
+      sujet(i),
+      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+    ),
+    subtitle: sousIdee(context, i),
+    children: [plan(i)],
+  );
   Widget volet(String title, List<Widget> children, {bool open = false}) =>
       ExpansionTile(
         tilePadding: EdgeInsets.zero,
@@ -108,25 +129,11 @@ class Fiche extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (items.isNotEmpty) ...[
-            Text(headings[format] ?? '💡 Idée proposée', style: label),
-            Padding(
-              padding: const EdgeInsets.only(top: 5, bottom: 12),
-              child: Text(
-                sujet(items.first),
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            plan(items.first),
-            if (items.length > 1)
-              volet('💡 Autres idées (${items.length - 1})', [
-                for (final item in items.skip(1))
-                  volet(sujet(item), [plan(item)]),
-              ]),
-          ],
+          for (final i in items.take(3)) ligne(context, i),
+          if (items.length > 3)
+            volet('💡 Autres idées (${items.length - 3})', [
+              for (final i in items.skip(3)) ligne(context, i),
+            ]),
           if (note.isNotEmpty)
             volet(
               format == 'jeu' || format == 'micro'

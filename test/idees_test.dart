@@ -54,7 +54,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(Checkbox), findsNothing);
-    expect(find.text('•  D'), findsOneWidget);
+    expect(find.text('D'), findsOneWidget);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(body: TaskLine(t, onDone: () {})),
@@ -62,10 +62,10 @@ void main() {
     );
     await tester.tap(find.byTooltip('Idées · Story'));
     await tester.pumpAndSettle();
-    expect(find.text('•  D'), findsNothing);
+    expect(find.text('D'), findsNothing);
     await tester.tap(find.text('Toutes les idées (4)'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('•  D'));
+    await tester.tap(find.text('D'));
     await tester.pumpAndSettle();
     expect(t.suggestions.length, 4);
     await tester.ensureVisible(find.text('J’ai réalisé cette idée'));

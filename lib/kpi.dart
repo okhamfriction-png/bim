@@ -467,7 +467,7 @@ class _KpiPageState extends State<KpiPage> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(children: [
-                                    TypeDot(typeOf(r.task), size: 26),
+                                    TypeDot.of(r.task, size: 26),
                                     const SizedBox(width: 10),
                                     Expanded(
                                       child: Text(r.task.title,

@@ -21,6 +21,7 @@ import 'screens.dart';
 import 'store.dart';
 import 'types.dart';
 import 'ui.dart';
+import 'video.dart';
 import 'url_io.dart' if (dart.library.js_interop) 'url_web.dart';
 
 /// Ce qu'on reconnaît dans le libellé d'un bloc fixe, pour lui donner son icône et sa couleur.
@@ -273,8 +274,28 @@ class _HistorySheetState extends State<HistorySheet> {
     );
   }
 
+  /// Une étape validée dans Publier : elle se lit, elle ne se décoche pas d'ici.
+  Widget etape(Pal p, Done e) => Row(children: [
+        const SizedBox(
+            width: 40,
+            height: 44,
+            child: Icon(Icons.check_circle_rounded, color: Color(0xFF22C55E), size: 24)),
+        TypeDot.of(e.task, size: 28),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(e.task.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: p.ink)),
+            Text(e.step, style: TextStyle(fontSize: 12.5, height: 1.3, color: p.sub)),
+          ]),
+        ),
+      ]);
+
   Widget line(Pal p, Done e) {
     final t = e.task;
+    if (e.step.isNotEmpty) return etape(p, e);
     final d = dateOf(e.day);
     final key = '${t.id}|${e.day}';
     final shown = open.contains(key);
@@ -434,11 +455,15 @@ class _HistorySheetState extends State<HistorySheet> {
 /// La pastille d'un type : l'icône dans un rond de sa couleur, jamais un fond plein.
 class TypeDot extends StatelessWidget {
   final String type;
+  final Task? task;
   final double size;
-  const TypeDot(this.type, {this.size = 34, super.key});
+  const TypeDot(this.type, {this.size = 34, super.key}) : task = null;
+
+  /// Celle d'une tâche : une vidéo de Publier porte l'icône de son format.
+  const TypeDot.of(Task this.task, {this.size = 34, super.key}) : type = '';
   @override
   Widget build(BuildContext context) {
-    final c = typeColor(type);
+    final (icon, c) = task == null ? (typeIcon(type), typeColor(type)) : taskLook(task!);
     return Container(
       width: size,
       height: size,
@@ -447,7 +472,7 @@ class TypeDot extends StatelessWidget {
         border: Border.all(color: c, width: 2),
         color: c.withValues(alpha: .10),
       ),
-      child: Icon(typeIcon(type), size: size * .52, color: c),
+      child: Icon(icon, size: size * .52, color: c),
     );
   }
 }
@@ -1211,6 +1236,7 @@ class _TaskLineState extends State<TaskLine> {
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     final t = widget.task;
+    if (t.fromPublier) return VideoLine(t, showPrio: widget.showPrio);
     final k = typeOf(t);
     final c = typeColor(k);
     final done = store.isDone(t);
@@ -1324,10 +1350,11 @@ class _TaskLineState extends State<TaskLine> {
           padding: const EdgeInsets.fromLTRB(18, 0, 14, 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (showGuide) Fiche(t, key: ValueKey(t.id)),
-            Wrap(spacing: 6, runSpacing: 6, children: [
-              InfoChip(typeIcon(k), typeName(k), c, tint: true),
+            // Une tâche à idées dit déjà ce qu'elle est : pas de redite.
+            if (!showGuide || t.repeats) Wrap(spacing: 6, runSpacing: 6, children: [
+              if (!showGuide) InfoChip(typeIcon(k), typeName(k), c, tint: true),
               if (t.repeats) InfoChip(Icons.autorenew_rounded, cap(t.repeatLabel), p.sub),
-              if (t.source.isNotEmpty)
+              if (!showGuide && t.source.isNotEmpty)
                 InfoChip(Icons.chat_bubble_outline_rounded, t.source, p.sub),
             ]),
               const SizedBox(height: 10),

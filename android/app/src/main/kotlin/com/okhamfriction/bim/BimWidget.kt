@@ -43,6 +43,8 @@ class BimWidget : AppWidgetProvider() {
         private fun typeLook(ty: String): Pair<String, Int> = when (ty) {
             "appel" -> Pair("📞", 0xFFEF4444.toInt())
             "video" -> Pair("🎬", 0xFF8B5CF6.toInt())
+            "youtube" -> Pair("▶️", 0xFFF03A2E.toInt()) // les vidéos de Publier, par format
+            "short" -> Pair("📱", 0xFF8B5CF6.toInt())
             "micro" -> Pair("🎤", 0xFF0EA5E9.toInt())
             "maxime" -> Pair("🪧", 0xFFF59E0B.toInt())
             "theatre" -> Pair("🎭", 0xFFD946EF.toInt())
@@ -52,7 +54,7 @@ class BimWidget : AppWidgetProvider() {
             else -> Pair("📄", 0xFF94A3B8.toInt())
         }
         private val typeNames = mapOf(
-            "appel" to "Appel", "video" to "Vidéo", "micro" to "Micro",
+            "appel" to "Appel", "video" to "Vidéo", "youtube" to "YouTube", "short" to "Short", "micro" to "Micro",
             "maxime" to "Maxime", "theatre" to "Théâtre", "drague" to "Drague", "menage" to "Ménage",
             "rappel" to "Rappel", "admin" to "Admin"
         )
@@ -123,7 +125,8 @@ class BimWidget : AppWidgetProvider() {
                 val ty = t.optString("ty", "admin")
                 val (icon, color) = typeLook(ty)
                 val name = typeNames[ty] ?: "Admin"
-                // Une tâche qui compte porte son compte du jour, comme sur sa ligne : « 1/15 ».
+                // Une tâche qui compte porte son compte du jour, comme sur sa ligne : « 1/15 » ;
+                // une vidéo, l'étape où elle en est.
                 val n = t.optString("n", "")
                 val line = SpannableString("$icon  $name  ${t.optString("t")}${if (n.isEmpty()) "" else "  $n"}")
                 val at = icon.length + 2

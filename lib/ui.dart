@@ -256,6 +256,18 @@ class PrioChip extends StatelessWidget {
   }
 }
 
+/// Connecté ou pas : l'icône du réseau en vert, ou une croix rouge. Rien à lire.
+class SyncSign extends StatelessWidget {
+  final double size;
+  const SyncSign({this.size = 22, super.key});
+  @override
+  Widget build(BuildContext context) => store.connected
+      ? Icon(Icons.wifi_rounded,
+          size: size, color: const Color(0xFF22C55E), semanticLabel: 'Connecté')
+      : Icon(Icons.close_rounded,
+          size: size, color: const Color(0xFFEF4444), semanticLabel: 'Pas connecté');
+}
+
 /// Un message court en bas de l'écran, avec de quoi revenir en arrière. Il s'en va tout seul :
 /// sans `persist: false`, Flutter garderait à l'écran un message qui porte un bouton.
 void sayUndo(ScaffoldMessengerState says, String text, VoidCallback undo) => says
@@ -1079,16 +1091,17 @@ class _SyncSheetState extends State<SyncSheet> {
             autocorrect: false,
             decoration: const InputDecoration(labelText: 'Jeton d\'accès GitHub')),
         const SizedBox(height: 14),
-        Text(
-            switch (store.syncState) {
-              'ok' => 'Synchronisé',
-              'sync' => 'Synchronisation…',
-              'error' => store.syncError,
-              _ => 'Pas encore relié : les tâches restent sur cet appareil.',
-            },
-            style: TextStyle(
-                color: store.syncState == 'error' ? prioColors[0] : p.sub,
-                fontWeight: FontWeight.w600)),
+        // Relié : le signe vert suffit. Sinon, la croix, et ce qui ne va pas.
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const SyncSign(),
+          if (!store.connected) ...[
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text(store.offWhy,
+                  style: TextStyle(color: prioColors[0], fontWeight: FontWeight.w600)),
+            ),
+          ],
+        ]),
         const SizedBox(height: 14),
         FilledButton(
             onPressed: store.syncState == 'sync'

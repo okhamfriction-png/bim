@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('Défi proposé à 375 px et variantes en lecture seule', (
+  testWidgets('À 375 px : un sujet et une ligne par idée, le reste à déplier', (
     tester,
   ) async {
     final task = Task(
@@ -30,12 +30,15 @@ void main() {
       ),
     );
     expect(find.text('Essai'), findsOneWidget);
-    expect(find.text('Ouvre la scène.'), findsOneWidget);
-    expect(find.text('Écoute.'), findsOneWidget);
-    await tester.tap(find.text('💡 Autres idées (1)'));
-    await tester.pumpAndSettle();
+    expect(find.text('Ouvre la scène. Écoute.'), findsOneWidget);
     expect(find.text('Deuxième jeu'), findsOneWidget);
     expect(find.text('Passé'), findsNothing);
+    expect(find.text('Écoute.'), findsNothing);
+    await tester.tap(find.text('Essai'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ouvre la scène.'), findsOneWidget);
+    expect(find.text('Écoute.'), findsOneWidget);
+    expect(find.text('Prends le micro.'), findsNothing);
     await tester.tap(find.text('📋 Matériel et déroulé de la sortie'));
     await tester.pumpAndSettle();
     expect(find.text('Prends le micro.'), findsOneWidget);

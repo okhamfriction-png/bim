@@ -51,6 +51,10 @@ extension IdeesTache on Task {
     meta['idees'] = list;
   }
 
+  /// Ce qui se relit dans les archives : pas une idée devenue vidéo, elle vit dans sa tâche.
+  List<Map<String, dynamic>> get archivees =>
+      idees.where((i) => i['etat'] == 'faite' && i['video'] == null).toList();
+
   void avancerIdee(String jour, bool avant, bool fait) {
     if (!avant || fait || jour != ymd(DateTime.now())) return;
     for (final i in idees.where((i) => i['realiseeLe'] == jour)) {
@@ -103,6 +107,16 @@ String sujet(Map<String, dynamic> item) {
       (text.runes.length > 58
           ? '${String.fromCharCodes(text.runes.take(55))}…'
           : text);
+}
+
+/// La ligne sous le sujet : le début de ce que l'idée dit de plus ; vide si elle tient dans son sujet.
+String ligneIdee(Map<String, dynamic> item) {
+  final texte = (item['texte'] as String).trim(), titre = sujet(item);
+  final debut = titre.endsWith('…') ? titre.substring(0, titre.length - 1) : titre;
+  final reste = texte.startsWith(debut)
+      ? texte.substring(debut.length).replaceFirst(RegExp(r'^[\s—.:-]+'), '')
+      : texte;
+  return reste.replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 
 int scoreIdee(Map<String, dynamic> i) {

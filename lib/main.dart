@@ -239,11 +239,18 @@ class _ShellState extends State<Shell> {
                         onPressed: () => openRecap(context),
                         icon: Icon(Icons.event_note_rounded, color: p.ink, size: 27),
                       ),
+                    // Vert, tout va bien : un appui resynchronise. Rouge : il ouvre de quoi relier.
+                    IconButton(
+                      tooltip: store.connected ? 'Connecté' : store.offWhy,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () =>
+                          store.connected ? store.sync() : sheet(context, const SyncSheet()),
+                      icon: const SyncSign(),
+                    ),
                     IconButton(
                       tooltip: 'Réglages',
                       onPressed: () => sheet(context, const SyncSheet()),
-                      icon: Icon(Icons.settings_rounded,
-                          color: store.syncState == 'error' ? prioColors[0] : p.sub),
+                      icon: Icon(Icons.settings_rounded, color: p.sub),
                     ),
                   ]),
                 ),
