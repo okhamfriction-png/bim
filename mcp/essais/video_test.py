@@ -147,8 +147,10 @@ class Depot(unittest.TestCase):
         self.tache()["priority"] = 0        # Marouane la change dans Bim : elle reste
         self.video(etat(1, priorite=1))
         self.assertEqual(self.tache()["priority"], 0)
+        etapes = copy.deepcopy(self.tache()["subs"])
         self.video(etat(1, priorite=3))     # changée dans Publier : elle suit
         self.assertEqual(self.tache()["priority"], 3)
+        self.assertEqual(self.tache()["subs"], etapes)      # les points déjà gagnés ne bougent pas
 
     def test_deux_videos_du_meme_titre(self):
         self.video(etat(0))
