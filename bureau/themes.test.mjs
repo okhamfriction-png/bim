@@ -1,0 +1,92 @@
+// Ce qui se prépare à l'avance, au bureau : node --test bureau/themes.test.mjs
+// Les mêmes cas que sur le téléphone (test/themes_test.dart), sur le vrai store compilé en mémoire.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { build } from 'vite';
+
+const ici = dirname(fileURLToPath(import.meta.url));
+const tmp = mkdtempSync(join(tmpdir(), 'bim-'));
+globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+globalThis.document = globalThis.window = { addEventListener() {} };
+globalThis.setInterval = () => 0;
+const lib = (f) => JSON.stringify(join(ici, 'src/lib', f));
+writeFileSync(join(tmp, 'entree.js'), ['store.svelte.js', 'themes.js', 'idees.js'].map((f) => `export * from ${lib(f)};`).join('\n'));
+const [{ output }] = [].concat(await build({ root: ici, logLevel: 'silent', ssr: { noExternal: true },
+  build: { ssr: join(tmp, 'entree.js'), write: false } }));
+writeFileSync(join(tmp, 'store.mjs'), output[0].code);
+const S = await import(pathToFileURL(join(tmp, 'store.mjs')));
+rmSync(tmp, { recursive: true });
+
+const now = new Date();
+const dans = (n) => S.addDays(now, n);
+let ident = 0;
+const pose = (...tasks) => { S.app.doc = { version: 2, tasks, schedule: {} }; return S.app.doc.tasks; };
+const tache = (title, meta = {}, jours = [1, 2, 3, 4, 5, 6, 7]) => ({ id: 't' + ident++, title, status: 'todo', priority: 2, rank: ident, createdAt: 0,
+  meta: { repete: 'jours', jours, depuis: '2026-12-01', ...meta } });
+const idees = (...l) => l.map((texte) => ({ texte, etat: 'reserve' }));
+const micro = () => tache('Micro-trottoir', { formatIdees: 'micro', idees: idees('Le regard', 'La peur', 'Le silence') });
+
+test('un thème écrit pour un jour entre dans les idées, sans doublon', () => {
+  const [t] = pose(micro());
+  S.planThemes(t, dans(8), ['  l’argent   au travail ']);
+  assert.deepEqual([S.themesOn(t, dans(8)), S.themesOn(t, dans(7))], [['L’argent au travail'], []]);
+  S.planThemes(t, dans(8), ['l’ARGENT au travail']);
+  assert.equal(S.ideas(t).length, 4);
+});
+test('reprévue, une idée change de jour ; faite, elle n’est plus prévue', () => {
+  const [t] = pose(micro());
+  S.planThemes(t, dans(2), ['La peur']);
+  assert.equal(S.ymd(S.themeDay(t, 'La peur', dans(4))), S.ymd(dans(2)));
+  S.planThemes(t, dans(4), ['La peur']);
+  assert.deepEqual([S.themesOn(t, dans(2)), S.themesOn(t, dans(4))], [[], ['La peur']]);
+  S.archiveIdea(t, 'La peur', S.ymd(now));
+  assert.deepEqual(S.themesOn(t, dans(4)), []);
+  S.restoreIdea(t, 'La peur');
+  assert.deepEqual(S.themesOn(t, dans(4)), ['La peur']);
+  t.meta.idees[1] = { ...t.meta.idees[1], etat: 'faite', video: 'S-0009' };
+  assert.deepEqual(S.themesOn(t, dans(4)), ['La peur']);
+  S.planThemes(t, dans(4), []);
+  assert.equal('themes' in t.meta, false);
+});
+test('un thème fait venir la tâche hors de ses jours', () => {
+  const d = dans(5), w = d.getDay() || 7;
+  const [t] = pose(tache('Défi impro', { formatIdees: 'jeu', jamaisAvec: true }, [1, 2, 3, 4, 5, 6, 7].filter((x) => x !== w)));
+  assert.equal(S.dueOn(t, d), false);
+  S.planThemes(t, d, ['Le stagiaire']);
+  assert.equal(S.dueOn(t, d), true);
+  assert.deepEqual([S.plannedOn(d).length, S.prepared(d), S.prepared(dans(6))], [1, true, false]);
+});
+test('YouTube : le sujet du mardi vaut jusqu’au samedi', () => {
+  const [t] = pose(tache('YouTube long', { formatIdees: 'youtube', finIdeeJour: 6, titresJour: { 2: 'a', 4: 'b', 6: 'c' } }, [2, 4, 6]));
+  const j = (n) => new Date(2027, 0, n);
+  S.planThemes(t, j(5), ['Rater et recommencer']);
+  assert.deepEqual([S.themeSay(t, j(7)), S.themeSay(t, j(9)), S.themeSay(t, j(12))], ['Rater et recommencer', 'Rater et recommencer', '']);
+  assert.equal(S.dueOn(t, j(6)), false);
+  assert.deepEqual([5, 7, 9].map((n) => S.themeGoesOn(t, j(n))), [true, true, false]);
+});
+test('sans idées : un texte, et celui d’un jour manqué se repropose', () => {
+  const [t] = pose(tache('Entretien Java', { type: 'admin', faits: [S.ymd(dans(-1))],
+    themes: { [S.ymd(dans(-2))]: ['Kafka'], [S.ymd(dans(-1))]: ['Spring'], [S.ymd(dans(-80))]: ['Vieux'] } }));
+  assert.deepEqual(S.themeChoices(t, dans(1)).map((i) => i.texte), ['Kafka']);
+  S.planThemes(t, dans(1), ['Kafka']);
+  assert.deepEqual([S.ideas(t).length, S.ymd(dans(-80)) in t.meta.themes, S.themeChoices(t, dans(2)).length], [0, false, 0]);
+});
+test('une idée écrite sur plusieurs lignes n’est pas recopiée', () => {
+  const [t] = pose(tache('Face cam', { formatIdees: 'face', idees: idees('Un titre\n\nLa suite') }));
+  assert.equal(S.appendIdea(t, 'Un titre\n\nLa suite'), false);
+  S.planThemes(t, dans(1), ['Un titre\n\nLa suite']);
+  assert.deepEqual([S.ideas(t).length, S.themeSay(t, dans(1))], [1, 'Un titre']);
+});
+test('un jour à venir : ce qui revient, ce qui y est posé, ce qui échoit', () => {
+  const simple = (title, meta = {}) => ({ id: 't' + ident++, title, status: 'todo', priority: 2, rank: ident, createdAt: 0, meta });
+  const [, b] = pose(micro(), simple('Posée'), simple('Échéance', { avant: S.ymd(dans(3)) }), simple('To do'));
+  S.putOn(b, dans(3));
+  assert.deepEqual(S.plannedOn(dans(3)).map((t) => t.title).sort(), ['Micro-trottoir', 'Posée', 'Échéance']);
+  assert.equal(S.stays(b), true); // d'ici là, elle attend dans To do
+  S.putOn(b, null);
+  assert.equal(S.prepared(dans(3)), false);
+});

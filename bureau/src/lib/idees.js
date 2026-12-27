@@ -8,7 +8,7 @@ export const formats = {
 export const ideas = t => t.meta?.idees ?? [];
 export function appendIdea(t, text) {
   const texte = text.trim().replace(/\s+/g,' ');
-  if (!texte || ideas(t).some(i => i.texte === texte)) return false;
+  if (!texte || ideas(t).some(i => i.texte === texte || i.texte === text)) return false;
   t.meta = {...t.meta, idees: [...ideas(t), {texte, etat:'reserve'}]};
   return true;
 }

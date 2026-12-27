@@ -1,6 +1,7 @@
 import { lookOf } from './types.js';
 import { advance, faceCam } from './idees.js';
 import { fromPublier, keepVideo } from './video.js';
+import { themesSet, setThemes } from './themes.js';
 // État de Bim sur le bureau : même fichier backlog.json que l'appli du téléphone
 // (dépôt GitHub privé), mêmes règles de fusion. Le bureau ne modifie que les tâches ;
 // l'agenda est lu tel quel. Seul réglage partagé qu'il écrit : le barème des points par type.
@@ -237,6 +238,8 @@ const JOURS = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
 /** Cette tâche est-elle attendue ce jour-là ? */
 export function dueOn(t, d) {
   if (!repeats(t)) return false;
+  // Un thème choisi pour ce jour-là la fait venir, même hors de ses jours (themes.js).
+  if (themesSet(t, d).length) return true;
   const from = repeatFrom(t);
   if (d < new Date(from.getFullYear(), from.getMonth(), from.getDate())) return false;
   const mode = repeatOf(t);
@@ -546,6 +549,30 @@ export function todayTasks(day = new Date(app.now), keep = null) {
     ...now.filter((t) => !t.call && !pressing(t)),
     ...back.filter(stays).sort((a, b) => prioOf(a) - prioOf(b) || line(a, b)),
   ];
+}
+
+// ---- À venir ----
+
+/** Ce qui est prévu un jour à venir, tel qu'il se lira dans Today ce matin-là : ce qui revient, ce
+ *  qu'il y a posé lui-même, ce qui arrive à échéance. */
+export function plannedOn(d) {
+  const day = ymd(d);
+  return todayTasks(d)
+    .filter((t) => !t.meta?.apercuIdees && (repeats(t) || t.pickedOn === day || (runs(t) && deadlineOf(t) === day)))
+    .sort((a, b) => prioOf(a) - prioOf(b));
+}
+/** Y a-t-il quelque chose de choisi ce jour-là, au-delà de ce qui revient tout seul ? */
+export const prepared = (d) => app.doc.tasks.some((t) =>
+  !t.deleted && (repeats(t) ? themesSet(t, d).length > 0 : isOpen(t) && t.pickedOn === ymd(d)));
+/** Choisit les thèmes d'une tâche qui revient, pour un jour. */
+export function planThemes(t, d, texts) {
+  setThemes(t, d, texts);
+  touch(t);
+}
+/** Pose une tâche simple un jour à venir : elle entrera d'elle-même dans Today ce matin-là. */
+export function putOn(t, d) {
+  t.pickedOn = d ? ymd(d) : null;
+  touch(t);
 }
 
 /** Son dernier jour est là, ou passé. */

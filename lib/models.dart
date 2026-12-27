@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'themes.dart';
+
 int nowMs() => DateTime.now().millisecondsSinceEpoch;
 
 String ymd(DateTime d) =>
@@ -441,7 +443,9 @@ class Task {
 
   /// Est-elle attendue ce jour-là ? `kids` dit si la semaine est une semaine avec les
   /// enfants : certaines tâches s'arrêtent alors le vendredi, d'autres ne viennent pas du tout.
+  /// Un thème choisi pour ce jour-là la fait venir, même hors de ses jours (themes.dart).
   bool dueOn(DateTime d, {bool kids = false}) {
+    if (repeats && themesPoses(d).isNotEmpty) return true;
     switch (repeat) {
       case 'jours':
         return (kids && splitsOnKids ? repeatKidDays : repeatDays).contains(d.weekday);

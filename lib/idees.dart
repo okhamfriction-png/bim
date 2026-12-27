@@ -2,6 +2,7 @@ import 'fiche.dart';
 import 'package:flutter/material.dart';
 import 'models.dart';
 import 'store.dart';
+import 'themes.dart';
 import 'file_idees.dart';
 import 'tout.dart';
 export 'file_idees.dart';
@@ -14,7 +15,12 @@ class Idees extends StatefulWidget {
 }
 
 class _IdeesState extends State<Idees> {
-  final videos = <String>{};
+  final jour = DateTime.now();
+  // Ce qui était prévu aujourd'hui est déjà coché.
+  late final videos = {
+    if (widget.task case final t? when t.faceCam)
+      for (final i in t.suggestions) if (t.themesOn(jour).contains(i['texte'])) '${i['texte']}',
+  };
   // Écrites ici, au moment de cocher : elles n'entrent dans la tâche qu'une fois validées.
   final neuves = <String>[];
   final champ = TextEditingController();
@@ -216,7 +222,9 @@ class _IdeesState extends State<Idees> {
     final pick = widget.task != null;
     final items = [
       if (pick) for (final x in neuves) {'texte': x},
-      ...history ? t.archivees : t.suggestions.where((i) => !neuves.contains(i['texte'])),
+      ...history
+          ? t.archivees
+          : (pick ? t.suggestionsLe(jour) : t.suggestions).where((i) => !neuves.contains(i['texte'])),
     ];
     if (history && items.isEmpty) return const SizedBox.shrink();
     return Column(
@@ -258,6 +266,7 @@ class _IdeesState extends State<Idees> {
           else
             ExpansionTile(
               key: ValueKey((t.id, i['texte'])),
+              initiallyExpanded: pick && t.themesOn(jour).contains(i['texte']),
               tilePadding: EdgeInsets.zero,
               title: Text(sujet(i), style: const TextStyle(fontSize: 14)),
               subtitle: sousIdee(ctx, i),

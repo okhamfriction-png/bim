@@ -9,7 +9,7 @@ extension IdeesTache on Task {
   ];
   bool ajouterIdee(String valeur) {
     final texte = valeur.trim().replaceAll(RegExp(r'\s+'), ' ');
-    if (texte.isEmpty || idees.any((i) => i['texte'] == texte)) return false;
+    if (texte.isEmpty || idees.any((i) => i['texte'] == texte || i['texte'] == valeur)) return false;
     meta['idees'] = [
       ...idees,
       {'texte': texte, 'etat': 'reserve'},

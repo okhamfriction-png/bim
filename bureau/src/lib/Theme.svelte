@@ -1,0 +1,102 @@
+<script>
+  // Le thème d'une tâche pour un jour : une de ses idées, ou un sujet écrit ici. Un clic sur une idée la
+  // choisit et referme ; les vidéos qui se tournent à la file se cochent à plusieurs. Même fenêtre que
+  // ThemeSheet (lib/avenir.dart).
+  import { onMount, untrack } from 'svelte';
+  import Pastille from './Pastille.svelte';
+  import Icone from './Icone.svelte';
+  import { planThemes } from './store.svelte.js';
+  import { faceCam, cleanIdea, sameIdea, ideaTitle, ideaLine } from './idees.js';
+  import { themeChoices, themesSet, themeDay, themesAreIdeas } from './themes.js';
+  let { t, day, close } = $props();
+  const long = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const short = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+  const cap = (x) => x[0].toUpperCase() + x.slice(1);
+  const several = $derived(faceCam(t));
+  let choices = $state.raw(untrack(() => themeChoices(t, day)));
+  const before = untrack(() => themesSet(t, day));
+  let chosen = $state(untrack(() => [...before]));
+  let line = $state('');
+  // Déjà tournée ; une idée devenue une vidéo de Publier, elle, peut encore se prévoir.
+  const twin = $derived(themesAreIdeas(t) ? sameIdea(t, line) : null);
+  const known = $derived(twin?.etat === 'faite' && !twin.video);
+  const written = $derived(known ? '' : cleanIdea(line));
+  const same = $derived(!written && chosen.length === before.length && chosen.every((x) => before.includes(x)));
+  let dialog, field;
+  onMount(() => { dialog.showModal(); if (!choices.length) field.focus(); });
+  function save(l) {
+    planThemes(t, day, l);
+    close();
+  }
+  function another() {
+    if (!written) return;
+    const x = sameIdea(t, written)?.texte ?? written;
+    if (!choices.some((i) => i.texte === x)) choices = [{ texte: x }, ...choices];
+    if (!chosen.includes(x)) chosen.push(x);
+    line = '';
+  }
+  const flip = (x) => (chosen = chosen.includes(x) ? chosen.filter((y) => y !== x) : [...chosen, x]);
+</script>
+
+<dialog bind:this={dialog} aria-label="Choisir le thème" oncancel={close}>
+  <header>
+    <Pastille {t} size={34} />
+    <h2>{t.title}<small>{cap(long.format(day))}</small></h2>
+    <button class="x" aria-label="Fermer" onclick={close}>✕</button>
+  </header>
+  <form onsubmit={(e) => { e.preventDefault(); several ? another() : written && save([written]); }}>
+    <Icone k="lightbulb" c="#e9a217" />
+    <input aria-label="Thème" bind:this={field} bind:value={line} placeholder="Thème" autocapitalize="sentences" />
+    {#if several && written}<button title="Ajouter un autre thème" aria-label="Ajouter un autre thème"><Icone k="add" /></button>{/if}
+  </form>
+  {#if known}<p class="known">Cette idée est déjà faite</p>{/if}
+  <ul>
+    {#each choices as i (i.texte)}
+      {@const on = chosen.includes(i.texte)}
+      {@const other = themeDay(t, i.texte, day)}
+      <li>
+        <button class="idea" class:on class:square={several} aria-pressed={on} onclick={() => (several ? flip(i.texte) : save([i.texte]))}>
+          <i class="mark" aria-hidden="true"></i>
+          <span>{ideaTitle(i)}{#if ideaLine(i)}<small>{ideaLine(i)}</small>{/if}</span>
+          {#if other}<em>{cap(short.format(other))}</em>{/if}
+        </button>
+      </li>
+    {/each}
+  </ul>
+  {#if several}
+    <footer><button class="action" disabled={same} onclick={() => save([...chosen, ...(written ? [written] : [])])}>Enregistrer</button></footer>
+  {:else if written}
+    <footer><button class="action" onclick={() => save([written])}>Enregistrer</button></footer>
+  {:else if before.length}
+    <footer><button onclick={() => save([])}>Retirer le thème</button></footer>
+  {/if}
+</dialog>
+
+<style>
+  dialog { width: min(94vw, 520px); max-height: 85dvh; margin: auto; padding: 0 18px 16px; box-sizing: border-box; border: none;
+           border-radius: 20px; background: var(--card); color: var(--ink); overflow: auto; overscroll-behavior: contain; }
+  dialog::backdrop { background: #0007; }
+  header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 11px; padding: 12px 0; background: var(--card); }
+  h2 { flex: 1; min-width: 0; margin: 0; font-size: 18px; line-height: 1.2; }
+  small { display: block; font-size: 12.5px; line-height: 1.35; font-weight: 500; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  h2 small { font-size: 13.5px; }
+  button, input { font: inherit; color: inherit; background: var(--soft); border: 1px solid var(--line); border-radius: 12px; min-height: 40px; padding: 8px 12px; }
+  button { cursor: pointer; font-size: 14px; font-weight: 700; }
+  button:disabled { opacity: .5; cursor: default; }
+  .x { border: none; background: none; }
+  form { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; font-size: 19px; }
+  input { flex: 1; min-width: 0; font-size: 16px; }
+  .known { margin: 0 0 8px; font-size: 13px; color: var(--p0); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li + li { border-top: 1px solid var(--line); }
+  .idea { width: 100%; display: flex; align-items: center; gap: 12px; padding: 9px 2px; border: none; border-radius: 0; background: none; text-align: left; font-weight: 600; }
+  .idea:hover { background: color-mix(in srgb, var(--sub) 8%, transparent); }
+  .idea span { flex: 1; min-width: 0; }
+  .idea.on { font-weight: 800; }
+  .idea em { font-style: normal; font-size: 12px; font-weight: 800; color: var(--sub); white-space: nowrap; }
+  .mark { flex: none; width: 18px; height: 18px; border: 2px solid var(--sub); border-radius: 50%; box-sizing: border-box; }
+  .square .mark { border-radius: 5px; }
+  .on .mark { border-color: #8b5cf6; background: #8b5cf6; box-shadow: inset 0 0 0 3px var(--card); }
+  footer { position: sticky; bottom: 0; display: flex; justify-content: flex-end; padding: 10px 0 0; background: var(--card); }
+  .action { background: var(--ink); color: var(--card); }
+</style>

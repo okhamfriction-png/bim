@@ -13,6 +13,7 @@ import 'jours.dart';
 import 'models.dart';
 import 'notifs.dart';
 import 'series.dart';
+import 'themes.dart';
 import 'types.dart';
 
 final store = Store();
@@ -589,6 +590,37 @@ class Store extends ChangeNotifier {
     touch(t);
   }
 
+  // ---- À venir ----
+
+  /// Ce qui est prévu un jour à venir, tel qu'il se lira dans Today ce matin-là : ce qui revient, ce
+  /// qu'il y a posé lui-même, ce qui arrive à échéance.
+  List<Task> prevuLe(DateTime d) {
+    final jour = ymd(d);
+    final l = [
+      for (final t in todayTasks(d))
+        if (t.meta['apercuIdees'] != true &&
+            (t.repeats || t.pickedOn == jour || (t.runs && t.deadline == jour))) t
+    ];
+    return [for (var p = 0; p <= 3; p++) for (final t in l) if (t.prio == p) t];
+  }
+
+  /// Y a-t-il quelque chose de choisi ce jour-là, au-delà de ce qui revient tout seul ?
+  bool prepare(DateTime d) => tasks.any((t) =>
+      !t.deleted &&
+      (t.repeats ? t.themesPoses(d).isNotEmpty : t.open && t.pickedOn == ymd(d)));
+
+  /// Choisit les thèmes d'une tâche qui revient, pour un jour.
+  void prevoir(Task t, DateTime d, Iterable<String> themes) {
+    t.prevoir(d, themes);
+    touch(t);
+  }
+
+  /// Pose une tâche simple un jour à venir : elle entrera d'elle-même dans Today ce matin-là.
+  void poserLe(Task t, DateTime? d) {
+    t.pickedOn = d == null ? null : ymd(d);
+    touch(t);
+  }
+
   /// Met une tâche dans la journée, ou l'en retire.
   void toggleToday(Task t) {
     final today = ymd(DateTime.now());
@@ -1056,7 +1088,7 @@ class Store extends ChangeNotifier {
             for (final t in q.take(40))
               {
                 'p': t.prio,
-                't': titreDuJour(t, now, tasks),
+                't': [titreDuJour(t, now, tasks), if (t.repeats && t.themesOn(now).isNotEmpty) t.themeDit(now)].join(' · '),
                 'c': t.cat,
                 'k': t.kindOf,
                 'call': t.call,

@@ -4,12 +4,15 @@
   import Pastille from './Pastille.svelte';
   import Fiche from './Fiche.svelte';
   import Idees from './Idees.svelte';
+  import Avenir from './Avenir.svelte';
+  import Theme from './Theme.svelte';
+  import { themeSay, themeGoesOn } from './themes.js';
   import { dailyTitle, instructions, suggestions, archiveIdea, archiveVideos, faceCam } from './idees.js';
   // L'ordre du jour, côté bureau : l'agenda du jour (créneaux, événements Google, rappels), puis
   // Today (à faire aujourd'hui) et To do (à faire à terme), deux boîtes qui se referment, puis la
   // santé repliée sur la journée. On ajoute par les deux icônes en bas à droite (Ajout.svelte). Même ordre et mêmes couleurs que sur le téléphone (lib/tout.dart).
   import {
-    app, saveUi, ymd, hm, dayItems, remindersNow, toggleReminder, removeReminder,
+    app, saveUi, ymd, dateOf, hm, dayItems, remindersNow, toggleReminder, removeReminder,
     PRIO, prioOf, setPrio, todayTasks, stays, history, isDone, toggleDone, repeats, repeatLabel, repeatSay,
     toggleSub, subDoneOn, subsDoneOn, toggleToday, pickedToday, pressing, counts, countSay, setCount, countGoal, countOn, runs, deadlineLabel,
     daysLeft, dueOn, doneDay, record, addDays, mondayOf, textsFrom, hasScript,
@@ -72,10 +75,13 @@
   // Cocher : d'un geste si la tâche dit juste oui ou non, par la fenêtre si elle compte.
   // Ce qui est fait quitte la liste : on le dit, avec de quoi revenir dessus aussitôt.
   let library = $state(false);
+  let theming = $state(null); // la tâche du jour dont on choisit le thème
+  const shortFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+  const shortDay = (s) => cap(shortFmt.format(dateOf(s)));
   let picking = $state(null);
   let pickedText = $state(null);
   function tick(t) {
-    if (!isDone(t) && (faceCam(t) || suggestions(t).length)) {
+    if (!isDone(t) && !themeGoesOn(t, now) && (faceCam(t) || suggestions(t).length)) {
       picking = t.id;
       return;
     }
@@ -204,6 +210,7 @@
   {@const pool = b.key === 'today' ? today : later}
   {@const key = b.key + 'Prios'}
   {@const caption = b.key === 'today' ? 'Filtrer Today' : 'Filtrer par priorité'}
+  {#if b.key === 'todo'}<Avenir />{/if}
   <section class="card" class:loose={filtering === b.key}>
     <div class="top">
       <button class="name" onclick={() => fold(b.key)} aria-expanded={!folded(b.key)} title={folded(b.key) ? 'Ouvrir' : 'Refermer'}>
@@ -275,7 +282,9 @@
           aria-label={fini ? 'Rouvrir' : 'Terminer'}>{fini ? '●' : '○'}</button>
         <button class="line" onclick={() => (open = open === t.id ? null : t.id)}>
           <Pastille {t} />
-          <span class="lbl">{dailyTitle(t, now, app.doc.tasks)}</span>
+          <span class="lbl">{dailyTitle(t, now, app.doc.tasks)}{#if repeats(t) && themeSay(t, now)}<small class="theme">{themeSay(t, now)}</small>{/if}</span>
+          <!-- Posée un jour à venir, elle attend ici : son jour se lit sur sa ligne. -->
+          {#if !repeats(t) && t.pickedOn > ymd(now)}<span class="when">{shortDay(t.pickedOn)}</span>{/if}
           {#if runs(t)}
             {@const days = daysLeft(t)}
             <span class="dead" class:red={days <= 1} class:warn={days > 1 && days <= 7}>
@@ -294,6 +303,9 @@
         <div class="body"><Task {t} bare drag={false} onclose={() => (editing = null)} /></div>
       {:else if open === t.id}
         <div class="body">
+          {#if repeats(t) && !fini}
+            <button class="topic" onclick={() => (theming = t.id)}><Icone k="lightbulb" c="#e9a217" /> {themeSay(t, now) || 'Choisir le thème'}</button>
+          {/if}
           {#if t.meta?.formatIdees && !fini}<Fiche task={t}/>{/if}
           <!-- Qui elle est, en pastilles : son type, son rythme. Une tâche à idées le dit déjà. -->
           <div class="chips">
@@ -394,6 +406,10 @@
 </div>
 
 {#if library}<Idees close={()=>library=false}/>{/if}
+{#if theming}
+  {@const target = app.doc.tasks.find(t=>t.id===theming && !t.deleted)}
+  {#if target}<Theme t={target} day={now} close={()=>theming=null}/>{/if}
+{/if}
 {#if picking}
   {@const target = app.doc.tasks.find(t=>t.id===picking && !t.deleted)}
   {#if target && !isDone(target)}
@@ -417,6 +433,8 @@
 
 
   .task .lbl {font-size:14px;font-weight:600}
+  .theme{display:block;font-size:12.5px;line-height:1.3;font-weight:500;color:var(--sub);overflow:hidden;text-overflow:ellipsis}
+  .topic{display:flex;align-items:center;gap:7px;margin:6px 0 8px;padding:4px 0;border:none;background:none;color:inherit;font:inherit;font-size:14px;font-weight:700;text-align:left;cursor:pointer}
   .menu hr {border:none;border-top:1px solid var(--line)}
   @media(max-width:480px){.row.task .line{gap:6px}.row.task + .body{padding:10px 12px}.menu label{min-height:40px}}
 

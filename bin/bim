@@ -670,6 +670,71 @@ def cmd_idee(a):
     print(" · ".join(change(fn, "Bim : idée liée à une tâche")))
 
 
+# ---- Ce qui se prépare à l'avance : le thème d'une tâche qui revient, pour une date ----
+
+def poser_themes(t, jour, themes):
+    """Choisit les thèmes de `t` pour `jour` ; aucun = le jour redevient comme les autres. Mêmes règles que
+    l'appli (lib/themes.dart) : un thème posé hors de ses jours la fait venir, et une idée quitte l'autre jour
+    à venir où elle était prévue."""
+    cle, meta = lambda x: " ".join(x.split()).casefold(), t.setdefault("meta", {})
+    vieux = (datetime.date.today() - datetime.timedelta(days=60)).isoformat()
+    tous = {k: list(v) for k, v in (meta.get("themes") or {}).items() if k >= vieux}
+    a_idees, l = bool(meta.get("formatIdees")), []
+    for x in themes:
+        x = " ".join(x.split())
+        x = x[:1].upper() + x[1:]
+        idee = next((i for i in meta.get("idees") or [] if cle(i["texte"]) == cle(x)), None)
+        if idee and idee.get("etat") == "faite" and not idee.get("video"):
+            raise BimError(f"Cette idée est déjà faite : {x}")
+        if a_idees and not idee:
+            meta.setdefault("idees", []).append({"texte": x, "etat": "reserve"})
+        x = idee["texte"] if idee else x
+        if x and x not in l:
+            l.append(x)
+        if a_idees:
+            for k in tous:
+                if k != jour and k >= datetime.date.today().isoformat():
+                    tous[k] = [y for y in tous[k] if y != x]
+    tous[jour] = l
+    tous = {k: tous[k] for k in sorted(tous) if tous[k]}
+    if tous:
+        meta["themes"] = tous
+    else:
+        meta.pop("themes", None)
+    t["updatedAt"] = now_ms()
+
+
+def cmd_theme(a):
+    """bim theme « Micro-trottoir » -j 2027-01-04 « Faut-il arrêter l'IA ? » : prépare une journée."""
+    revient = lambda t: not t.get("deleted") and (t.get("meta") or {}).get("repete")
+    if not a.key:
+        jours = sorted((k, t["title"], x) for t in read().get("tasks", []) if revient(t)
+                       for k, l in ((t["meta"].get("themes") or {}).items()) for x in l
+                       if k >= datetime.date.today().isoformat())
+        print("\n".join(f"{k}  {titre} : {x}" for k, titre, x in jours) or "Rien de préparé.")
+        return
+    try:
+        jour = datetime.date.fromisoformat(a.jour or "").isoformat()
+    except ValueError:
+        raise BimError("Donne le jour, au format -j 2027-01-04.")
+    if jour < datetime.date.today().isoformat():
+        raise BimError("Ce jour est passé.")
+    if bool(a.themes) == a.retirer:
+        raise BimError("Donne un thème, ou --retirer.")
+    key = a.key.strip().lower()
+
+    def fn(doc):
+        l = [t for t in doc.get("tasks", []) if revient(t)
+             and (t["id"] == key or t["meta"].get("formatIdees") == key or t["title"].lower().startswith(key))]
+        if len(l) != 1:
+            raise BimError("Aucune tâche qui revient ne correspond." if not l
+                           else "Plusieurs tâches correspondent : " + ", ".join(t["title"] for t in l))
+        poser_themes(l[0], jour, a.themes)
+        return l[0]["title"]
+
+    print(f"{jour}  {change(fn, 'bim : thème')} : " + (" · ".join(a.themes) or "aucun thème"))
+
+
 # ---- Les vidéos : une tâche par script de Publier, qui en commande les étapes ----
 
 FORMATS_VIDEO = ("youtube", "short")
@@ -830,6 +895,12 @@ def main():
     idea.add_argument("texte")
     idea.add_argument("--prevoir", action="store_true", help="choisir pour la prochaine séance")
     idea.set_defaults(fn=cmd_idee)
+    th = sub.add_parser("theme", help="préparer une journée : le thème d'une tâche qui revient, pour une date ; sans rien : ce qui est prévu")
+    th.add_argument("key", nargs="?", help="début du titre, format (story, micro, jeu, face, youtube, montage) ou id")
+    th.add_argument("themes", nargs="*", help="le thème ; plusieurs pour des vidéos tournées à la file")
+    th.add_argument("-j", "--jour", help="jour, au format 2027-01-04")
+    th.add_argument("--retirer", action="store_true", help="enlever le thème de ce jour")
+    th.set_defaults(fn=cmd_theme)
     vi = sub.add_parser("video", help="poser l'état d'une vidéo de Publier : ses étapes, son titre, son idée")
     vi.add_argument("--fichier", required=True, help="fichier JSON : l'état complet de la vidéo")
     vi.set_defaults(fn=cmd_video)

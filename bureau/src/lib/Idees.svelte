@@ -2,12 +2,15 @@
   import Pastille from './Pastille.svelte';
   import Icone from './Icone.svelte';
   import Fiche from './Fiche.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
+  import { suggestionsOn, themesOn } from './themes.js';
   import { app, touch, repeats } from './store.svelte.js';
   import { faceCam, ideas, appendIdea, sameIdea, writtenIdea, ideaTitle, ideaLine, archivedIdeas, suggestions, restoreIdea } from './idees.js';
   let { task = null, close, choose = null } = $props();
   let dialog;
-  let videos = $state([]);
+  // Ce qui était prévu aujourd'hui est en tête, déjà coché.
+  const planned = untrack(() => (task ? themesOn(task, new Date()) : []));
+  let videos = $state(untrack(() => (faceCam(task) ? suggestions(task).map(i=>i.texte).filter(x=>planned.includes(x)) : [])));
   const multi = $derived(faceCam(task));
   let history = $state(false);
   let all = $state(false);
@@ -22,7 +25,7 @@
     (ideas(t).length || (t.meta?.formatIdees && (repeats(t) || t.status==='todo'))))
     .sort((a,b)=>a.priority-b.priority || a.rank-b.rank));
   const groups = $derived(tasks.map(t=>({t, list:history ? archivedIdeas(t)
-    : [...fresh.map(texte=>({texte})), ...suggestions(t).filter(i=>!fresh.includes(i.texte))]})));
+    : [...fresh.map(texte=>({texte})), ...(task ? suggestionsOn(t, new Date()) : suggestions(t)).filter(i=>!fresh.includes(i.texte))]})));
   const total = $derived(groups.reduce((sum,g)=>sum+g.list.length,0));
   onMount(()=>dialog.showModal());
   function add(t) {
@@ -73,7 +76,7 @@
           {#if multi}
             <label><input type="checkbox" bind:group={videos} value={i.texte}/><span>{ideaTitle(i)}{#if ideaLine(i)}<small>{ideaLine(i)}</small>{/if}</span></label>
           {:else}
-          <details>
+          <details open={!!task && planned.includes(i.texte)}>
             <summary>{ideaTitle(i)}{#if ideaLine(i)}<small>{ideaLine(i)}</small>{/if}</summary>
             <Fiche task={g.t} idea={i}/>
             {#if history}

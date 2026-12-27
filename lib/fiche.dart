@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'file_idees.dart';
 import 'models.dart';
+import 'themes.dart';
 
 List<String> puces(String texte) => texte
     .split(RegExp(r'\n|(?<=[.!?])\s+(?!»)'))
@@ -121,7 +122,7 @@ class Fiche extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (idea != null) return plan(idea!);
-    final items = task.suggestions;
+    final items = task.suggestionsLe(DateTime.now());
     final format = task.meta['formatIdees'];
     final note = task.consignes;
     if (items.isEmpty && note.isEmpty) return const SizedBox.shrink();

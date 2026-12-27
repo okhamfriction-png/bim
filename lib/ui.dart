@@ -194,7 +194,10 @@ class PanelHead extends StatelessWidget {
                 style: TextStyle(fontSize: 12.5, color: p.sub)),
         ]),
       ),
-      if (count != null) Counter(count!),
+      if (count != null) ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .48),
+        child: FittedBox(fit: BoxFit.scaleDown, child: Counter(count!)),
+      ),
       if (trailing != null) trailing!,
     ]);
   }

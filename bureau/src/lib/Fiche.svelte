@@ -2,9 +2,10 @@
   // Une tâche de contenu dépliée : ses idées, un sujet et une ligne chacune. Le détail d'une idée et les
   // consignes du format sont là, repliés. Même fiche que lib/fiche.dart.
   import Icone from './Icone.svelte';
-  import { suggestions, instructions, ideaTitle, ideaLine } from './idees.js';
+  import { instructions, ideaTitle, ideaLine } from './idees.js';
+  import { suggestionsOn } from './themes.js';
   let { task, idea = null } = $props();
-  const items = $derived(idea ? [idea] : suggestions(task));
+  const items = $derived(idea ? [idea] : suggestionsOn(task, new Date()));
   const format = $derived(task.meta?.formatIdees);
   const note = $derived(instructions(task));
   function bullets(text) {

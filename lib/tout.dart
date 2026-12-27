@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'ajout.dart';
+import 'avenir.dart';
 import 'blocs.dart';
 import 'evenement.dart';
 import 'google.dart';
@@ -20,6 +21,7 @@ import 'rangs.dart';
 import 'sante.dart';
 import 'screens.dart';
 import 'store.dart';
+import 'themes.dart';
 import 'icones.dart';
 import 'types.dart';
 import 'ui.dart';
@@ -798,6 +800,7 @@ class _Journee extends StatelessWidget {
             // L'historique : tout ce qui a quitté la liste, jour par jour.
             tool: ('Historique', Icons.history_rounded, () => openHistory(context)),
           ),
+          const Avenir(),
           _box(
             context,
             key: 'todo',
@@ -1089,7 +1092,7 @@ class _CountSheetState extends State<CountSheet> {
 Future<void> tickTask(BuildContext context, Task t, {DateTime? day}) async {
   final d = day ?? DateTime.now();
   String? choice;
-  if (!store.isDone(t,d) && ymd(d)==ymd(DateTime.now()) &&
+  if (!store.isDone(t,d) && ymd(d)==ymd(DateTime.now()) && !t.sujetSuivi(d) &&
       (t.faceCam || t.suggestions.isNotEmpty)) {
     if(t.faceCam){
       final videos=await sheet<Set<String>>(context,Idees(task:t),fixe:true);
@@ -1290,16 +1293,26 @@ class _TaskLineState extends State<TaskLine> {
             TypeDot.of(t, size: 30),
             const SizedBox(width: 11),
             Expanded(
-              child: Text(titreDuJour(t, now, store.tasks),
-                  maxLines: open ? 3 : 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      fontSize: 14,
-                      height: 1.25,
-                      fontWeight: FontWeight.w600,
-                      decoration: done ? TextDecoration.lineThrough : null,
-                      color: done ? p.sub : p.ink)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(titreDuJour(t, now, store.tasks),
+                    maxLines: open ? 3 : 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 14,
+                        height: 1.25,
+                        fontWeight: FontWeight.w600,
+                        decoration: done ? TextDecoration.lineThrough : null,
+                        color: done ? p.sub : p.ink)),
+                if (t.repeats) ThemeLine(t, now),
+              ]),
             ),
+            // Posée un jour à venir, elle attend ici : son jour se lit sur sa ligne.
+            if (!t.repeats && (t.pickedOn ?? '').compareTo(ymd(now)) > 0)
+              Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: Text(shortDay(dateOf(t.pickedOn!)),
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: p.sub)),
+              ),
             if (t.runs) Padding(padding: const EdgeInsets.only(left: 6), child: DeadlineChip(t)),
             if (t.counts)
               Padding(
@@ -1342,6 +1355,7 @@ class _TaskLineState extends State<TaskLine> {
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 0, 14, 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (t.repeats && !done) ThemeButton(t, now),
             if (showGuide) Fiche(t, key: ValueKey(t.id)),
             // Une tâche à idées dit déjà ce qu'elle est : pas de redite.
             if (!showGuide || t.repeats) Wrap(spacing: 6, runSpacing: 6, children: [
