@@ -10,7 +10,7 @@
   import { dailyTitle, instructions, suggestions, archiveIdea, archiveVideos, faceCam } from './idees.js';
   // L'ordre du jour, côté bureau : l'agenda du jour (créneaux, événements Google, rappels), puis
   // Today (à faire aujourd'hui) et To do (à faire à terme), deux boîtes qui se referment, puis la
-  // santé repliée sur la journée. On ajoute par les deux icônes en bas à droite (Ajout.svelte). Même ordre et mêmes couleurs que sur le téléphone (lib/tout.dart).
+  // santé repliée sur la journée. On ajoute par le « + » en haut à droite de chaque bloc. Même ordre et mêmes couleurs que sur le téléphone (lib/tout.dart).
   import {
     app, saveUi, ymd, dateOf, hm, dayItems, remindersNow, toggleReminder, removeReminder,
     PRIO, prioOf, setPrio, todayTasks, stays, history, isDone, toggleDone, repeats, repeatLabel, repeatSay,
@@ -32,6 +32,9 @@
   import Rangs from './Rangs.svelte';
   import Sante7 from './Sante7.svelte';
   import Bloc from './Bloc.svelte';
+  import Plus from './Plus.svelte';
+  import Rappel from './Rappel.svelte';
+  import Saisie from './Saisie.svelte';
 
   const now = $derived(new Date(app.now));
   const minutes = $derived(now.getHours() * 60 + now.getMinutes());
@@ -49,7 +52,9 @@
   // Les rappels arrivent dans l'agenda, le jour dit : ceux d'avant restés ouverts, puis ceux
   // du jour, cochés ou non.
   const reminders = $derived(remindersNow());
-  let { said = () => {} } = $props(); // le message court en bas de l'écran
+  // said : le message court en bas de l'écran ; edit : ouvre la fiche entière d'une tâche.
+  let { said = () => {}, edit = () => {} } = $props();
+  let adding = $state(''); // le « + » touché : 'rappel', 'today' ou 'todo'
   let countingId = $state(null);
   const counting = $derived(app.doc.tasks.find(t=>!t.deleted && t.id===countingId)); // la tâche dont on saisit le compte du jour
   let openSubs = $state(new Set()); // les sous-tâches dont le texte est déplié
@@ -169,7 +174,8 @@
   <Rangs />
   <!-- 1. L'agenda du jour : les créneaux, puis les rappels du jour -->
   <section class="card">
-    <div class="top"><b><Icone k="schedule" c="var(--accent)" /> Agenda du jour</b><span class="count">{lines.length} créneau{lines.length > 1 ? 'x' : ''}{reminders.length ? ` · ${reminders.length} rappel${reminders.length > 1 ? 's' : ''}` : ''}</span></div>
+    <div class="top"><b><Icone k="schedule" c="var(--accent)" /> Agenda du jour</b><span class="count">{lines.length} créneau{lines.length > 1 ? 'x' : ''}{reminders.length ? ` · ${reminders.length} rappel${reminders.length > 1 ? 's' : ''}` : ''}</span>
+      <Plus tip="Nouveau rappel" color="#0d9488" onclick={() => (adding = 'rappel')} /></div>
     {#if !lines.length && !reminders.length}<p class="vide">Rien de prévu aujourd'hui.</p>{/if}
     <!-- Un changement que Google a refusé : dit une fois, il le ferme quand il l'a lu. -->
     {#each refusals() as r (r.id)}
@@ -256,6 +262,9 @@
         <button class="tool" onclick={() => (legend = !legend)} title="Les icônes" aria-label="Les icônes"><Icone k="palette" /></button>
       {/if}
       <button class="tool chev" onclick={() => fold(b.key)} aria-label={folded(b.key) ? 'Ouvrir' : 'Refermer'}>{folded(b.key) ? '▾' : '▴'}</button>
+      <!-- Ce qu'on ajoute ici va ici. -->
+      <Plus tip={b.key === 'today' ? 'Nouvelle tâche du jour' : 'Nouvelle tâche à terme'} color={b.color}
+        ink={b.key === 'today' ? 'var(--on-accent)' : '#fff'} onclick={() => (adding = b.key)} />
     </div>
     {#if !folded(b.key)}
     {#if legend && b.key === 'todo'}
@@ -421,6 +430,8 @@
     beforeSave={(t,n)=> !n || !pickedText || (!isDone(t) && archiveIdea(t,pickedText,ymd(now)))}
     done={(t, before) => said(`Fait : ${t.title}`, () => setCount(t, before))} />
 {/if}
+{#if adding === 'rappel'}<Rappel close={() => (adding = '')} done={said} />
+{:else if adding}<Saisie into={adding} close={() => (adding = '')} {said} {edit} />{/if}
 {#if past}<Historique close={() => (past = false)} />{/if}
 {#if shown}<Evenement event={shown} close={() => (shown = null)} {said} />{/if}
 {#if block}{#key block}<Bloc id={block.id} orig={block.orig} close={() => (block = null)} {said} />{/key}{/if}
@@ -451,6 +462,7 @@
   .top .tool { border: none; background: none; font-size: 16px; line-height: 1; padding: 6px 7px; border-radius: 8px; cursor: pointer; }
   .top .tool:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
   div.top .count { margin-right: 4px; }
+  div.top > .count { margin-left: auto; }
   .count { font-weight: 800; color: var(--sub); white-space: nowrap; }
   .vide { padding: 14px; color: var(--sub); margin: 0; }
   .row { display: flex; align-items: center; gap: 8px; padding: 4px 12px; border-top: 1px solid var(--line); }

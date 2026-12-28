@@ -1,7 +1,7 @@
 <script>
-  // La saisie rapide d'une tâche : ce qu'il y a à faire, son type, et où elle va. Ouverte par le petit
-  // plus du récap, elle sait déjà ce qu'on ajoute (`into`) : une éphémère ('e') choisit ses jours, une
-  // persistante ('p') sa boîte. Ouverte par le plus de
+  // La saisie rapide d'une tâche : ce qu'il y a à faire et son type. Ouverte par un « + », elle sait déjà
+  // où ça va (`into`) : 'today', 'todo' avec sa priorité, et depuis le récap une éphémère ('e') qui
+  // choisit ses jours, une persistante ('p') sa boîte. Ouverte par le plus de
   // l'historique (`doneOn`, un jour aaaa-mm-jj), elle note une tâche faite ce jour-là, avec son compte.
   // Comme sur le téléphone (AddTaskSheet, lib/ajout.dart).
   import Pastille from './Pastille.svelte';
@@ -13,7 +13,8 @@
   let { into = '', doneOn = null, close, said = () => {}, edit = () => {} } = $props();
   let text = $state('');
   let type = $state('video');
-  let box = $state('todo'); // 'today' | 'todo'
+  let box = $state(into === 'today' ? 'today' : 'todo');
+  const placed = into === 'today' || into === 'todo'; // sa boîte est déjà dite
   let prio = $state(0); // dans To do : P0, que le filtre montre d'office, sauf s'il en choisit une autre
   let days = $state([new Date(app.now).getDay() || 7]); // les jours où une éphémère revient
   let need = $state(false); // « Ajouter » pressé alors que rien n'est écrit
@@ -86,7 +87,7 @@
 <div class="veil" onclick={close} role="presentation"></div>
 <form class="card" onsubmit={(e) => { e.preventDefault(); add(false); }}>
   <h3><Icone k={past ? 'event_available' : 'add_task'} /> {past ? `Fait ${pastDay}`
-    : `${into === 'e' ? 'Nouvelle éphémère' : into === 'p' ? 'Nouvelle persistante' : 'Nouvelle tâche'}`}</h3>
+    : `${into === 'e' ? 'Nouvelle éphémère' : into === 'p' ? 'Nouvelle persistante' : into === 'today' ? 'Nouvelle tâche · Today' : into === 'todo' ? 'Nouvelle tâche · To do' : 'Nouvelle tâche'}`}</h3>
   <input class="text" class:need bind:this={field} use:focusNow bind:value={text} oninput={() => (need = false)}
     placeholder={need ? "Écris d'abord ta tâche ici" : 'Écris ta tâche ici'} />
   {#if into === 'e'}
@@ -97,10 +98,12 @@
       {/each}
     </div>
   {:else if !past}
-    <div class="seg">
-      <button type="button" class:on={box === 'today'} onclick={() => (box = 'today')}>Today</button>
-      <button type="button" class:on={box === 'todo'} onclick={() => (box = 'todo')}>To do</button>
-    </div>
+    {#if !placed}
+      <div class="seg">
+        <button type="button" class:on={box === 'today'} onclick={() => (box = 'today')}>Today</button>
+        <button type="button" class:on={box === 'todo'} onclick={() => (box = 'todo')}>To do</button>
+      </div>
+    {/if}
     {#if box === 'todo'}
       <div class="prios">
         {#each PRIO as name, i}

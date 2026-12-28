@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Le « + » des rappels : le même rond que dans l'appli (AddPlus, lib/ajout.dart). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp" android:height="30dp" android:viewportWidth="30" android:viewportHeight="30">
+    <path android:fillColor="#FF0D9488" android:pathData="M15,0a15,15 0 1 1 0,30a15,15 0 1 1 0,-30Z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.6" android:strokeLineCap="round"
+        android:pathData="M15,8.5V21.5M8.5,15H21.5" />
+</vector>

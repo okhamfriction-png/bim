@@ -57,6 +57,8 @@
   }
 </script>
 
+<svelte:window onkeydown={(k) => k.key === 'Escape' && close()} />
+
 <div class="veil" onclick={close} role="presentation"></div>
 <form class="card" onsubmit={save}>
   <h3><Icone k={g.look} c={g.color} /> {genre !== 'perso' ? g.name : event ? 'Rappel' : 'Nouveau rappel'}</h3>

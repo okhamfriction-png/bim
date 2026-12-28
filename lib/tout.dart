@@ -1,7 +1,7 @@
 import 'fiche.dart';
 // L'ordre du jour : ce qu'il y a à faire aujourd'hui, de haut en bas et en deux secondes.
 // 1. la date et l'agenda du jour, 2. Today puis To do, deux boîtes qui se referment, 3. la
-// santé, repliée sur la journée. On ajoute par le « + » à droite des quatre vues.
+// santé, repliée sur la journée. On ajoute par le « + » en haut à droite de chaque bloc.
 // Pas de blocs de priorité, pas de fiche : une tâche tient sur une ligne, et un appui la
 // déplie en lecture.
 import 'package:flutter/material.dart';
@@ -635,7 +635,10 @@ class _Agenda extends StatelessWidget {
     return Panel(
       margin: const EdgeInsets.fromLTRB(14, 4, 14, 8),
       header: PanelHead('Agenda du jour',
-          icon: Icons.schedule_rounded, color: p.accent, count: cap(longDate(now))),
+          icon: Icons.schedule_rounded,
+          color: p.accent,
+          count: shortDay(now),
+          trailing: AddPlus('Nouveau rappel', rappelColor, () => openReminder(context))),
       children: [
         if (lines.isEmpty && reminders.isEmpty)
           Padding(
@@ -765,7 +768,7 @@ class _Agenda extends StatelessWidget {
 /// 2. LES TÂCHES, en deux boîtes nettes. Today : ce qu'il y a à faire aujourd'hui. To do : ce
 /// qu'il y a à faire à terme, dans les priorités cochées par son filtre. Chacune se referme d'un
 /// appui sur son en-tête, et reste comme il l'a laissée. Les rappels sont dans l'agenda du jour ;
-/// on ajoute par le « + » à droite des quatre vues (ajout.dart), et tout ce qui est programmé se lit dans le récap
+/// on ajoute par le « + » au bout de chaque en-tête (ajout.dart), et tout ce qui est programmé se lit dans le récap
 /// (recap.dart).
 class _Journee extends StatelessWidget {
   const _Journee();
@@ -778,9 +781,7 @@ class _Journee extends StatelessWidget {
         // Ce qui reste à faire. Ce qui est coché s'en va : on le retrouve dans l'historique.
         final all = store.todayTasks().where((t) => t.meta['apercuIdees'] != true);
         final today = [for (final t in all) if (!Store.stays(t)) t];
-        final visible = [for (final priority in [0, 1, 2, 3]) for (final t in today)
-          if (t.prio == priority && store.todayPrios.contains(t.prio) &&
-              store.todayKinds.contains(t.repeats ? 1 : 0)) t];
+        final visible = store.seenToday(today);
         final later = [for (final t in all) if (Store.stays(t)) t];
         final shown = [for (final t in later) if (store.shownPrios.contains(t.prio)) t];
         return Column(children: [
@@ -859,6 +860,7 @@ class _Journee extends StatelessWidget {
                     icon: const Icon(Icons.lightbulb_rounded, color: Color(0xFFE9A217)),
                     onPressed: () => sheet(context, const Idees()),
                     padding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
                     constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                   ),
                 ?filter,
@@ -872,6 +874,9 @@ class _Journee extends StatelessWidget {
                 ),
                 Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
                     size: 24, color: p.sub),
+                // Ce qu'on ajoute ici va ici.
+                AddPlus(key == 'today' ? 'Nouvelle tâche du jour' : 'Nouvelle tâche à terme', color,
+                    () => sheet<void>(context, AddTaskSheet(into: key))),
               ])),
         ),
       ),

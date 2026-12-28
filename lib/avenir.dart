@@ -1,10 +1,11 @@
 // À venir : les jours qui viennent, un par un. On choisit un jour, on voit ce qui revient ce jour-là,
 // et on pose un thème sur chaque tâche : « lundi, le micro-trottoir sur ce sujet ». Le « + » ajoute au
-// jour une tâche qui n'y vient pas d'habitude, ou une tâche du To do. Le matin venu, tout est dans
+// jour choisi une tâche qui n'y vient pas d'habitude, ou une tâche du To do. Le matin venu, tout est dans
 // Today, avec son thème. Même section au bureau (bureau/src/lib/Avenir.svelte).
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'ajout.dart';
 import 'fiche.dart';
 import 'idees.dart';
 import 'models.dart';
@@ -113,11 +114,15 @@ class _AvenirState extends State<Avenir> {
               child: PanelHead('À venir',
                   icon: Icons.event_note_rounded,
                   color: _violet,
-                  trailing: SizedBox(
-                    height: 36,
-                    child: Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
                         size: 24, color: p.sub),
-                  )),
+                    AddPlus('Ajouter à ce jour', _violet, () {
+                      // Refermée, elle s'ouvre : on voit le jour où ça va.
+                      if (!open) store.toggleSection(fold);
+                      _ajouter(context);
+                    }),
+                  ])),
             ),
           ),
           children: [
@@ -149,20 +154,6 @@ class _AvenirState extends State<Avenir> {
                 ]),
               ),
               for (final t in tasks) _ligne(p, t),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Center(
-                  child: IconButton(
-                    tooltip: 'Ajouter à ce jour',
-                    onPressed: () => _ajouter(context),
-                    style: IconButton.styleFrom(
-                        fixedSize: const Size(40, 40),
-                        side: BorderSide(color: p.accent, width: 2),
-                        foregroundColor: p.accent),
-                    icon: const Icon(Icons.add_rounded, size: 22),
-                  ),
-                ),
-              ),
             ],
           ],
         );
@@ -245,7 +236,6 @@ class _AvenirState extends State<Avenir> {
   }
 
   Future<void> _ajouter(BuildContext context) async {
-    HapticFeedback.selectionClick();
     final d = day;
     final t = await sheet<Task>(context, AjoutJour(d));
     if (t == null || !context.mounted) return;

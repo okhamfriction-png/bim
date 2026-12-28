@@ -2,6 +2,7 @@ package com.okhamfriction.bim
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.os.Bundle
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -9,6 +10,23 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var picking: MethodChannel.Result? = null
+    private var plus: String? = null // « tache » ou « rappel », demandé par le widget
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Rouverte depuis les applis récentes, Android redonne l'ancienne demande : elle est déjà servie.
+        val old = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !old) asked(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        asked(intent)
+    }
+
+    private fun asked(intent: Intent) {
+        if (intent.action == BimWidget.PLUS) plus = intent.getStringExtra(BimWidget.PLUS)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -19,6 +37,11 @@ class MainActivity : FlutterActivity() {
                     "refresh" -> {
                         BimWidget.refresh(applicationContext)
                         result.success(null)
+                    }
+                    // Le « + » du widget qui vient d'ouvrir l'appli : dit une fois, puis oublié.
+                    "plus" -> {
+                        result.success(plus)
+                        plus = null
                     }
                     // Réglages du widget : null tant que rien n'a été enregistré côté Android.
                     "config" -> result.success(

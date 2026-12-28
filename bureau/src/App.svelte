@@ -10,10 +10,7 @@
   import Panier from './lib/Panier.svelte';
   import RangFete from './lib/RangFete.svelte';
   import Jour from './lib/Jour.svelte';
-  import Ajout from './lib/Ajout.svelte';
   import { appear } from './lib/motion.js';
-  import { typeColor } from './lib/types.js';
-  import { writable, colorOf } from './lib/google.svelte.js';
   import Recap from './lib/Recap.svelte';
   import Agenda from './lib/Agenda.svelte';
   import Settings from './lib/Settings.svelte';
@@ -32,10 +29,6 @@
   // Pas relié : c'est le bandeau en haut de page qui le dit et qui propose de relier.
   let settings = $state(false);
   let notice = $state('');
-  let adding = $state(false); // le choix du « + » est ouvert
-  let plus = $state(null);
-  // Le « + » prend les couleurs de ce qu'il ajoute : tâche, rappel, événement.
-  const plusBg = $derived(`linear-gradient(135deg, var(--accent), ${typeColor('rappel')}${writable().length ? `, ${colorOf(writable()[0].id)}` : ''})`);
   let recap = $state(null); // le récap ouvert : { first? }, la tâche dont la fiche s'ouvre d'emblée
   // Lien collé dans un onglet Bim déjà ouvert : seul le fragment change, la page ne se recharge pas.
   window.addEventListener('hashchange', () => {
@@ -167,7 +160,7 @@
   <main>
     {#if show('jour')}
       <section class="block" in:appear>
-        <Jour {said} />
+        <Jour {said} edit={(t) => (recap = { first: t })} />
       </section>
     {/if}
 
@@ -214,8 +207,7 @@
   </main>
 </div>
 
-<!-- Les quatre vues, puis le « + » : des icônes seules, qui survolent l'écran, comme sur le
-     téléphone. Ni barre ni libellé : le nom de chacune est dans son infobulle. -->
+<!-- Les quatre vues : des icônes seules, qui survolent l'écran, comme sur le téléphone. Ni barre ni libellé : le nom de chacune est dans son infobulle. -->
 <nav class="dock" aria-label="Vue affichée">
   <button class:on={view === 'jour'} onclick={() => focus('jour')} aria-label="Ordre du jour"
     title="Ordre du jour : l'agenda du jour, Today, To do, la santé">
@@ -230,13 +222,8 @@
   <button class:on={view === 'kpi'} onclick={() => focus('kpi')} aria-label="KPI" title="KPI : la semaine et les chiffres">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 7l-8.5 8.5-5-5L2 17" /><path d="M16 7h6v6" /></svg>
   </button>
-  <button class="add" class:open={adding} bind:this={plus} style="background: {plusBg}" onclick={() => (adding = !adding)}
-    aria-label={adding ? 'Fermer' : 'Ajouter'} aria-expanded={adding} title={adding ? 'Fermer' : 'Ajouter une tâche, un rappel, un événement'}>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-  </button>
 </nav>
 
-<Ajout {said} edit={(t) => (recap = { first: t })} anchor={plus} bind:menu={adding} />
 {#if recap}{#key recap}<Recap first={recap.first} close={() => (recap = null)} />{/key}{/if}
 {#if settings}<Settings close={() => (settings = false)} liaison={openLiaison} />{/if}
 {#if liaison}{#key liaison}<Liaison mode={liaison.mode} code={liaison.code} close={() => (liaison = null)} done={linked} />{/key}{/if}
@@ -289,11 +276,7 @@
   .dock button:hover { transform: translateY(-2px); }
   .dock button.on { background: var(--accent); color: var(--on-accent); transform: scale(1.06); }
   .dock svg { width: 24px; height: 24px; }
-  /* Le « + » : en couleur, il tourne en « × » quand le choix est ouvert. */
-  .dock .add { color: #fff; }
-  .dock .add svg { width: 28px; height: 28px; stroke-width: 2.6; transition: transform .32s cubic-bezier(.34, 1.56, .64, 1); }
-  .dock .add.open svg { transform: rotate(45deg); }
-  @media (prefers-reduced-motion: reduce) { .dock button, .dock .add svg { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .dock button { transition: none; } }
   .grow { flex: 1; }
   .toast {
     position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); z-index: 40; max-width: 80vw;

@@ -1,215 +1,51 @@
-// Ajouter : un « + » en couleur à droite des quatre vues. Touché, il ouvre au-dessus de lui une
-// icône pour une tâche, une pour un rappel, et une pour un événement Google quand le Mac a le droit
-// d'en écrire. Pas de mot dessus. Chacune ouvre sa saisie.
-import 'dart:ui' show ImageFilter;
-
+// Ajouter : un « + » en haut à droite de chaque bloc de l'ordre du jour. Il ajoute là où il est : dans
+// l'agenda un rappel, dans Today une tâche du jour, dans To do une tâche à terme, dans À venir une
+// tâche au jour choisi. Rien à choisir : la place du « + » dit déjà où ça va.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'evenement.dart';
-import 'google.dart';
 import 'models.dart';
-import 'rappels.dart';
 import 'store.dart';
 import 'tout.dart';
 import 'types.dart';
 import 'ui.dart';
 
-/// Les couleurs du « + » : celles de ce qu'il ajoute, tâche, rappel, événement.
-List<Color> addColors(Pal p) => [
-      p.accent,
-      typeColor('rappel'),
-      if (agendas.writable.isNotEmpty) agendas.colorOf('${agendas.writable.first['id']}'),
-    ];
-
-/// Le « + » en couleur, à droite des quatre vues. Il ouvre les trois icônes d'ajout au-dessus de lui.
-class AddDockButton extends StatelessWidget {
-  final double size;
-  const AddDockButton({this.size = 52, super.key});
+/// Le « + » d'un bloc, au bout de son en-tête : un rond de la couleur du bloc. Il reste là quand le bloc
+/// est refermé, et ne descend pas quand la liste s'allonge.
+class AddPlus extends StatelessWidget {
+  final String tip;
+  final Color color;
+  final VoidCallback onTap;
+  const AddPlus(this.tip, this.color, this.onTap, {super.key});
   @override
-  Widget build(BuildContext context) => Tooltip(
-        message: 'Ajouter',
-        child: Semantics(
-          button: true,
-          label: 'Ajouter',
-          child: _Plus(size: size, onTap: () => openAdd(context)),
+  Widget build(BuildContext context) => IconButton(
+        tooltip: tip,
+        onPressed: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+        style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+        icon: Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          // Sur le jaune, un « + » blanc ne se verrait pas.
+          child: Icon(Icons.add_rounded,
+              size: 22,
+              color: color.computeLuminance() > .4 ? Pal.of(context).onAccent : Colors.white),
         ),
       );
-}
-
-/// Le rond en dégradé, avec son « + » blanc qui tourne en « × » quand le choix est ouvert.
-class _Plus extends StatelessWidget {
-  final double size;
-  final VoidCallback onTap;
-  final Animation<double>? turn;
-  const _Plus({required this.size, required this.onTap, this.turn});
-  @override
-  Widget build(BuildContext context) {
-    final cols = addColors(Pal.of(context));
-    final icon = Icon(Icons.add_rounded, size: size * .58, color: Colors.white);
-    return Material(
-      shape: const CircleBorder(),
-      elevation: 7,
-      shadowColor: const Color(0x66000000),
-      clipBehavior: Clip.antiAlias,
-      child: Ink(
-        decoration: BoxDecoration(
-            gradient: LinearGradient(
-                begin: Alignment.topLeft, end: Alignment.bottomRight, colors: cols)),
-        child: InkWell(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onTap();
-          },
-          child: SizedBox(
-            width: size,
-            height: size,
-            child: Center(
-                child: turn == null
-                    ? icon
-                    : RotationTransition(
-                        turns: Tween(begin: 0.0, end: .125).animate(
-                            CurvedAnimation(parent: turn!, curve: Curves.easeOutBack)),
-                        child: icon)),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Ouvre le choix au-dessus du « + », puis la saisie de ce qu'il a touché.
-Future<void> openAdd(BuildContext context) async {
-  final box = context.findRenderObject() as RenderBox?;
-  if (box == null) return;
-  final at = box.localToGlobal(Offset.zero) & box.size;
-  final pick = await Navigator.of(context).push<String>(PageRouteBuilder(
-    opaque: false,
-    barrierDismissible: false,
-    transitionDuration: const Duration(milliseconds: 320),
-    reverseTransitionDuration: const Duration(milliseconds: 190),
-    pageBuilder: (_, anim, _) => _AddChoice(at: at, anim: anim),
-  ));
-  if (pick == null || !context.mounted) return;
-  switch (pick) {
-    case 'evenement':
-      openEvent(context);
-    case 'rappel':
-      openReminder(context);
-    default:
-      sheet(context, const AddTaskSheet());
-  }
-}
-
-class _AddChoice extends StatelessWidget {
-  final Rect at; // où est le « + » sur l'écran
-  final Animation<double> anim;
-  const _AddChoice({required this.at, required this.anim});
-  @override
-  Widget build(BuildContext context) {
-    final p = Pal.of(context);
-    final close = Navigator.of(context).pop;
-    final items = [
-      // Du plus proche du pouce au plus loin.
-      ('tache', 'Nouvelle tâche', Icons.add_task_rounded, p.accent),
-      ('rappel', 'Nouveau rappel', Icons.add_alert_rounded, typeColor('rappel')),
-      if (agendas.writable.isNotEmpty)
-        ('evenement', 'Nouvel événement', Icons.edit_calendar_rounded,
-            agendas.colorOf('${agendas.writable.first['id']}')),
-    ];
-    const size = 50.0, gap = 12.0;
-    final veil = CurvedAnimation(parent: anim, curve: Curves.easeOut);
-    return Stack(children: [
-      // Un voile léger et flou : l'écran reste là, juste en retrait. Le toucher referme.
-      Positioned.fill(
-        child: GestureDetector(
-          onTap: () => close(),
-          child: AnimatedBuilder(
-            animation: veil,
-            builder: (_, _) => BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 3 * veil.value, sigmaY: 3 * veil.value),
-              child: ColoredBox(color: Colors.black.withValues(alpha: .22 * veil.value)),
-            ),
-          ),
-        ),
-      ),
-      for (final (i, (key, tip, icon, color)) in items.indexed)
-        Positioned(
-          left: at.center.dx - size / 2,
-          top: at.top - (i + 1) * (size + gap) - 4,
-          child: _Rise(
-            anim: anim,
-            index: i,
-            from: (i + 1) * (size + gap) + 4 + (at.height - size) / 2,
-            child: Tooltip(
-              message: tip,
-              child: Semantics(
-                button: true,
-                label: tip,
-                child: Material(
-                  color: p.card,
-                  shape: CircleBorder(side: BorderSide(color: color, width: 2)),
-                  elevation: 7,
-                  shadowColor: const Color(0x66000000),
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      Navigator.of(context).pop(key);
-                    },
-                    child: SizedBox(
-                        width: size, height: size, child: Icon(icon, size: 24, color: color)),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      // Le « + » lui-même, devenu « × » : le retoucher referme.
-      Positioned.fromRect(
-        rect: at,
-        child: Tooltip(
-          message: 'Fermer',
-          child: _Plus(size: at.width, onTap: () => close(), turn: anim),
-        ),
-      ),
-    ]);
-  }
-}
-
-/// Une icône qui sort du « + » et monte à sa place, l'une après l'autre, avec un léger rebond.
-class _Rise extends StatelessWidget {
-  final Animation<double> anim;
-  final int index;
-  final double from; // la distance qui la sépare du « + »
-  final Widget child;
-  const _Rise({required this.anim, required this.index, required this.from, required this.child});
-  @override
-  Widget build(BuildContext context) {
-    final start = (index * .1).clamp(0.0, .4);
-    final move = CurvedAnimation(
-        parent: anim,
-        curve: Interval(start, (start + .7).clamp(0, 1), curve: Curves.easeOutBack),
-        reverseCurve: Curves.easeInCubic);
-    final fade = CurvedAnimation(parent: anim, curve: Interval(start, (start + .45).clamp(0, 1)));
-    return AnimatedBuilder(
-      animation: move,
-      builder: (_, c) => Transform.translate(
-        offset: Offset(0, from * (1 - move.value)),
-        child: Transform.scale(scale: .6 + .4 * move.value.clamp(0, 1.2), child: c),
-      ),
-      child: FadeTransition(opacity: fade, child: child),
-    );
-  }
 }
 
 /// La saisie rapide d'une tâche : ce qu'il y a à faire, son type, et dans quelle boîte elle va.
 /// « Tous les réglages » ouvre la fiche entière (retour, échéance, compte…) avec ce qui est écrit.
 ///
-/// Ouverte par le petit plus du récap, elle sait déjà ce qu'on ajoute (`into`) : une éphémère
-/// choisit ses jours, une persistante sa boîte.
+/// Ouverte par un « + », elle sait déjà ce qu'on ajoute (`into`) : une tâche du jour, une tâche du To do
+/// avec sa priorité, et depuis le récap une éphémère qui choisit ses jours, une persistante sa boîte.
 class AddTaskSheet extends StatefulWidget {
-  final String into; // 'e' : éphémère, 'p' : persistante, '' : depuis l'ordre du jour
+  final String into; // 'today', 'todo', 'e' : éphémère, 'p' : persistante, '' : on choisit sa boîte
   /// Un jour passé, depuis l'historique : la tâche est notée faite ce jour-là, avec son compte.
   final DateTime? doneOn;
   const AddTaskSheet({this.into = '', this.doneOn, super.key});
@@ -222,11 +58,12 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
   final focus = FocusNode();
   bool need = false; // « Ajouter » pressé alors que rien n'est écrit
   String type = 'video';
-  String box = 'todo'; // 'today' | 'todo'
+  late String box = widget.into == 'today' ? 'today' : 'todo';
   int prio = 0; // dans To do : P0, que le filtre montre d'office, sauf s'il en choisit une autre
   List<int> days = [DateTime.now().weekday]; // les jours où une éphémère revient
   int n = 1; // ce qu'elle a compté, pour une tâche faite un jour passé
   bool get repeats => widget.into == 'e';
+  bool get placed => widget.into == 'today' || widget.into == 'todo'; // sa boîte est déjà dite
   bool get past => widget.doneOn != null;
   bool get later => box == 'todo' && !repeats && !past; // elle va dans To do
 
@@ -299,7 +136,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
     );
     past ? store.addDone(t, widget.doneOn!, n) : store.add(t);
     // Depuis le récap ou l'historique, la ligne apparaît sous les yeux : rien à annoncer.
-    if (widget.into.isNotEmpty || past) return Navigator.pop(context);
+    if (repeats || widget.into == 'p' || past) return Navigator.pop(context);
     final says = ScaffoldMessenger.of(context);
     Navigator.pop(context);
     says
@@ -346,6 +183,8 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                     : switch (widget.into) {
                         'e' => 'Nouvelle éphémère',
                         'p' => 'Nouvelle persistante',
+                        'today' => 'Nouvelle tâche · Today',
+                        'todo' => 'Nouvelle tâche · To do',
                         _ => 'Nouvelle tâche',
                       },
                 style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
@@ -373,15 +212,15 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
               final l = days.contains(d) ? (days.toList()..remove(d)) : (days.toList()..add(d));
               if (l.isNotEmpty) setState(() => days = l..sort());
             }, indent: false)
-          else if (!past)
+          else if (!past && !placed)
             Segmented(const {'today': 'Today', 'todo': 'To do'}, box,
                 (v) => setState(() => box = v),
                 expand: true),
           if (later) ...[
-            const SizedBox(height: 10),
+            if (!placed) const SizedBox(height: 10),
             Center(child: PrioPicks(prio, (i) => setState(() => prio = i))),
           ],
-          if (!past) const SizedBox(height: 14),
+          if (!past && (later || !placed)) const SizedBox(height: 14),
           Row(children: [
             for (final k in typeOrder)
               Expanded(

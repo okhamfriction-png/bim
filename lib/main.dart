@@ -14,6 +14,7 @@ import 'liaison_code.dart';
 import 'notes.dart';
 import 'notes_screen.dart';
 import 'notifs.dart';
+import 'rappels.dart';
 import 'recap.dart';
 import 'screens.dart';
 import 'tout.dart';
@@ -142,7 +143,9 @@ class _ShellState extends State<Shell> {
         if (mounted) sheet(context, ReceiveLinkSheet(code: code));
       });
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) => fromWidget());
     _life = AppLifecycleListener(onResume: () {
+      fromWidget();
       store.loadWidgetConfig();
       store.sync();
       notes.sync();
@@ -152,6 +155,17 @@ class _ShellState extends State<Shell> {
       syncNotifs(store.reminders);
       consignes.refresh();
     });
+  }
+
+  /// Un « + » du widget a ouvert l'appli : la même saisie que le « + » du même bloc.
+  final Set<String> adding = {}; // la même saisie encore ouverte garde ce qu'il y écrivait
+  Future<void> fromWidget() async {
+    final what = await store.widgetPlus();
+    if (what == null || !mounted || !adding.add(what)) return;
+    setState(() => tab = 0);
+    await sheet<void>(
+        context, what == 'rappel' ? const ReminderSheet() : const AddTaskSheet(into: 'today'));
+    adding.remove(what);
   }
 
   @override
@@ -276,7 +290,7 @@ class _ShellState extends State<Shell> {
           const Positioned.fill(child: RangFete()),
           ]),
         ),
-        // Les quatre vues et le « + » : des icônes qui survolent l'écran, les mêmes qu'au bureau.
+        // Les quatre vues : des icônes qui survolent l'écran, les mêmes qu'au bureau.
         bottomNavigationBar: SafeArea(
           top: false,
           child: Padding(
@@ -295,7 +309,7 @@ class _ShellState extends State<Shell> {
   }
 }
 
-/// Les quatre vues de l'appli, chacune sur son rond, et le « + » qui ajoute.
+/// Les quatre vues de l'appli, chacune sur son rond.
 class _Dock extends StatelessWidget {
   final int index;
   final ValueChanged<int> onTap;
@@ -353,7 +367,6 @@ class _Dock extends StatelessWidget {
             ),
           ),
         ),
-      const Padding(padding: EdgeInsets.only(left: 16), child: AddDockButton()),
     ]);
   }
 }

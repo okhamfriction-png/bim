@@ -1,9 +1,10 @@
 <script>
   // À venir : les jours qui viennent, un par un. On choisit un jour, on voit ce qui revient ce jour-là,
-  // et on pose un thème sur chaque tâche. Le « + » ajoute au jour une tâche qui n'y vient pas d'habitude,
+  // et on pose un thème sur chaque tâche. Le « + » ajoute au jour choisi une tâche qui n'y vient pas d'habitude,
   // ou une tâche du To do. Le matin venu, tout est dans Today. Même section que lib/avenir.dart.
   import Icone from './Icone.svelte';
   import Pastille from './Pastille.svelte';
+  import Plus from './Plus.svelte';
   import Theme from './Theme.svelte';
   import Task from './Task.svelte';
   import VideoReglages from './VideoReglages.svelte';
@@ -43,9 +44,13 @@
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && (adding = false)} />
 <section class="card">
-  <button class="top" onclick={fold} aria-expanded={!folded} title={folded ? 'Ouvrir' : 'Refermer'}>
-    <b><Icone k="event_note" c="#8b5cf6" /> À venir</b><span>{folded ? '▾' : '▴'}</span>
-  </button>
+  <div class="top">
+    <button class="name" onclick={fold} aria-expanded={!folded} title={folded ? 'Ouvrir' : 'Refermer'}>
+      <b><Icone k="event_note" c="#8b5cf6" /> À venir</b><span>{folded ? '▾' : '▴'}</span>
+    </button>
+    <!-- Refermée, elle s'ouvre : on voit le jour où ça va. -->
+    <Plus tip="Ajouter à ce jour" color="#8b5cf6" onclick={() => { if (folded) fold(); adding = true; }} />
+  </div>
   {#if !folded}
     <div class="days">
       {#each { length: DAYS } as _, i}
@@ -77,7 +82,6 @@
         </div>
       {/if}
     {/each}
-    <button class="plus" onclick={() => (adding = true)} title="Ajouter à ce jour" aria-label="Ajouter à ce jour"><Icone k="add" /></button>
   {/if}
 </section>
 
@@ -104,7 +108,8 @@
 <style>
   .card { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--card); flex: none; padding: 10px 10px 13px 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, .04); }
   button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
-  .top { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 11px 15px 11px 14px; background: var(--soft); text-align: left; }
+  .top { display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 14px; background: var(--soft); }
+  .name { flex: 1; display: flex; justify-content: space-between; align-items: center; padding: 4px 7px 4px 0; text-align: left; }
   .days { display: flex; gap: 5px; padding: 9px 12px; overflow-x: auto; scrollbar-width: thin; border-top: 1px solid var(--line); }
   .days button { flex: none; width: 42px; padding: 6px 0 5px; display: flex; flex-direction: column; align-items: center; border: 1.5px solid var(--line); border-radius: 14px; }
   .days button.end { margin-right: 9px; }
@@ -125,8 +130,6 @@
   .line:hover .bulb { opacity: 1; }
   .fiche { padding: 2px 14px 12px; }
   .x { padding: 6px 10px; color: var(--sub); }
-  .plus { display: grid; place-items: center; width: 40px; height: 40px; margin: 9px auto; border-radius: 50%; border: 2px solid var(--accent); color: var(--accent); font-size: 18px; }
-  .plus:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
   .veil { position: fixed; inset: 0; z-index: 28; background: rgba(0, 0, 0, .35); }
   .panel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 29; width: min(520px, 94vw); max-height: 84vh; box-sizing: border-box;
            display: flex; flex-direction: column; padding: 14px 16px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; }

@@ -6,11 +6,16 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Typeface
+import android.os.Build
+import android.os.Bundle
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
+import android.util.SizeF
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
@@ -20,17 +25,64 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Widget d'écran d'accueil : le To do à gauche (4/6), l'agenda du jour à droite (2/6), la santé
- * d'hier en bas. Il montre la même chose que l'ordre du jour de l'appli : les points en pastille
- * verte, ce qui reste à faire.
+ * Widget d'écran d'accueil : les tâches à gauche (4/6), l'agenda du jour à droite (2/6), la santé
+ * d'hier en bas. Il montre la même chose que l'ordre du jour de l'appli, en plus court : les points en
+ * pastille verte, le nom de ce qui reste à faire. Il ne montre que les lignes qui tiennent entières dans
+ * sa hauteur, et compte les autres. Chaque moitié a son « + », comme dans l'appli.
  * Il lit le résumé que l'appli écrit dans ses préférences sous la clé « widget ».
  */
 class BimWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        for (id in ids) manager.updateAppWidget(id, build(context))
+        for (id in ids) show(context, manager, id)
+    }
+
+    /** Agrandi ou rétréci : le nombre de lignes suit. */
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
+        show(context, manager, id)
     }
 
     companion object {
+        /** Ce que demande un « + » du widget à l'appli : « tache » ou « rappel » (lu par MainActivity). */
+        const val PLUS = "com.okhamfriction.bim.PLUS"
+
+        private fun show(context: Context, manager: AppWidgetManager, id: Int) {
+            val o = manager.getAppWidgetOptions(id)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // Un pliable a plusieurs tailles, plié et déplié : une mise en page pour chacune.
+                @Suppress("DEPRECATION")
+                val sizes = o.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+                    ?.distinct()?.take(16)
+                if (!sizes.isNullOrEmpty()) {
+                    return manager.updateAppWidget(id, RemoteViews(sizes.associateWith { build(context, it.height) }))
+                }
+            }
+            val portrait = context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+            val h = o.getInt(
+                if (portrait) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
+            )
+            manager.updateAppWidget(id, build(context, h.toFloat()))
+        }
+
+        /**
+         * Combien de lignes tiennent entières dans [free] dp, et à quelle taille de texte. [cut] : la
+         * première ligne sous le trait (0 : pas de trait). Le texte se resserre un peu avant qu'on
+         * renonce à une ligne ; s'il en manque, la place de « + 2 » est gardée.
+         */
+        fun fit(free: Float, count: Int, cut: Int, scale: Float): Pair<Int, Float> {
+            fun cost(n: Int, sp: Float): Float =
+                n * (maxOf(sp * LINE * scale, ICON) + 8f) + (if (cut in 1 until n) 9f else 0f) +
+                    (if (n < count) 15f * LINE * scale else 0f)
+            for (sp in floatArrayOf(23f, 21f)) if (cost(count, sp) <= free) return count to sp
+            var n = count - 1
+            while (n > 1 && cost(n, 21f) > free) n--
+            return maxOf(n, 1) to 21f
+        }
+        /** La hauteur d'une ligne de texte, pour une taille de 1 ; une icône fait 28 dp. */
+        private const val LINE = 1.36f
+        private const val ICON = 28f
+        /** La ligne de santé, avec son trait. */
+        private const val HEALTH = 41f
+
         private val taskIds = intArrayOf(
             R.id.t1, R.id.t2, R.id.t3, R.id.t4, R.id.t5, R.id.t6, R.id.t7, R.id.t8, R.id.t9
         )
@@ -51,16 +103,25 @@ class BimWidget : AppWidgetProvider() {
         fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, BimWidget::class.java))
-            for (id in ids) manager.updateAppWidget(id, build(context))
+            for (id in ids) show(context, manager, id)
         }
 
-        private fun build(context: Context): RemoteViews {
+        /** L'appli, ouverte par un « + » du widget, sur la bonne saisie. */
+        private fun plus(context: Context, code: Int, what: String): PendingIntent = PendingIntent.getActivity(
+            context, code, Intent(context, MainActivity::class.java).setAction(PLUS).putExtra(PLUS, what),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        /** [height] : la hauteur du widget en dp ; 0 si le lanceur ne la dit pas. */
+        private fun build(context: Context, height: Float): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.bim_widget)
             val open = PendingIntent.getActivity(
                 context, 0, Intent(context, MainActivity::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.root, open)
+            views.setOnClickPendingIntent(R.id.plus_tache, plus(context, 1, "tache"))
+            views.setOnClickPendingIntent(R.id.plus_rappel, plus(context, 2, "rappel"))
 
             val raw = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
                 .getString("flutter.widget", null)
@@ -91,10 +152,10 @@ class BimWidget : AppWidgetProvider() {
                     }
             }.orEmpty()
             views.setTextViewText(R.id.series, medals.joinToString("   "))
-            views.setViewVisibility(R.id.series, if (medals.isEmpty()) View.GONE else View.VISIBLE)
+            views.setViewVisibility(R.id.series, View.VISIBLE) // même vide, elle pousse le « + » à droite
 
-            // Gauche : Today en entier, puis le To do, dont on ne voit que les priorités choisies
-            // (P0 d'office, comme dans l'appli). Ce qui est fait n'y est plus.
+            // Gauche : Today tel que son filtre le montre dans l'appli, puis le To do, dont on ne voit
+            // que les priorités choisies (P0 d'office). Ce qui est fait n'y est plus.
             val prios = WidgetPrefs.prios(context)
             val every = data?.optJSONArray("tasks")
             val tasks = ArrayList<JSONObject>()
@@ -104,8 +165,20 @@ class BimWidget : AppWidgetProvider() {
                     if (!t.optBoolean("stay") || t.optInt("p", 2) in prios) tasks.add(t)
                 }
             }
+            // La santé d'hier, en bas. Sur un widget trop bas pour elle, une tâche passe d'abord.
+            val eve = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }.time
+            // Ce qui reste aux tâches : sans les marges, l'en-tête, la santé, et un peu d'air.
+            val scale = context.resources.configuration.fontScale
+            val room = height - 14f - (maxOf(24f * LINE * scale + 6f, 40f) + 4f) - 3f
+            val health = data?.optJSONObject("sante")
+                ?.optJSONObject(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(eve))
+                ?.takeIf { height <= 0f || room - HEALTH >= ICON + 8f }
+            val free = if (health == null) room else room - HEALTH
+            val cutAt = tasks.indexOfFirst { it.optBoolean("stay") }
+            val (rows, sp) = if (height <= 0f) taskIds.size to 23f else fit(free, tasks.size, cutAt, scale)
+            val seen = minOf(rows, taskIds.size)
             for (i in taskIds.indices) {
-                val t = tasks.getOrNull(i)
+                val t = if (i < seen) tasks.getOrNull(i) else null
                 // Le trait, comme dans l'appli : au-dessus, ce qui est du jour ; en dessous, ce
                 // qui reste tant que ce n'est pas fait.
                 if (i > 0) {
@@ -125,14 +198,18 @@ class BimWidget : AppWidgetProvider() {
                     line.setSpan(ForegroundColorSpan(0xFF94A3B8.toInt()), line.length - n.length, line.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
                 views.setTextViewText(taskIds[i], line)
+                views.setTextViewTextSize(taskIds[i], TypedValue.COMPLEX_UNIT_SP, sp)
                 views.setViewVisibility(taskIds[i], View.VISIBLE)
             }
+            val more = tasks.size - seen
+            views.setTextViewText(R.id.more, "+ $more")
+            views.setViewVisibility(R.id.more, if (more > 0) View.VISIBLE else View.GONE)
             if (data == null || tasks.isEmpty()) {
                 views.setTextViewCompoundDrawablesRelative(taskIds[0], 0, 0, 0, 0)
                 views.setTextViewText(taskIds[0], when {
                     data == null -> "Ouvre Bim pour remplir le widget"
                     // Il reste des tâches, mais dans des priorités qu'on ne montre pas.
-                    (every?.length() ?: 0) > 0 -> "✅  Rien en ${prios.joinToString(", ") { "P$it" }}"
+                    (every?.length() ?: 0) > 0 || data.optBoolean("hid") -> "✅  Rien en ${prios.joinToString(", ") { "P$it" }}"
                     else -> "✅  Tout est fait"
                 })
                 views.setViewVisibility(taskIds[0], View.VISIBLE)
@@ -189,9 +266,6 @@ class BimWidget : AppWidgetProvider() {
 
             // En bas : la santé d'hier, case par case. Deux coches pour deux paniers, une pour un,
             // une croix rouge pour ce qui n'a pas été tenu.
-            val eve = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }.time
-            val health = data?.optJSONObject("sante")
-                ?.optJSONObject(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(eve))
             if (health == null) {
                 views.setViewVisibility(R.id.sante, View.GONE)
                 views.setViewVisibility(R.id.sante_line, View.GONE)

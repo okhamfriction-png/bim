@@ -163,6 +163,7 @@ void main() {
   test('le widget reçoit la priorité lue, et ne montre que P0 du To do', () async {
     add('Vieille P4', 4);
     add('Aujourd\'hui', 2, pickedOn: ymd(DateTime.now()));
+    store.setTodayFilter({0, 1, 2}, {0, 1});
     await store.feedWidget();
     final prefs = await SharedPreferences.getInstance();
     final l = jsonDecode(prefs.getString('widget')!)['tasks'] as List;

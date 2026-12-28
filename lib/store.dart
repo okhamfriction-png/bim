@@ -15,6 +15,7 @@ import 'notifs.dart';
 import 'series.dart';
 import 'themes.dart';
 import 'types.dart';
+import 'widget.dart';
 
 final store = Store();
 
@@ -66,8 +67,15 @@ class Store extends ChangeNotifier {
     _prefs.setStringList('todayPrios', priorities.map((p) => '$p').toList());
     _prefs.setStringList('todayKinds', kinds.map((p) => '$p').toList());
     notifyListeners();
+    feedWidget(); // il montre la même chose
   }
 
+  /// Ce que Today montre, d'après son filtre : les P0 d'abord. L'écran et le widget lisent la même liste.
+  List<Task> seenToday(List<Task> today) => [
+        for (final p in [0, 1, 2, 3])
+          for (final t in today)
+            if (t.prio == p && todayPrios.contains(p) && todayKinds.contains(t.repeats ? 1 : 0)) t,
+      ];
 
   void togglePrio(int p) {
     shownPrios.contains(p) ? shownPrios.remove(p) : shownPrios.add(p);
@@ -174,6 +182,17 @@ class Store extends ChangeNotifier {
   }
 
   static const _widgetChannel = MethodChannel('bim/widget');
+
+  /// Le « + » du widget qui vient d'ouvrir l'appli : « tache » ou « rappel ». Lu une seule fois ; null
+  /// quand l'appli s'est ouverte autrement.
+  Future<String?> widgetPlus() async {
+    if (kIsWeb) return null;
+    try {
+      return await _widgetChannel.invokeMethod<String>('plus');
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<void> _pushWidgetConfig() async {
     try {
@@ -1054,10 +1073,14 @@ class Store extends ChangeNotifier {
   Future<void> feedWidget() async {
     if (kIsWeb) return;
     String h(int m) => m % 60 == 0 ? '${m ~/ 60} h' : '${m ~/ 60} h ${(m % 60).toString().padLeft(2, '0')}';
-    // Ce qui reste à faire, comme sur l'ordre du jour : le widget filtre ensuite les
-    // priorités choisies.
-    final q = todayTasks();
+    // Ce qui reste à faire, comme sur l'ordre du jour : Today avec son filtre, puis le To do, dont le
+    // widget ne garde que les priorités choisies dans ses réglages.
+    final all = todayTasks().where((t) => t.meta['apercuIdees'] != true);
+    final today = [for (final t in all) if (!stays(t)) t];
+    final seen = seenToday(today);
+    final q = [...seen, for (final t in all) if (stays(t)) t].take(40).toList();
     final now = DateTime.now();
+    final noms = nomsWidget(q, now, tasks);
     final days = <String, dynamic>{};
     for (var i = 0; i < 14; i++) {
       final d = DateTime(now.year, now.month, now.day + i);
@@ -1075,20 +1098,22 @@ class Store extends ChangeNotifier {
       days[ymd(d)] = {
         'week': schedule.nameOf(w),
         'kids': schedule.nameOf(w).toLowerCase().contains('avec'),
-        'lines': [for (final l in lines) {'h': l.$1 < 0 ? 'Journée' : h(l.$1), 'end': l.$2, 'l': l.$3, 'i': l.$4}],
+        'lines': [for (final l in lines) {'h': l.$1 < 0 ? 'Journée' : h(l.$1), 'end': l.$2, 'l': sansEmoji(l.$3), 'i': l.$4}],
       };
     }
     await _prefs.setString(
         'widget',
         jsonEncode({
           'count': q.length,
+          // Today a des tâches que son filtre cache : « Tout est fait » serait faux.
+          if (seen.length < today.length) 'hid': true,
           // Les points de la semaine : un chiffre, sans cible ni rythme.
           'pts': valueWeek,
           'tasks': [
-            for (final t in q.take(40))
+            for (final (i, t) in q.indexed)
               {
                 'p': t.prio,
-                't': [titreDuJour(t, now, tasks), if (t.repeats && t.themesOn(now).isNotEmpty) t.themeDit(now)].join(' · '),
+                't': noms[i],
                 'c': t.cat,
                 'k': t.kindOf,
                 'call': t.call,
@@ -1096,7 +1121,7 @@ class Store extends ChangeNotifier {
                 if (t.fromPublier && t.nextSub != null) 'n': t.nextSub!.title, // l'étape en cours
                 if (stays(t)) 'stay': true, // To do : sous le trait, Today au-dessus
                 // Le compte du jour d'une tâche qui compte : « 1/15 », « 2/4 ».
-                if (t.counts)
+                if (t.counts && (t.countGoal > 0 || t.countOn(now) > 0))
                   'n': '${t.countOn(now)}${t.countGoal > 0 ? '/${t.countGoal}' : ''}',
               }
           ],
