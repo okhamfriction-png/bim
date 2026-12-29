@@ -73,4 +73,5 @@ export function setThemes(t, d, texts) {
   const { themes, ...meta } = t.meta ?? {};
   const kept = Object.keys(all).filter((k) => all[k].length).sort();
   t.meta = kept.length ? { ...meta, themes: Object.fromEntries(kept.map((k) => [k, all[k]])) } : meta;
+  if (l.length && t.meta.sauf?.includes(day)) t.meta.sauf = t.meta.sauf.filter((x) => x !== day);
 }

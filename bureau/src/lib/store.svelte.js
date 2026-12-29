@@ -235,9 +235,14 @@ const repeatFrom = (t) => dateOf(t.meta?.depuis ?? ymd(new Date(t.createdAt ?? a
 export const doneDays = (t) => (Array.isArray(t.meta?.faits) ? t.meta.faits : []);
 const JOURS = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
 
+/** Les jours où il a dit « pas aujourd'hui » : elle n'y est ni attendue, ni ratée. */
+const skipped = (t) => (Array.isArray(t.meta?.sauf) ? t.meta.sauf : []);
+export const skippedOn = (t, d) => skipped(t).includes(ymd(d));
+
 /** Cette tâche est-elle attendue ce jour-là ? */
 export function dueOn(t, d) {
   if (!repeats(t)) return false;
+  if (skippedOn(t, d) && !doneDay(t, d)) return false;
   // Un thème choisi pour ce jour-là la fait venir, même hors de ses jours (themes.js).
   if (themesSet(t, d).length) return true;
   const from = repeatFrom(t);
@@ -530,7 +535,7 @@ export function todayTasks(day = new Date(app.now), keep = null) {
   for (const t of app.doc.tasks) {
     if (t.deleted) continue;
     if (repeats(t)) {
-      if ((dueOn(t, day) || t.id === keep) && !isDone(t, day)) rep.push(t);
+      if (((dueOn(t, day) && !skippedOn(t, day)) || t.id === keep) && !isDone(t, day)) rep.push(t);
       continue;
     }
     if (isOpen(t)) back.push(t);
@@ -592,7 +597,7 @@ export function nextDue(t) {
   const n = new Date(app.now);
   for (let i = 0; i <= 366; i++) {
     const d = new Date(n.getFullYear(), n.getMonth(), n.getDate() + i);
-    if (dueOn(t, d) && !(i === 0 && isDone(t, n))) return d;
+    if (dueOn(t, d) && !skippedOn(t, d) && !(i === 0 && isDone(t, n))) return d;
   }
   return null;
 }
@@ -666,6 +671,29 @@ export function toggleToday(t) {
   const today = ymd(new Date(app.now));
   t.pickedOn = t.pickedOn === today ? null : today;
   touch(t);
+}
+
+/** Peut-elle quitter Today sans disparaître ? Un appel ou une échéance du jour, non. */
+export const canSkip = (t) => repeats(t) || (pickedToday(t) && !t.call && !pressing(t));
+
+/** « Pas aujourd'hui » : ce qui revient saute ce jour et reviendra au prochain ; une tâche posée dans la
+ *  journée retourne dans To do. Rend de quoi revenir en arrière. */
+export function skipToday(t) {
+  const day = ymd(new Date(app.now));
+  if (!repeats(t)) {
+    const was = t.pickedOn;
+    t.pickedOn = null;
+    touch(t);
+    return () => { t.pickedOn = was; touch(t); };
+  }
+  t.meta = { ...t.meta, sauf: [...new Set([...skipped(t), day])].sort() };
+  touch(t);
+  return () => {
+    const { sauf, ...meta } = t.meta;
+    const l = (sauf ?? []).filter((x) => x !== day);
+    t.meta = l.length ? { ...meta, sauf: l } : meta;
+    touch(t);
+  };
 }
 
 /** Une tâche faite un jour passé, notée après coup depuis l'historique : faite ce jour-là, avec ce

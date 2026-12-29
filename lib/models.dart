@@ -441,10 +441,15 @@ class Task {
   List<String> get doneDays =>
       [for (final d in (meta['faits'] as List?) ?? const []) '$d'];
 
+  /// Les jours où il a dit « pas aujourd'hui » (aaaa-mm-jj) : elle n'y est ni attendue, ni ratée.
+  List<String> get skipped => [for (final d in (meta['sauf'] as List?) ?? const []) '$d'];
+  bool skippedOn(DateTime d) => skipped.contains(ymd(d));
+
   /// Est-elle attendue ce jour-là ? `kids` dit si la semaine est une semaine avec les
   /// enfants : certaines tâches s'arrêtent alors le vendredi, d'autres ne viennent pas du tout.
   /// Un thème choisi pour ce jour-là la fait venir, même hors de ses jours (themes.dart).
   bool dueOn(DateTime d, {bool kids = false}) {
+    if (skippedOn(d) && !doneDay(d)) return false;
     if (repeats && themesPoses(d).isNotEmpty) return true;
     switch (repeat) {
       case 'jours':

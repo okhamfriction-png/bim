@@ -1331,7 +1331,8 @@ class _TaskLineState extends State<TaskLine> {
                         fontWeight: FontWeight.w900,
                         color: done ? const Color(0xFF16A34A) : p.sub)),
               ),
-            if (t.repeats)
+            // Ouverte, son rythme et sa priorité se lisent juste dessous : la place va à la corbeille.
+            if (t.repeats && !open)
               Padding(
                 padding: const EdgeInsets.only(left: 6),
                 child: Icon(Icons.autorenew_rounded,
@@ -1350,7 +1351,9 @@ class _TaskLineState extends State<TaskLine> {
                 padding: const EdgeInsets.only(left: 6),
                 child: Icon(Icons.priority_high_rounded, size: 18, color: prioColors[0]),
               ),
-            if (widget.showPrio)
+            if (open)
+              TaskBin(t)
+            else if (widget.showPrio)
               Padding(padding: const EdgeInsets.only(left: 8), child: PrioChip(t.prio)),
           ]),
         ),
@@ -1574,6 +1577,51 @@ class _TaskLineState extends State<TaskLine> {
           ]),
         ),
     ]);
+  }
+}
+
+/// La corbeille, à droite d'une tâche ouverte : pas aujourd'hui, ou plus du tout. Deux gestes
+/// plutôt qu'un : refermer la tâche d'un appui au même endroit ne doit rien supprimer.
+class TaskBin extends StatelessWidget {
+  final Task task;
+  const TaskBin(this.task, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final t = task;
+    PopupMenuItem<bool> choice(bool gone, IconData icon, String label, Color c) => PopupMenuItem(
+        value: gone,
+        child: Row(children: [
+          Icon(icon, size: 20, color: c),
+          const SizedBox(width: 12),
+          Text(label, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: c)),
+        ]));
+    return PopupMenuButton<bool>(
+      tooltip: 'Supprimer',
+      position: PopupMenuPosition.under,
+      color: p.card,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14), side: BorderSide(color: p.line)),
+      padding: EdgeInsets.zero,
+      style: const ButtonStyle(visualDensity: VisualDensity.compact),
+      icon: Icon(Icons.delete_outline_rounded, size: 22, color: p.sub),
+      itemBuilder: (_) => [
+        if (store.canSkip(t)) choice(false, Icons.event_busy_rounded, 'Pas aujourd\'hui', p.ink),
+        choice(true, Icons.delete_outline_rounded, t.repeats ? 'Supprimer pour de bon' : 'Supprimer',
+            prioColors[0]),
+      ],
+      onSelected: (gone) {
+        HapticFeedback.mediumImpact();
+        // La ligne s'en va : on garde de quoi le dire après.
+        final says = ScaffoldMessenger.of(context);
+        if (gone) {
+          store.remove(t);
+          sayUndo(says, 'Supprimée : ${t.title}', () => store.putBack(t));
+        } else {
+          sayUndo(says, 'Pas aujourd\'hui : ${t.title}', store.skipToday(t));
+        }
+      },
+    );
   }
 }
 

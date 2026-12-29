@@ -696,6 +696,8 @@ def poser_themes(t, jour, themes):
                 if k != jour and k >= datetime.date.today().isoformat():
                     tous[k] = [y for y in tous[k] if y != x]
     tous[jour] = l
+    if l and jour in (meta.get("sauf") or []):  # « pas aujourd'hui », puis un thème : elle revient
+        meta["sauf"] = [d for d in meta["sauf"] if d != jour]
     tous = {k: tous[k] for k in sorted(tous) if tous[k]}
     if tous:
         meta["themes"] = tous

@@ -90,3 +90,24 @@ test('un jour à venir : ce qui revient, ce qui y est posé, ce qui échoit', ()
   S.putOn(b, null);
   assert.equal(S.prepared(dans(3)), false);
 });
+test('pas aujourd’hui : elle saute ce jour, revient demain, et ne compte pas comme ratée', () => {
+  const [t] = pose(tache('Maxime'));
+  const noms = (d) => S.todayTasks(d).map((x) => x.title);
+  const undo = S.skipToday(t);
+  assert.deepEqual([noms(now), noms(dans(1))], [[], ['Maxime']]);
+  assert.deepEqual([S.ymd(S.nextDue(t)), S.record(t, now, dans(1)).due], [S.ymd(dans(1)), 0]);
+  undo();
+  assert.deepEqual([noms(now), 'sauf' in t.meta], [['Maxime'], false]);
+  S.skipToday(t);
+  S.planThemes(t, now, ['Courage']); // un thème choisi après coup la fait revenir
+  assert.deepEqual(noms(now), ['Maxime']);
+});
+test('une tâche du jour retourne dans To do ; un appel ne peut que se supprimer', () => {
+  const seule = (title, more) => ({ id: 's' + ident++, title, status: 'todo', priority: 0, rank: ident, createdAt: 0, meta: {}, ...more });
+  const [a, b, c] = pose(seule('Virement', { pickedOn: S.ymd(now) }), seule('Appeler', { pickedOn: S.ymd(now), call: true }), seule('Domaine'));
+  assert.deepEqual([a, b, c].map(S.canSkip), [true, false, false]);
+  const undo = S.skipToday(a);
+  assert.deepEqual([S.pickedToday(a), S.stays(a)], [false, true]);
+  undo();
+  assert.equal(S.pickedToday(a), true);
+});

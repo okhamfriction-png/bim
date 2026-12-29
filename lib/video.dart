@@ -95,7 +95,9 @@ class _VideoLineState extends State<VideoLine> {
                       style: TextStyle(fontSize: 12.5, height: 1.3, color: p.sub)),
               ]),
             ),
-            if (widget.showPrio)
+            if (open)
+              TaskBin(t)
+            else if (widget.showPrio)
               Padding(padding: const EdgeInsets.only(left: 8), child: PrioChip(t.prio)),
           ]),
         ),

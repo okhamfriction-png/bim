@@ -7,6 +7,7 @@
   import { taskColor } from './types.js';
   import Pastille from './Pastille.svelte';
   import Icone from './Icone.svelte';
+  import Corbeille from './Corbeille.svelte';
   import VideoReglages from './VideoReglages.svelte';
   let lecteur = $state();
   const titres = new Set(['COLD OPEN','HOOK','LE CHAT DANS LE FOUR','ET','MAIS','DONC','MAIS / DONC','TRANSMISSION','RÉSOLUTION','SIGNATURE','JEU THÉÂTRAL',"TEXTE À L'ÉCRAN",'ACCROCHE','CORPS','CHUTE']);
@@ -31,8 +32,9 @@
   <button class="line" onclick={flip} aria-expanded={open}>
     <Pastille {t} />
     <span class="names"><b class:full={open}>{t.title}</b>{#if !open && next}<small>{next.title}</small>{/if}</span>
-    <span class="p" class:p0={prioOf(t) === 0} style="--c: var(--p{prioOf(t)})">{PRIO[prioOf(t)]}</span>
+    {#if !open}<span class="p" class:p0={prioOf(t) === 0} style="--c: var(--p{prioOf(t)})">{PRIO[prioOf(t)]}</span>{/if}
   </button>
+  {#if open}<Corbeille {t} {said} />{/if}
 </div>
 {#if open}
   <div class="body" style="--c: {color}">

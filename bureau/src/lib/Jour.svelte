@@ -33,6 +33,7 @@
   import Sante7 from './Sante7.svelte';
   import Bloc from './Bloc.svelte';
   import Plus from './Plus.svelte';
+  import Corbeille from './Corbeille.svelte';
   import Rappel from './Rappel.svelte';
   import Saisie from './Saisie.svelte';
 
@@ -301,11 +302,13 @@
             </span>
           {/if}
           {#if counts(t)}<span class="when">{countOn(t, now)}{countGoal(t) ? `/${countGoal(t)}` : ''}</span>{/if}
-          {#if repeats(t)}<span class="when" title="Elle revient {repeatLabel(t)}"><Icone k="autorenew" /></span>{/if}
+          <!-- Ouverte, son rythme et sa priorité se lisent juste dessous : la place va à la corbeille. -->
+          {#if repeats(t) && open !== t.id}<span class="when" title="Elle revient {repeatLabel(t)}"><Icone k="autorenew" /></span>{/if}
           {#if (t.subs ?? []).length && !counts(t)}<span class="when">{subsDoneOn(t, now)}/{(t.subs ?? []).length}</span>{/if}
           <!-- Plusieurs priorités à la fois : chaque ligne dit la sienne. -->
-          <span class="p" class:p0={prioOf(t) === 0} style="--c: var(--p{prioOf(t)})">{PRIO[prioOf(t)]}</span>
+          {#if open !== t.id}<span class="p" class:p0={prioOf(t) === 0} style="--c: var(--p{prioOf(t)})">{PRIO[prioOf(t)]}</span>{/if}
         </button>
+        {#if open === t.id}<Corbeille {t} {said} />{/if}
       </div>
       {#if open === t.id && editing === t.id}
         <!-- Sa fiche : titre, type, sous-tâches, rythme, compte, points. -->

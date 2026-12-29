@@ -120,6 +120,7 @@ extension Themes on Task {
       }
     }
     m[jour] = l;
+    if (l.isNotEmpty && skipped.contains(jour)) meta['sauf'] = skipped.toList()..remove(jour);
     m.removeWhere((_, v) => v.isEmpty);
     if (m.isEmpty) {
       meta.remove('themes');

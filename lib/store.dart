@@ -544,7 +544,7 @@ class Store extends ChangeNotifier {
     for (final t in tasks) {
       if (t.deleted) continue;
       if (t.repeats) {
-        if (t.dueOn(d, kids: kidsOn(d)) && !isDone(t, d)) rep.add(t);
+        if (t.dueOn(d, kids: kidsOn(d)) && !t.skippedOn(d) && !isDone(t, d)) rep.add(t);
         continue;
       }
       if (t.open) back.add(t);
@@ -583,7 +583,7 @@ class Store extends ChangeNotifier {
     final n = DateTime.now();
     for (var i = 0; i <= 366; i++) {
       final d = DateTime(n.year, n.month, n.day + i);
-      if (t.dueOn(d, kids: kidsOn(d)) && !(i == 0 && isDone(t, d))) return d;
+      if (t.dueOn(d, kids: kidsOn(d)) && !t.skippedOn(d) && !(i == 0 && isDone(t, d))) return d;
     }
     return null;
   }
@@ -645,6 +645,31 @@ class Store extends ChangeNotifier {
     final today = ymd(DateTime.now());
     t.pickedOn = t.pickedOn == today ? null : today;
     touch(t);
+  }
+
+  /// Peut-elle quitter Today sans disparaître ? Un appel ou une échéance du jour, non.
+  bool canSkip(Task t) => t.repeats || (t.pickedToday && !t.call && !pressing(t));
+
+  /// « Pas aujourd'hui » : ce qui revient saute ce jour et reviendra au prochain ; une tâche posée
+  /// dans la journée retourne dans To do. Rend de quoi revenir en arrière.
+  VoidCallback skipToday(Task t) {
+    final day = ymd(DateTime.now());
+    if (!t.repeats) {
+      final was = t.pickedOn;
+      t.pickedOn = null;
+      touch(t);
+      return () {
+        t.pickedOn = was;
+        touch(t);
+      };
+    }
+    t.meta['sauf'] = {...t.skipped, day}.toList()..sort();
+    touch(t);
+    return () {
+      final l = t.skipped..remove(day);
+      l.isEmpty ? t.meta.remove('sauf') : t.meta['sauf'] = l;
+      touch(t);
+    };
   }
 
   /// Une tâche faite un jour passé, notée après coup depuis l'historique : faite ce jour-là, avec
