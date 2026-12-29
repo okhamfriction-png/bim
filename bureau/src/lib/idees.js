@@ -71,7 +71,9 @@ export function advance(t, day, before, done) {
 export function instructions(t) {
   const legacy = new Set(ideas(t).map(i => '💡 '+i.texte));
   const note = t.note ?? '';
-  return (faceCam(t) ? note.replace('Saisis le nombre de prises tournées. Une seule idée avance, même avec plusieurs prises.', 'Coche les vidéos réalisées. Une vidéo = un point.') : note).split('\n').filter(l => !legacy.has(l)).join('\n').trim();
+  return (faceCam(t) ? note.replace('Saisis le nombre de prises tournées. Une seule idée avance, même avec plusieurs prises.', 'Coche les vidéos réalisées. Une vidéo = un point.') : note).split('\n')
+    // « Maison · Étendre le linge » sous « Étendre le linge » : le titre le dit déjà.
+    .filter(l => !legacy.has(l) && l.split(' · ').at(-1).trim() !== t.title).join('\n').trim();
 }
 
 export function ideaTitle(i) {

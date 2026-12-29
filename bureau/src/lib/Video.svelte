@@ -2,7 +2,7 @@
   // Une vidéo de Publier. Ses étapes, son titre et son texte se règlent là-bas : ici on lit où elle en
   // est, et c'est tout. Fermée : son format, son titre, l'étape en cours. Dépliée : une ligne sur
   // l'idée, et les étapes ; un clic sur l'une d'elles ouvre Publier. Même ligne que lib/video.dart.
-  import { PRIO, prioOf } from './store.svelte.js';
+  import { app, ymd, dateOf, PRIO, prioOf } from './store.svelte.js';
   import { PUBLIER, videoOf, nextStep } from './video.js';
   import { taskColor } from './types.js';
   import Pastille from './Pastille.svelte';
@@ -17,6 +17,9 @@
   }));
   let { t, open, flip, said } = $props();
   let script = $state(false);
+  // Posée un jour à venir, elle attend dans To do : son jour se lit sur sa ligne.
+  const short = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+  const cap = (x) => x[0].toUpperCase() + x.slice(1);
   let tuning = $state(false);
   const steps = $derived(t.subs ?? []);
   const next = $derived(nextStep(t));
@@ -32,6 +35,7 @@
   <button class="line" onclick={flip} aria-expanded={open}>
     <Pastille {t} />
     <span class="names"><b class:full={open}>{t.title}</b>{#if !open && next}<small>{next.title}</small>{/if}</span>
+    {#if t.pickedOn > ymd(new Date(app.now))}<span class="when">{cap(short.format(dateOf(t.pickedOn)))}</span>{/if}
     {#if !open}<span class="p" class:p0={prioOf(t) === 0} style="--c: var(--p{prioOf(t)})">{PRIO[prioOf(t)]}</span>{/if}
   </button>
   {#if open}<Corbeille {t} {said} />{/if}
@@ -103,6 +107,7 @@
   .p { font-size: 12px; font-weight: 900; padding: 2px 8px; border-radius: 6px; flex: none;
        color: color-mix(in srgb, var(--c) 55%, var(--ink)); background: color-mix(in srgb, var(--c) 18%, transparent); }
   .p.p0 { color: #fff; background: var(--c); }
+  .when { font-size: 12.5px; font-weight: 800; color: var(--sub); white-space: nowrap; }
   .body { padding: 2px 14px 12px 52px; }
   .sous { margin: 0 0 6px; font-size: 13.5px; line-height: 1.4; color: var(--sub); }
   .steps { display: flex; align-items: flex-end; }

@@ -12,8 +12,8 @@
   import { app, saveUi, ymd, addDays, dateOf, repeats, plannedOn, prepared, putOn, kidsWeek, weekName, PRIO, prioOf, runs, isOpen } from './store.svelte.js';
   import { dailyTitle } from './idees.js';
   import { themeSay } from './themes.js';
+  import { daysAhead } from './calendrier.js';
 
-  const DAYS = 28; // combien de jours on prépare d'avance
   const LETTERS = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
   const long = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const cap = (x) => x[0].toUpperCase() + x.slice(1);
@@ -53,7 +53,7 @@
   </div>
   {#if !folded}
     <div class="days">
-      {#each { length: DAYS } as _, i}
+      {#each { length: daysAhead(new Date(app.now)) } as _, i}
         {@const d = addDays(tomorrow, i)}
         <button class:on={ymd(d) === key} class:end={d.getDay() === 0} aria-pressed={ymd(d) === key} aria-label={cap(long.format(d))}
           title={cap(long.format(d))} onclick={() => (picked = ymd(d))}>

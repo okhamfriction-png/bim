@@ -274,11 +274,12 @@ void sayUndo(ScaffoldMessengerState says, String text, VoidCallback undo) => say
 class PrioPicks extends StatelessWidget {
   final int prio;
   final ValueChanged<int> onChanged;
-  const PrioPicks(this.prio, this.onChanged, {super.key});
+  final bool tight; // dans une tâche ouverte : la place d'à côté va à ses icônes
+  const PrioPicks(this.prio, this.onChanged, {this.tight = false, super.key});
   @override
-  Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 8, children: [
+  Widget build(BuildContext context) => Wrap(spacing: tight ? 6 : 8, runSpacing: 8, children: [
         for (var i = 0; i < prioNames.length; i++)
-          Pick(prioNames[i], prio == i, () => onChanged(i), color: prioColors[i]),
+          Pick(prioNames[i], prio == i, () => onChanged(i), color: prioColors[i], side: tight ? 10 : 14),
       ]);
 }
 
@@ -358,7 +359,8 @@ class Pick extends StatelessWidget {
   final Color? color;
   final IconData? icon;
   final VoidCallback onTap;
-  const Pick(this.label, this.on, this.onTap, {this.color, this.icon, super.key});
+  final double side; // l'air de chaque côté du nom
+  const Pick(this.label, this.on, this.onTap, {this.color, this.icon, this.side = 14, super.key});
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
@@ -367,7 +369,7 @@ class Pick extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        padding: EdgeInsets.symmetric(horizontal: side, vertical: 9),
         decoration: BoxDecoration(
           color: on ? c.withValues(alpha: .2) : Colors.transparent,
           border: Border.all(color: on ? c : p.line, width: 1.5),
@@ -1460,18 +1462,15 @@ class TaskBody extends StatelessWidget {
             align == TextAlign.center ? CrossAxisAlignment.center : CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (!hideNote && t.consignes.isNotEmpty) noteBody(context, t.consignes, size: 15.5, align: align),
-          if (!hideNote && t.consignes.length > 160)
+          if (!hideNote && t.consignes.isNotEmpty) noteBody(context, t.consignes, size: 13.5, align: align),
+          if (!hideNote && t.consignes.length > 320)
             Padding(
               padding: const EdgeInsets.only(top: 2),
-              child: TextButton.icon(
+              child: IconButton(
                   onPressed: () => openNote(context, t.title, t.consignes),
-                  icon: const Icon(Icons.open_in_full_rounded, size: 16),
-                  label: const Text('Plein écran',
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
-                  style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(0, 32))),
+                  tooltip: 'Plein écran',
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.open_in_full_rounded, size: 18, color: p.sub)),
             ),
           for (final u in t.links)
             Padding(

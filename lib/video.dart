@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'models.dart';
+import 'prevoir.dart';
 import 'store.dart';
 import 'tout.dart';
 import 'types.dart';
@@ -57,7 +58,7 @@ class _VideoLineState extends State<VideoLine> {
     final t = widget.task;
     final c = taskLook(t).$2;
     final next = t.nextSub;
-    return Column(children: [
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       InkWell(
         onTap: () => setState(() => open = !open),
         child: Padding(
@@ -95,6 +96,7 @@ class _VideoLineState extends State<VideoLine> {
                       style: TextStyle(fontSize: 12.5, height: 1.3, color: p.sub)),
               ]),
             ),
+            JourPose(t),
             if (open)
               TaskBin(t)
             else if (widget.showPrio)
@@ -175,7 +177,7 @@ class _VideoLineState extends State<VideoLine> {
   }
 }
 
-/// Ce qui se choisit ici pour une vidéo : sa priorité, si elle est pour aujourd'hui, et la retirer.
+/// Ce qui se choisit ici pour une vidéo : sa priorité, son jour, et la retirer.
 class VideoSheet extends StatelessWidget {
   final Task task;
   const VideoSheet(this.task, {super.key});
@@ -201,10 +203,7 @@ class VideoSheet extends StatelessWidget {
           }),
           const SizedBox(height: 10),
           Row(children: [
-            Pick('Today', t.pickedToday, () {
-              HapticFeedback.selectionClick();
-              store.toggleToday(t);
-            }, icon: Icons.wb_sunny_rounded),
+            Gestes(t),
             const Spacer(),
             IconButton(
                 tooltip: 'Retirer de Bim',

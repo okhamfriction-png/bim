@@ -16,6 +16,7 @@ import 'jours.dart';
 import 'idees.dart';
 import 'liaison.dart';
 import 'models.dart';
+import 'prevoir.dart';
 import 'rappels.dart';
 import 'rangs.dart';
 import 'sante.dart';
@@ -1281,7 +1282,7 @@ class _TaskLineState extends State<TaskLine> {
         });
       }
     }
-    return Column(children: [
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       InkWell(
         onTap: () => setState(() => open = !open),
         child: Padding(
@@ -1313,13 +1314,7 @@ class _TaskLineState extends State<TaskLine> {
                 if (t.repeats) ThemeLine(t, now),
               ]),
             ),
-            // Posée un jour à venir, elle attend ici : son jour se lit sur sa ligne.
-            if (!t.repeats && (t.pickedOn ?? '').compareTo(ymd(now)) > 0)
-              Padding(
-                padding: const EdgeInsets.only(left: 6),
-                child: Text(shortDay(dateOf(t.pickedOn!)),
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: p.sub)),
-              ),
+            JourPose(t),
             if (t.runs) Padding(padding: const EdgeInsets.only(left: 6), child: DeadlineChip(t)),
             if (t.counts)
               Padding(
@@ -1367,22 +1362,36 @@ class _TaskLineState extends State<TaskLine> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (t.repeats && !done) ThemeButton(t, now),
             if (showGuide) Fiche(t, key: ValueKey(t.id)),
-            // Une tâche à idées dit déjà ce qu'elle est : pas de redite.
-            if (!showGuide || t.repeats) Wrap(spacing: 6, runSpacing: 6, children: [
-              if (!showGuide) InfoChip(icon, looks[lookOf(t)]!.$1, c, tint: true),
-              if (t.repeats) InfoChip(Icons.autorenew_rounded, cap(t.repeatLabel), p.sub),
-              if (!showGuide && t.source.isNotEmpty)
-                InfoChip(Icons.chat_bubble_outline_rounded, t.source, p.sub),
-            ]),
-              const SizedBox(height: 10),
-              PrioPicks(t.prio, (i) {
-                HapticFeedback.selectionClick();
-                final was = t.priority;
-                if (t.prio == i) return;
-                store.setPrio(t, i);
-                sayUndo(ScaffoldMessenger.of(context), '${prioNames[i]} : ${t.title}',
-                    () => store.setPrio(t, was));
-              }),
+            // Son icône dit déjà ce qu'elle est, et sa fiche qui l'a demandée : pas de redite.
+            if (t.repeats)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: InfoChip(Icons.autorenew_rounded, cap(t.repeatLabel), p.sub),
+              ),
+            // Sa priorité, et ce qu'on en fait : Today, un autre jour, la modifier.
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    PrioPicks(t.prio, (i) {
+                      HapticFeedback.selectionClick();
+                      final was = t.priority;
+                      if (t.prio == i) return;
+                      store.setPrio(t, i);
+                      sayUndo(ScaffoldMessenger.of(context), '${prioNames[i]} : ${t.title}',
+                          () => store.setPrio(t, was));
+                    }, tight: true),
+                    Gestes(t, onEdit: () async {
+                      await sheet(context, TaskSheet(task: t));
+                      if (mounted) setState(() {});
+                      widget.onDone();
+                    }),
+                  ]),
+            ),
             // Ce que la tâche porte elle-même : le script du jour, son hook, sa description.
             if (own.any) ...[
               const SizedBox(height: 2),
@@ -1395,7 +1404,7 @@ class _TaskLineState extends State<TaskLine> {
                       fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: .6,
                       color: p.sub)),
               const SizedBox(height: 3),
-              noteBody(context, fieldOf(t, f.$1), size: 14.5),
+              noteBody(context, fieldOf(t, f.$1), size: 13.5),
             ],
             if (t.subs.isNotEmpty) const SizedBox(height: 8),
             // Les sous-tâches restent cochables : c'est elles qui disent ce qui est livré.
@@ -1505,7 +1514,7 @@ class _TaskLineState extends State<TaskLine> {
                 ]);
               }),
             if ((!showGuide && t.note.trim().isNotEmpty) || t.links.isNotEmpty || t.whole) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               TaskBody(t, hideNote: showGuide),
             ],
             if (t.repeats || t.counts) ...[
@@ -1544,41 +1553,23 @@ class _TaskLineState extends State<TaskLine> {
                         style: TextStyle(
                             fontSize: 14, fontWeight: FontWeight.w800, color: p.ink)),
                     const SizedBox(width: 8),
-                    Text('Modifier',
-                        style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                            color: c,
-                            decoration: TextDecoration.underline)),
+                    Icon(Icons.edit_rounded, semanticLabel: 'Modifier', size: 16, color: c),
                   ]),
                 ),
               ),
             ],
-            // Tout se remplit à la main : les textes d'un côté, le reste de la tâche de l'autre.
-            const SizedBox(height: 12),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              if (ownWrite)
-                _Act(
+            // Les textes qui se remplissent à la main.
+            if (ownWrite)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: _Act(
                     Icons.edit_note_rounded,
                     own.any || fields.isNotEmpty
                         ? 'Modifier les textes'
                         : (scripted ? 'Écrire le script' : 'Remplir la fiche'),
                     c,
                     () => write()),
-              // D'une boîte à l'autre. Ce qui revient, un appel ou une échéance du jour sont
-              // dans Today d'office : rien à déplacer.
-              if (!t.repeats && !t.call && !Store.pressing(t))
-                t.pickedToday
-                    ? _Act(Icons.task_alt_rounded, 'Remettre dans To do',
-                        const Color(0xFF3B82F6), () => store.toggleToday(t))
-                    : _Act(Icons.wb_sunny_rounded, 'Mettre dans Today', p.accent,
-                        () => store.toggleToday(t)),
-              _Act(Icons.tune_rounded, 'Modifier la tâche', p.sub, () async {
-                await sheet(context, TaskSheet(task: t));
-                if (mounted) setState(() {});
-                widget.onDone();
-              }),
-            ]),
+              ),
           ]),
         ),
     ]);
@@ -1867,16 +1858,19 @@ class RoundAct extends StatelessWidget {
   final IconData icon;
   final String tip;
   final Color color;
-  final Color? fill; // plein, le temps de dire que c'est fait
+  final Color? fill; // plein : c'est fait, ou c'est déjà le cas
+  final double size;
   final VoidCallback onTap;
-  const RoundAct(this.icon, this.tip, this.color, this.onTap, {this.fill, super.key});
+  const RoundAct(this.icon, this.tip, this.color, this.onTap, {this.fill, this.size = 36, super.key});
   @override
   Widget build(BuildContext context) => IconButton(
         onPressed: onTap,
         tooltip: tip,
-        icon: Icon(icon, size: 17, color: fill == null ? color : Colors.white),
+        icon: Icon(icon, size: size * .48, color: fill == null
+                ? color
+                : (fill!.computeLuminance() > .5 ? Pal.of(context).onAccent : Colors.white)),
         padding: EdgeInsets.zero,
-        constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+        constraints: BoxConstraints.tightFor(width: size, height: size),
         style: IconButton.styleFrom(
             backgroundColor: fill ?? color.withValues(alpha: .13),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap),

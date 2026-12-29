@@ -9,6 +9,7 @@ import 'ajout.dart';
 import 'fiche.dart';
 import 'idees.dart';
 import 'models.dart';
+import 'prevoir.dart';
 import 'screens.dart';
 import 'store.dart';
 import 'themes.dart';
@@ -16,11 +17,14 @@ import 'tout.dart';
 import 'ui.dart';
 import 'video.dart';
 
-const _violet = Color(0xFF8B5CF6);
+const _violet = violetAvenir;
 const _ampoule = Color(0xFFE9A217);
 
-/// Combien de jours on prépare d'avance.
-const joursAvenir = 28;
+/// Combien de jours on prépare d'avance : de demain à la fin du mois d'après, comme « Prévoir ».
+int joursAvenir([DateTime? now]) {
+  final n = now ?? DateTime.now(), fin = finAvenir(n);
+  return DateTime.utc(fin.year, fin.month, fin.day).difference(DateTime.utc(n.year, n.month, n.day)).inDays;
+}
 
 /// « Lun. 4 janv. »
 String shortDay(DateTime d) =>
@@ -132,7 +136,7 @@ class _AvenirState extends State<Avenir> {
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  itemCount: joursAvenir,
+                  itemCount: joursAvenir(),
                   separatorBuilder: (_, i) =>
                       // Un peu d'air entre deux semaines.
                       SizedBox(width: demain(i).weekday == 7 ? 14 : 5),

@@ -14,7 +14,7 @@
   import {
     app, saveUi, ymd, dateOf, hm, dayItems, remindersNow, toggleReminder, removeReminder,
     PRIO, prioOf, setPrio, todayTasks, stays, history, isDone, toggleDone, repeats, repeatLabel, repeatSay,
-    toggleSub, subDoneOn, subsDoneOn, toggleToday, pickedToday, pressing, counts, countSay, setCount, countGoal, countOn, runs, deadlineLabel,
+    toggleSub, subDoneOn, subsDoneOn, counts, countSay, setCount, countGoal, countOn, runs, deadlineLabel,
     daysLeft, dueOn, doneDay, record, addDays, mondayOf, textsFrom, hasScript,
   } from './store.svelte.js';
   import Cartes from './Cartes.svelte';
@@ -23,12 +23,12 @@
   import Evenement from './Evenement.svelte';
   import { googleOn, colorOf, refusals, hush } from './google.svelte.js';
   import { TYPE_FIELDS, genreOf, typeOf, lookOf, lookColor, eventLook, blockLook, reminderLook, filledFields, eventGenre, telUrl } from './types.js';
-  import { LOOKS } from './icones.js';
   import Textes from './Textes.svelte';
   import Task from './Task.svelte';
   import Video from './Video.svelte';
   import { fromPublier } from './video.js';
   import Note from './Note.svelte';
+  import Gestes from './Gestes.svelte';
   import Rangs from './Rangs.svelte';
   import Sante7 from './Sante7.svelte';
   import Bloc from './Bloc.svelte';
@@ -320,17 +320,16 @@
             <button class="topic" onclick={() => (theming = t.id)}><Icone k="lightbulb" c="#e9a217" /> {themeSay(t, now) || 'Choisir le thème'}</button>
           {/if}
           {#if t.meta?.formatIdees && !fini}<Fiche task={t}/>{/if}
-          <!-- Qui elle est, en pastilles : son type, son rythme. Une tâche à idées le dit déjà. -->
-          <div class="chips">
-            {#if !t.meta?.formatIdees}<span class="chip tint" style="--c: {c}"><Icone k={look} /> {LOOKS[look].name}</span>{/if}
-            {#if repeats(t)}<span class="chip"><Icone k="autorenew" /> {cap(repeatLabel(t))}</span>{/if}
-
+          <!-- Son icône dit déjà ce qu'elle est : pas de redite, seulement son rythme. -->
+          {#if repeats(t)}<div class="chips"><span class="chip"><Icone k="autorenew" /> {cap(repeatLabel(t))}</span></div>{/if}
+          <!-- Sa priorité, et ce qu'on en fait : Today, un autre jour, la modifier. -->
+          <div class="prios">
+            {#each PRIO as name, p}
+              <button class:on={prioOf(t) === p} style="--c: var(--p{p})" aria-pressed={prioOf(t) === p} onclick={() => rank(t, p)}>{name}</button>
+            {/each}
+            <span class="gap"></span>
+            <Gestes {t} {said} onedit={() => { writing = ''; editing = t.id; }} />
           </div>
-            <div class="prios">
-              {#each PRIO as name, p}
-                <button class:on={prioOf(t) === p} style="--c: var(--p{p})" aria-pressed={prioOf(t) === p} onclick={() => rank(t, p)}>{name}</button>
-              {/each}
-            </div>
           <!-- Ce que la tâche porte elle-même : le script du jour, son hook, sa description. -->
           {#if writing === t.id + '|'}
             <Textes {t} onclose={() => wrote('', false)} />
@@ -369,7 +368,7 @@
             <h4>{label}</h4>
             <Note text={String(t.meta[key])} />
           {/each}
-          {#if (!t.meta?.formatIdees || fini) && instructions(t)}<Note text={instructions(t)} />{/if}
+          {#if (!t.meta?.formatIdees || fini) && instructions(t)}<div class="note"><Note text={instructions(t)} /></div>{/if}
           {#if repeats(t) || counts(t)}<p class="sect"><Icone k="date_range" /> Cette semaine</p>{/if}
           {#if repeats(t)}
             {@const mon = mondayOf(now)}
@@ -393,24 +392,16 @@
           {/if}
           {#if counts(t)}
             <button class="count" onclick={() => tick(t)}>
-              <b># {countSay(t, countOn(t, now))}{countGoal(t) ? ` sur ${countGoal(t)}` : ''} aujourd'hui</b> <u style="color: {c}">Modifier</u>
+              <b># {countSay(t, countOn(t, now))}{countGoal(t) ? ` sur ${countGoal(t)}` : ''} aujourd'hui</b> <span style="color: {c}" title="Modifier"><Icone k="edit" /></span>
             </button>
           {/if}
           {#each t.links ?? [] as u}<a class="link" href={u} target="_blank" rel="noreferrer">{u}</a>{/each}
-          <!-- Tout se remplit à la main : les textes d'un côté, le reste de la tâche de l'autre. -->
-          <div class="acts">
-            {#if ownWrite(t, k) && writing !== t.id + '|'}
-              <button class="act" style="--c: {c}" onclick={() => (writing = t.id + '|')}>
-                <Icone k="edit_note" /> {textsFrom(t.meta, k).any || filledFields(t).length ? 'Modifier les textes' : hasScript(k) ? 'Écrire le script' : 'Remplir la fiche'}
-              </button>
-            {/if}
-            <!-- D'une boîte à l'autre. Ce qui revient, un appel ou une échéance du jour sont dans
-                 Today d'office : rien à déplacer. -->
-            {#if !repeats(t) && !t.call && !pressing(t)}
-              <button class="act" onclick={() => toggleToday(t)}><Icone k={pickedToday(t) ? 'task_alt' : 'wb_sunny'} /> {pickedToday(t) ? 'Remettre dans To do' : 'Mettre dans Today'}</button>
-            {/if}
-            <button class="act" onclick={() => { writing = ''; editing = t.id; }}><Icone k="tune" /> Modifier la tâche</button>
-          </div>
+          <!-- Les textes qui se remplissent à la main. -->
+          {#if ownWrite(t, k) && writing !== t.id + '|'}
+            <button class="act" style="--c: {c}" onclick={() => (writing = t.id + '|')}>
+              <Icone k="edit_note" /> {textsFrom(t.meta, k).any || filledFields(t).length ? 'Modifier les textes' : hasScript(k) ? 'Écrire le script' : 'Remplir la fiche'}
+            </button>
+          {/if}
         </div>
       {/if}
     {/if}
@@ -513,10 +504,8 @@
     padding: 0 6px;
   }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
-  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 99px;
+  .chip { display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 0; padding: 3px 10px; border-radius: 14px; white-space: normal;
           border: 1px solid var(--line); font-size: 12px; font-weight: 800; color: var(--sub); }
-  .chip.tint { border-color: transparent; color: var(--ink);
-               background: color-mix(in srgb, var(--c) 14%, transparent); }
   .p { font-size: 12px; font-weight: 900; padding: 2px 8px; border-radius: 6px; flex: none;
        color: color-mix(in srgb, var(--c) 55%, var(--ink)); background: color-mix(in srgb, var(--c) 18%, transparent); }
   .p.p0 { color: #fff; background: var(--c); }
@@ -534,10 +523,12 @@
   .menu label:hover { background: var(--soft); }
   .menu input { width: 17px; height: 17px; margin: 0; accent-color: #3b82f6; cursor: pointer; }
   .menu .n { min-width: 24px; margin-left: 12px; text-align: right; font-size: 13.5px; font-weight: 800; color: var(--sub); }
-  .prios { display: flex; gap: 8px; margin: 2px 0 8px; }
-  .prios button { padding: 5px 14px; border-radius: 99px; border: 1.5px solid var(--line); background: none; font: inherit;
+  .prios { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 2px 0 8px; }
+  .prios .gap { flex: 1; }
+  .note { font-size: 13.5px; }
+  .prios > button { padding: 5px 14px; border-radius: 99px; border: 1.5px solid var(--line); background: none; font: inherit;
                   font-size: 13px; font-weight: 700; color: var(--sub); cursor: pointer; }
-  .prios button.on { border-color: var(--c); color: var(--ink); background: color-mix(in srgb, var(--c) 18%, transparent); }
+  .prios > button.on { border-color: var(--c); color: var(--ink); background: color-mix(in srgb, var(--c) 18%, transparent); }
   .sect { margin: 16px 0 2px; font-size: 13.5px; font-weight: 800; color: var(--ink); }
   .subline { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
   .tick { background: none; border: none; font-size: 20px; line-height: 1; cursor: pointer; padding: 2px; }
@@ -552,8 +543,7 @@
   .chev { font-size: 16px; }
   .pen { flex: none; font-size: 14px; padding: 4px 6px; border-radius: 8px; opacity: .55; }
   .pen:hover { opacity: 1; background: color-mix(in srgb, var(--sub) 12%, transparent); }
-  .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  .act { --c: var(--sub); font-size: 13px; font-weight: 800; padding: 6px 13px; border-radius: 99px;
+  .act { --c: var(--sub); margin-top: 12px; font-size: 13px; font-weight: 800; padding: 6px 13px; border-radius: 99px;
     background: color-mix(in srgb, var(--c) 14%, transparent); }
   .act:hover { background: color-mix(in srgb, var(--c) 24%, transparent); }
   .dead { font-size: 11.5px; font-weight: 900; white-space: nowrap; border-radius: 99px;

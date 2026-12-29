@@ -1,7 +1,8 @@
 <script>
-  // Ce qui se choisit ici pour une vidéo de Publier : sa priorité, si elle est pour aujourd'hui, et la retirer.
+  // Ce qui se choisit ici pour une vidéo de Publier : sa priorité, son jour, et la retirer.
   import Icone from './Icone.svelte';
-  import { PRIO, prioOf, setPrio, toggleToday, pickedToday, remove, putBack } from './store.svelte.js';
+  import Gestes from './Gestes.svelte';
+  import { PRIO, prioOf, setPrio, remove, putBack } from './store.svelte.js';
   let { t, said = null, onclose = () => {} } = $props();
   function drop() {
     remove(t);
@@ -14,7 +15,7 @@
   {#each PRIO as name, p}
     <button class:on={prioOf(t) === p} style="--c: var(--p{p})" aria-pressed={prioOf(t) === p} onclick={() => setPrio(t, p)}>{name}</button>
   {/each}
-  <button class:on={pickedToday(t)} style="--c: var(--accent)" aria-pressed={pickedToday(t)} onclick={() => toggleToday(t)}><Icone k="wb_sunny" /> Today</button>
+  <Gestes {t} {said} />
   <button class="drop" onclick={drop} title="Retirer de Bim" aria-label="Retirer de Bim"><Icone k="delete" /></button>
 </div>
 

@@ -88,7 +88,8 @@ extension IdeesTache on Task {
               )
             : note)
         .split('\n')
-        .where((l) => !legacy.contains(l))
+        // « Maison · Étendre le linge » sous « Étendre le linge » : le titre le dit déjà.
+        .where((l) => !legacy.contains(l) && l.split(' · ').last.trim() != title)
         .join('\n')
         .trim();
   }

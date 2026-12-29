@@ -390,6 +390,10 @@ class Task {
   int get unitsDone => subs.isEmpty || whole ? (status == 'done' ? 1 : 0) : subsDone;
   Sub? get nextSub => subs.where((s) => !s.done).firstOrNull;
   bool get pickedToday => pickedOn == ymd(DateTime.now());
+
+  /// Le jour à venir où il l'a posée (aaaa-mm-jj) ; vide si aucun.
+  String get jourPose =>
+      !repeats && (pickedOn ?? '').compareTo(ymd(DateTime.now())) > 0 ? pickedOn! : '';
   bool doneOn(DateTime d) =>
       doneAt != null && ymd(DateTime.fromMillisecondsSinceEpoch(doneAt!)) == ymd(d);
 

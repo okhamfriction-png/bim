@@ -161,7 +161,7 @@ void main() {
     await tester.tap(find.byTooltip('Priorité, jour'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('P0'));
-    await tester.tap(find.text('Today'));
+    await tester.tap(find.byTooltip('Mettre dans Today'));
     await tester.pump();
     expect((yt.prio, yt.pickedToday), (0, true));
     await tester.tap(find.byTooltip('Retirer de Bim'));

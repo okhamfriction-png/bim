@@ -19,7 +19,7 @@ FLUTTER = os.environ.get("FLUTTER_ROOT") or os.path.expanduser("~/development/fl
 A_LA_MAIN = "Fait par bin/icones.py depuis lib/icones.dart : ne pas modifier à la main."
 
 # Les autres icônes du bureau, celles des boutons et des titres : les mêmes qu'au téléphone.
-BUREAU = """add add_task alarm auto_awesome autorenew bolt campaign child_care confirmation_number contacts copy
+BUREAU = """add add_task alarm auto_awesome autorenew bolt calendar_month campaign child_care confirmation_number contacts copy
 delete diamond directions edit edit_calendar edit_note emoji_events event event_busy event_note flag folder forum
 filter_alt group groups help history hourglass_top label lightbulb link link_off lock lock_open military_tech notes
 notifications_active open_in_full palette place push_pin repeat schedule self_improvement family_restroom
