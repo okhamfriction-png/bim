@@ -1,17 +1,21 @@
 <script>
-  // La page Statistiques. Elle s'ouvre sur la semaine dernière, finie, jamais sur celle en cours : en
-  // haut les filtres, puis un camembert de ce qui a été fait, ce qui ne l'a pas été, et les semaines
-  // côte à côte. Un clic sur un genre de tâche filtre toute la page, un clic sur une barre ouvre sa
-  // semaine. Les calculs sont dans stats.js ; même page sur le téléphone (lib/kpi.dart).
-  import { stats, FAMILIES, SORTS, shortMonth } from './stats.js';
-  import { CATS, addDays, ymd, dateOf } from './store.svelte.js';
+  // La page Statistiques. Elle s'ouvre sur la semaine en cours, et les flèches remontent le temps : en
+  // haut les filtres, puis un camembert de ce qui a été fait, ce qui ne l'a pas été, les semaines côte
+  // à côte, et la santé tout en bas. Un clic sur un genre de tâche filtre toute la page, un clic sur une
+  // barre ouvre sa semaine, et « Comparer » en met deux face à face (Comparer.svelte). Les calculs sont
+  // dans stats.js ; même page sur le téléphone (lib/kpi.dart).
+  import { stats, FAMILIES, SORTS, shortMonth, whenOf } from './stats.js';
+  import { CATS, HEALTH, addDays, ymd, dateOf } from './store.svelte.js';
   import Icone from './Icone.svelte';
   import Pastille from './Pastille.svelte';
   import Donut from './Donut.svelte';
   import Colonnes from './Colonnes.svelte';
+  import Comparer from './Comparer.svelte';
+  import Ecart from './Ecart.svelte';
 
   let month = $state(false), sort = $state(''), family = $state('');
-  let at = $state.raw(null); // le lundi de la semaine regardée ; null : la semaine dernière
+  let at = $state.raw(null); // le lundi de la semaine regardée ; null : celle en cours
+  let compare = $state(false), vs = $state.raw(null); // deux périodes face à face, et le lundi de l'autre
   let versus = $state('same'); // à quoi comparer : la même sorte de semaine, ou celle d'avant
   let day = $state(null), over = $state(null); // le jour cliqué, le jour survolé
   let more = $state(false); // les tâches faites une seule fois, dépliées
@@ -27,9 +31,7 @@
   const only = (k) => { family = family === k ? '' : k; day = null; };
 
   const kids = $derived(span ? s.kidsOn(span.from) : false);
-  const when = $derived(!span ? '' : month ? (span.running ? 'En cours' : '')
-    : span.from.getTime() === s.lastWeek.getTime() ? 'Semaine dernière'
-      : `Il y a ${Math.round((s.lastWeek - span.from) / 604800000) + 1} semaines`);
+  const when = $derived(span ? whenOf(s, span) : '');
 
   const by = $derived(span ? s.byFamily(span, sort) : {});
   const total = $derived(Object.values(by).reduce((a, b) => a + b, 0));
@@ -40,7 +42,15 @@
     r.before && ['before', month ? r.before.label.split(' ')[0] : "Semaine d'avant", r.before],
   ].filter(Boolean));
   const chosen = $derived(refs.find((x) => x[0] === versus) ?? refs[0]);
-  const ref = $derived(chosen ? s.byFamily(chosen[2], sort) : null);
+  const ref = $derived(chosen ? s.byFamily(s.fair(span, chosen[2]).b, sort) : null);
+  const face = $derived(span ? s.rival(span, { sort, at: vs }) : null);
+  // En face, d'office : la semaine à laquelle celle-ci se comparait déjà.
+  function toggle() {
+    compare = !compare;
+    vs = chosen ? s.anchor(chosen[2]) : null;
+    day = null;
+  }
+  const h = $derived(span ? s.health(span, { sort }) : null);
 
   const t = $derived(span ? s.tally(span, f) : null);
   // Un pourcentage ne dit quelque chose que si des tâches étaient attendues ces jours-là.
@@ -73,10 +83,6 @@
   })));
 </script>
 
-{#snippet delta(d, size)}
-  <span class="delta" style="font-size: {size}px" class:same={d === 0}><Icone k={d === 0 ? 'drag_handle' : d > 0 ? 'arrow_upward' : 'arrow_downward'}
-      c={d === 0 ? null : d > 0 ? '#16a34a' : '#ef4444'} />{d === 0 ? 'Pareil' : `${d > 0 ? '+' : '−'}${Math.abs(d)}`}</span>
-{/snippet}
 {#snippet chip(label, icon, color, on, tap, close = false)}
   <button type="button" class="chip" class:on aria-pressed={on} style="--c: {color}" onclick={tap}><Icone k={icon} />{label}{#if close}<Icone k="close" />{/if}</button>
 {/snippet}
@@ -94,6 +100,7 @@
         <button type="button" class:on={!month} aria-pressed={!month} onclick={() => { month = false; day = null; }}>Semaine</button>
         <button type="button" class:on={month} aria-pressed={month} onclick={() => { month = true; day = null; }}>Mois</button>
       </div>
+      {@render chip('Comparer', 'compare_arrows', 'var(--accent)', compare, toggle, compare)}
       <div class="chips">
         {@render chip('Toutes', 'apps', 'var(--accent)', !sort, () => { sort = ''; day = null; })}
         {#each Object.entries(SORTS) as [k, x]}{@render chip(x.name, x.icon, x.color, sort === k, () => { sort = k; day = null; })}{/each}
@@ -103,6 +110,10 @@
 
     {#if !span}
       <p class="none">Pas encore de semaine {sort} les enfants.</p>
+    {:else if compare && !face}
+      <p class="none">Il faut deux {month ? 'mois' : 'semaines'} pour comparer.</p>
+    {:else if compare}
+      <Comparer {s} a={span} b={face} {list} {sort} {family} {only} onA={go} onB={(x) => (vs = s.anchor(x))} />
     {:else}
       <div class="period">
         <button type="button" class="arrow" disabled={i <= 0} title={month ? "Le mois d'avant" : "La semaine d'avant"} aria-label={month ? "Le mois d'avant" : "La semaine d'avant"}
@@ -122,9 +133,10 @@
             <div class="refs">
               {#if !refs.length}<p class="muted">{month ? 'Premier mois compté' : 'Première semaine comptée'}</p>{/if}
               {#each refs as [k, name, x]}
-                {@const n = s.points(x, f)}
+                {@const n = s.points(s.fair(span, x).b, f)}
                 <button type="button" class="ref" class:on={refs.length > 1 && chosen[0] === k} disabled={refs.length < 2} aria-pressed={chosen[0] === k} onclick={() => (versus = k)}>
-                  {@render delta(pts - n, 18)}<span>{name}</span><b>{n} pt{n > 1 ? 's' : ''}</b></button>
+                  <Ecart d={pts - n} size={18} /><span>{name}</span><b>{n} pt{n > 1 ? 's' : ''}{span.running ? ' au même jour' : ''}</b>
+                  {#if span.running && s.points(x, f) !== n}<span>{s.points(x, f)} en tout</span>{/if}</button>
               {/each}
             </div>
           </div>
@@ -135,7 +147,7 @@
               {@const d = ref ? n - (ref[k] ?? 0) : 0}
               <button type="button" class="fam" class:on={family === k} class:off={family && family !== k} aria-pressed={family === k} style="--c: {FAMILIES[k].color}" onclick={() => only(k)}>
                 <i><Icone k={FAMILIES[k].icon} /></i>
-                <span><b>{FAMILIES[k].name}</b><em>{n} pt{n > 1 ? 's' : ''}{#if d}{@render delta(d, 13)}{/if}</em></span>
+                <span><b>{FAMILIES[k].name}</b><em>{n} pt{n > 1 ? 's' : ''}{#if d}<Ecart {d} size={13} />{/if}</em></span>
               </button>
             {/each}
           </div>
@@ -212,6 +224,31 @@
           {/if}
         </section>
       {/if}
+
+      <!-- La santé, tout en bas : son anneau, ses jours tenus, et ses sept jours comme pour ce qui revient. -->
+      <section class="box wide">
+        <h4><Icone k="spa" c="#22c55e" /> Santé <small>Jours tenus</small></h4>
+        <div class="rows">
+          {#if !h.due}<p class="muted">{span.running ? "Rien de coché pour l'instant." : 'Pas encore suivie à ce moment-là.'}</p>
+          {:else}
+            {#if !month}<div class="row heads"><span class="name"></span>{#each D as d}<span class="cell">{d}</span>{/each}</div>{/if}
+            {#each HEALTH as [k, name, c, icon] (k)}
+              <div class="row">
+                <span class="ring"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17.5" stroke="var(--line)" /><circle cx="20" cy="20" r="17.5" stroke={c}
+                  stroke-dasharray="{(110 * h.held[k]) / h.due} 110" transform="rotate(-90 20 20)" /></svg><Icone k={icon} {c} /></span>
+                <span class="name">{name}<em>{h.held[k]}/{h.due}</em></span>
+                {#if month}<b class="pct">{Math.round((100 * h.held[k]) / h.due)} %</b>
+                {:else}
+                  {#each h.days[k] as v, j}
+                    <span class="cell" title={v == null ? null : `${long(addDays(span.from, j))} : ${v ? `${v} panier${v > 1 ? 's' : ''}` : 'pas coché'}`}>
+                      {#if v == null}<i class="nil"></i>{:else}<i class="tick" class:one={v === 1} class:full={v === 2} style="--c: {c}">{#if v}<Icone k={v === 2 ? 'done_all' : 'check'} />{/if}</i>{/if}</span>
+                  {/each}
+                {/if}
+              </div>
+            {/each}
+          {/if}
+        </div>
+      </section>
     {/if}
   </div>
 </div>
@@ -253,11 +290,8 @@
          background: var(--soft); color: var(--ink); }
   .ref:disabled { cursor: default; opacity: 1; }
   .ref.on { border-color: var(--accent); }
-  .ref span:not(.delta) { font-size: 13px; color: var(--sub); line-height: 1.25; }
+  .ref > span { font-size: 13px; color: var(--sub); line-height: 1.25; }
   .ref b { font-size: 13px; }
-  .delta { display: inline-flex; align-items: center; gap: 1px; font-weight: 900; color: var(--ink); line-height: 1.2; }
-  .delta.same { color: var(--sub); }
-  .delta :global(svg) { width: 1em; height: 1em; vertical-align: 0; }
   .legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 14px; }
   .fam { display: flex; align-items: center; gap: 9px; padding: 7px 9px; border: 1.5px solid var(--line); border-radius: 12px; text-align: left; color: var(--ink); transition: opacity .15s; }
   .fam:hover { background: var(--soft); }
@@ -293,11 +327,22 @@
   .rate { width: 84px; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; flex: none; }
   .rate i { display: block; height: 100%; border-radius: 99px; }
   .held { width: 44px; text-align: right; font-size: 13.5px; font-weight: 900; }
+  .ring { position: relative; width: 38px; height: 38px; flex: none; display: grid; place-items: center; font-size: 17px; }
+  .ring > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .ring circle { fill: none; stroke-width: 5; }
+  .ring :global(svg:last-child) { position: relative; }
+  .row .name em { display: block; font-style: normal; font-weight: 500; font-size: 13px; color: var(--sub); }
+  .tick { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--line); display: grid; place-items: center; font-size: 12px; color: var(--c); }
+  .tick :global(svg) { display: block; }
+  .tick.one { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); }
+  .tick.full { border-color: var(--c); background: var(--c); color: #fff; }
+  .pct { font-size: 16px; font-weight: 900; }
   .when { color: var(--sub); font-size: 13.5px; }
   .more { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 11px 14px; border-top: 1px solid var(--line); font-size: 14.5px; font-weight: 800; color: var(--ink); }
   .more:hover { background: var(--soft); }
   @media (max-width: 520px) {
-    .seg { flex: 1 0 100%; }
+    .seg { flex: 1; min-width: 0; }
+    .seg button { padding: 7px 6px; }
     .chips { flex-wrap: nowrap; width: 100%; gap: 6px; }
     .chips .chip { flex: 1 1 auto; justify-content: center; padding: 0 6px; font-size: 13px; }
     .period { gap: 4px; }
@@ -313,5 +358,7 @@
     .row { padding: 5px 10px; gap: 7px; }
     .cell { width: 21px; }
     .name { font-size: 13.5px; }
+    .ring + .name { font-size: 12.5px; letter-spacing: -.02em; }
+    .ring { width: 34px; height: 34px; font-size: 15px; }
   }
 </style>

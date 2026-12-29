@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'icones.dart';
 import 'models.dart';
+import 'sante.dart' show santeKeys;
 import 'store.dart';
 import 'types.dart';
 import 'ui.dart' show monthNames;
@@ -47,19 +48,31 @@ String familyOf(Task t) {
   return 'reste';
 }
 
-/// Une semaine, du lundi au dimanche, ou un mois du calendrier.
+int _between(DateTime a, DateTime b) =>
+    DateTime.utc(b.year, b.month, b.day).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
+
+/// Une semaine, du lundi au dimanche, ou un mois du calendrier. `cut` : ses premiers jours
+/// seulement, pour la comparer à une période qui n'est pas finie.
 class Span {
   final DateTime from;
   final bool month;
-  const Span.week(this.from) : month = false;
-  const Span.month(this.from) : month = true;
+  final int? cut;
+  const Span.week(this.from, {this.cut}) : month = false;
+  const Span.month(this.from, {this.cut}) : month = true;
+
+  DateTime get _end => month ? DateTime(from.year, from.month + 1) : DateTime(from.year, from.month, from.day + 7);
 
   /// Le premier jour d'après.
-  DateTime get to => month ? DateTime(from.year, from.month + 1) : DateTime(from.year, from.month, from.day + 7);
-  bool get running => to.isAfter(DateTime.now());
-  int get days => DateTime.utc(to.year, to.month, to.day)
-      .difference(DateTime.utc(from.year, from.month, from.day))
-      .inDays;
+  DateTime get to {
+    final n = cut;
+    if (n == null) return _end;
+    final z = DateTime(from.year, from.month, from.day + n);
+    return z.isBefore(_end) ? z : _end;
+  }
+
+  bool get running => _end.isAfter(DateTime.now());
+  int get days => _between(from, to);
+  Span first(int n) => month ? Span.month(from, cut: n) : Span.week(from, cut: n);
 
   /// « 21 – 27 décembre », « 28 déc. – 3 janv. », « Décembre 2026 ».
   String get label {
@@ -71,9 +84,10 @@ class Span {
   }
 
   @override
-  bool operator ==(Object other) => other is Span && other.month == month && other.from == from;
+  bool operator ==(Object other) =>
+      other is Span && other.month == month && other.from == from && other.cut == cut;
   @override
-  int get hashCode => Object.hash(from, month);
+  int get hashCode => Object.hash(from, month, cut);
 }
 
 String _cap(String s) => s[0].toUpperCase() + s.substring(1);
@@ -101,6 +115,17 @@ class Tally {
   final List<Done> once = []; // faites, et qui ne reviennent pas
   int get done => full + part;
   int get all => done + missed;
+}
+
+/// La santé d'une période : pour chaque case, le niveau de chaque jour. Null : un jour qui ne
+/// compte pas encore, ou pas du tout. Un jour est tenu dès la première coche, comme pour les séries.
+class Health {
+  final Map<String, List<int?>> days;
+  Health(this.days);
+  int held(String k) => days[k]!.where((x) => (x ?? 0) > 0).length;
+
+  /// Combien de jours comptent.
+  int get due => days.values.first.where((x) => x != null).length;
 }
 
 /// Le calcul, fait une fois pour toute la page. `sort` : '' toutes les semaines, 'sans' ou 'avec'
@@ -136,14 +161,14 @@ class Stats {
   bool _in(DateTime d, Span s, String sort) =>
       !d.isBefore(s.from) && d.isBefore(s.to) && (sort.isEmpty || kidsOn(d) == (sort == 'avec'));
 
-  DateTime get lastWeek {
-    final m = Schedule.mondayOf(now);
-    return DateTime(m.year, m.month, m.day - 7);
-  }
+  DateTime get thisWeek => Schedule.mondayOf(now);
 
-  /// Les semaines finies, de la première où quelque chose a compté à la semaine dernière.
+  /// Il y a combien de semaines : 0 celle en cours, 1 la dernière.
+  int ago(Span s) => _between(s.from, thisWeek) ~/ 7;
+
+  /// Les semaines, de la première où quelque chose a compté à celle en cours.
   List<Span> weeks([String sort = '']) {
-    final z = lastWeek;
+    final z = thisWeek;
     var d = first == null ? z : Schedule.mondayOf(first!);
     if (d.isAfter(z)) d = z;
     return [
@@ -163,12 +188,12 @@ class Stats {
     ];
   }
 
-  /// La période à montrer : celle qui contient le lundi `at`, la semaine dernière d'office. Un
+  /// La période à montrer : celle qui contient le lundi `at`, la semaine en cours d'office. Un
   /// mois est celui du jeudi de cette semaine-là. Null : aucune semaine de cette sorte.
   Span? pick({bool month = false, String sort = '', DateTime? at}) {
     final l = month ? months() : weeks(sort);
     if (l.isEmpty) return null;
-    final m = at ?? lastWeek;
+    final m = at ?? thisWeek;
     final d = month ? DateTime(m.year, m.month, m.day + 3) : m;
     return l.lastWhere((s) => !s.from.isAfter(d), orElse: () => l.first);
   }
@@ -190,6 +215,60 @@ class Stats {
     return (before: sort.isEmpty && before != same ? before : null, same: same);
   }
 
+  /// Celle qu'on met en face : la période de `at`, ou à défaut la voisine. Null : il n'y en a qu'une.
+  Span? rival(Span s, {String sort = '', DateTime? at}) {
+    final l = s.month ? months() : weeks(sort);
+    if (l.length < 2) return null;
+    final b = at == null ? null : pick(month: s.month, sort: sort, at: at);
+    if (b != null && b != s) return b;
+    final i = l.indexOf(s);
+    return i > 0 ? l[i - 1] : l[i + 1];
+  }
+
+  /// Deux périodes à égalité : tant que l'une est en cours, l'autre s'arrête au même jour. `days` :
+  /// le nombre de jours comparés, null si les deux comptent en entier.
+  ({Span a, Span b, int? days}) fair(Span a, Span b) {
+    if (!a.running && !b.running) return (a: a, b: b, days: null);
+    final n = _between(a.running ? a.from : b.from, now) + 1;
+    if (n >= a.days && n >= b.days) return (a: a, b: b, days: null);
+    return (a: a.first(n), b: b.first(n), days: n);
+  }
+
+  /// La santé, case par case. Aujourd'hui ne compte qu'une fois rempli : il se coche le lendemain.
+  /// `upTo` : combien de jours regarder, pour en comparer deux.
+  Health health(Span s, {String sort = '', int? upTo}) {
+    final from = _health;
+    final n = upTo ?? healthDays(s);
+    bool counts(int i) {
+      final d = DateTime(s.from.year, s.from.month, s.from.day + i);
+      return i < n && from != null && !d.isBefore(from) && (sort.isEmpty || kidsOn(d) == (sort == 'avec'));
+    }
+
+    return Health({
+      for (final k in santeKeys)
+        k.$1: [
+          for (var i = 0; i < s.days; i++)
+            counts(i) ? store.healthLevel(ymd(DateTime(s.from.year, s.from.month, s.from.day + i)), k.$1) : null
+        ]
+    });
+  }
+
+  /// Combien de jours de cette période ont une santé à montrer.
+  int healthDays(Span s) {
+    final n = _between(s.from, now);
+    if (n >= s.days) return s.days;
+    return n + (santeKeys.any((k) => store.healthLevel(ymd(now), k.$1) > 0) ? 1 : 0);
+  }
+
+  /// Le premier jour où la santé a été remplie.
+  late final DateTime? _health = () {
+    final l = [
+      for (final e in store.schedule.events)
+        if (e['sante'] is String && e['deleted'] != true) e['sante'] as String
+    ]..sort();
+    return l.isEmpty ? null : dateOf(l.first);
+  }();
+
   /// Les points de la période, par genre de tâche, dans l'ordre des genres.
   Map<String, int> byFamily(Span s, [String sort = '']) {
     final n = <String, int>{};
@@ -209,9 +288,7 @@ class Stats {
     final out = [for (var i = 0; i < s.days; i++) <String, int>{}];
     for (final (d, k, v) in _gains) {
       if (!_in(d, s, sort) || (family.isNotEmpty && k != family)) continue;
-      final i = DateTime.utc(d.year, d.month, d.day)
-          .difference(DateTime.utc(s.from.year, s.from.month, s.from.day))
-          .inDays;
+      final i = _between(s.from, d);
       out[i][k] = (out[i][k] ?? 0) + v;
     }
     return [
@@ -257,7 +334,7 @@ class Stats {
 
   /// La moyenne et le record des semaines finies d'une sorte ; null s'il n'y en a pas encore.
   ({int avg, int best})? level(String sort, {String family = ''}) {
-    final l = [for (final w in weeks(sort)) points(w, family: family)];
+    final l = [for (final w in weeks(sort)) if (!w.running) points(w, family: family)];
     if (l.isEmpty) return null;
     return (
       avg: (l.fold(0, (a, b) => a + b) / l.length).round(),

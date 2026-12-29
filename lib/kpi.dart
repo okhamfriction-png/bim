@@ -1,13 +1,16 @@
-// La page Statistiques. Elle s'ouvre sur la semaine dernière, finie, jamais sur celle en cours : en
-// haut les filtres, puis un camembert de ce qui a été fait, ce qui ne l'a pas été, et les semaines
-// côte à côte. Un appui sur un genre de tâche filtre toute la page, un appui sur une barre ouvre sa
-// semaine. Les calculs sont dans stats.dart ; même page au bureau (bureau/src/lib/Kpi.svelte).
+// La page Statistiques. Elle s'ouvre sur la semaine en cours, et les flèches remontent le temps : en
+// haut les filtres, puis un camembert de ce qui a été fait, ce qui ne l'a pas été, les semaines côte
+// à côte, et la santé tout en bas. Un appui sur un genre de tâche filtre toute la page, un appui sur
+// une barre ouvre sa semaine, et « Comparer » en met deux face à face (comparer.dart). Les calculs
+// sont dans stats.dart ; même page au bureau (bureau/src/lib/Kpi.svelte).
 import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'comparer.dart';
 import 'models.dart';
+import 'sante.dart';
 import 'screens.dart';
 import 'stats.dart';
 import 'store.dart';
@@ -31,7 +34,9 @@ class KpiPage extends StatefulWidget {
 class _KpiPageState extends State<KpiPage> {
   bool month = false;
   String sort = '', family = '';
-  DateTime? at; // le lundi de la semaine regardée ; null : la semaine dernière
+  DateTime? at; // le lundi de la semaine regardée ; null : celle en cours
+  bool compare = false; // deux périodes face à face
+  DateTime? vs; // le lundi de celle d'en face
   String versus = 'same'; // à quoi comparer : la même sorte de semaine, ou celle d'avant
   int? day; // le jour touché dans le graphique
   bool more = false; // les tâches faites une seule fois, dépliées
@@ -59,13 +64,25 @@ class _KpiPageState extends State<KpiPage> {
               child: ListView(
                 padding: const EdgeInsets.only(top: 4, bottom: dockSpace),
                 children: [
-                  _filters(),
+                  _filters(s, span),
                   if (span == null)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 26, 20, 26),
                       child: Text('Pas encore de semaine ${sort == 'avec' ? 'avec' : 'sans'} les enfants.',
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 15, color: Pal.of(context).sub)),
+                    )
+                  else if (compare)
+                    Comparer(
+                      s: s,
+                      a: span,
+                      b: s.rival(span, sort: sort, at: vs),
+                      list: month ? s.months() : s.weeks(sort),
+                      sort: sort,
+                      family: family,
+                      onA: _go,
+                      onB: (b) => _set(() => vs = Stats.anchor(b)),
+                      onFamily: _family,
                     )
                   else ...[
                     _period(s, span),
@@ -75,6 +92,7 @@ class _KpiPageState extends State<KpiPage> {
                     _days(s, span),
                     _rituals(s, span),
                   ],
+                  if (span != null && !compare) _health(s, span),
                   Panel(children: const [
                     Padding(padding: EdgeInsets.fromLTRB(14, 10, 12, 10), child: BonusRow()),
                   ]),
@@ -87,12 +105,18 @@ class _KpiPageState extends State<KpiPage> {
 
   // ---- Les filtres, tout en haut ----
 
-  Widget _filters() => Padding(
+  Widget _filters(Stats s, Span? span) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Segmented({'s': 'Semaine', 'm': 'Mois'}, month ? 'm' : 's',
-              (v) => _set(() => month = v == 'm'),
-              expand: true),
+          Row(children: [
+            Expanded(
+              child: Segmented({'s': 'Semaine', 'm': 'Mois'}, month ? 'm' : 's',
+                  (v) => _set(() => month = v == 'm'),
+                  expand: true),
+            ),
+            const SizedBox(width: 8),
+            _Chip('Comparer', Icons.compare_arrows_rounded, null, compare, () => _compare(s, span), close: compare),
+          ]),
           const SizedBox(height: 8),
           Row(children: [
             Expanded(flex: 7, child: _Chip('Toutes', Icons.apps_rounded, null, sort.isEmpty, () => _sort(''))),
@@ -117,6 +141,14 @@ class _KpiPageState extends State<KpiPage> {
 
   void _sort(String v) => _set(() => sort = v);
 
+  /// En face, d'office : la semaine à laquelle celle-ci se comparait déjà.
+  void _compare(Stats s, Span? span) => _set(() {
+        compare = !compare;
+        final r = span == null ? null : s.refs(span, sort);
+        final b = versus == 'before' ? r?.before ?? r?.same : r?.same ?? r?.before;
+        vs = b == null ? null : Stats.anchor(b);
+      });
+
   /// La période regardée, entre ses deux flèches.
   Widget _period(Stats s, Span span) {
     final p = Pal.of(context);
@@ -128,9 +160,7 @@ class _KpiPageState extends State<KpiPage> {
         tooltip: tip,
         onPressed: to < 0 || to >= l.length ? null : () => _go(l[to]),
         icon: Icon(icon, size: 30, color: to < 0 || to >= l.length ? p.line : p.ink));
-    final when = month
-        ? (span.running ? 'En cours' : null)
-        : (span.from == s.lastWeek ? 'Semaine dernière' : _ago(s, span));
+    final when = whenOf(s, span);
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 2),
       child: Row(children: [
@@ -164,11 +194,6 @@ class _KpiPageState extends State<KpiPage> {
     );
   }
 
-  static String _ago(Stats s, Span span) {
-    final n = (s.lastWeek.difference(span.from).inHours / 24 / 7).round() + 1;
-    return 'Il y a $n semaines';
-  }
-
   // ---- Ce qui a été fait ----
 
   Widget _done(Stats s, Span span) {
@@ -184,7 +209,7 @@ class _KpiPageState extends State<KpiPage> {
         ('before', month ? _capMonth(r.before!) : 'Semaine d\'avant', r.before!),
     ];
     final chosen = refs.isEmpty ? null : refs.firstWhere((x) => x.$1 == versus, orElse: () => refs.first);
-    final ref = chosen == null ? null : s.byFamily(chosen.$3, sort);
+    final ref = chosen == null ? null : s.byFamily(s.fair(span, chosen.$3).b, sort);
     return Panel(header: const PanelHead('Ce que j\'ai fait', icon: Icons.donut_large_rounded, color: _vert), children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
@@ -209,8 +234,13 @@ class _KpiPageState extends State<KpiPage> {
                       style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: p.sub)),
                 for (final (i, x) in refs.indexed) ...[
                   if (i > 0) const SizedBox(height: 8),
-                  _versus(x.$2, pts, s.points(x.$3, sort: sort, family: family),
-                      refs.length > 1 && x.$1 == chosen!.$1, refs.length > 1 ? () => _set(() => versus = x.$1) : null),
+                  _versus(
+                      x.$2,
+                      pts,
+                      s.points(s.fair(span, x.$3).b, sort: sort, family: family),
+                      span.running ? s.points(x.$3, sort: sort, family: family) : null,
+                      refs.length > 1 && x.$1 == chosen!.$1,
+                      refs.length > 1 ? () => _set(() => versus = x.$1) : null),
                 ],
               ]),
             ),
@@ -234,8 +264,9 @@ class _KpiPageState extends State<KpiPage> {
 
   static String _capMonth(Span s) => s.label.split(' ').first;
 
-  /// Ce qui a changé : une flèche et l'écart, puis à quoi il se compare.
-  Widget _versus(String name, int pts, int other, bool on, VoidCallback? tap) {
+  /// Ce qui a changé : une flèche et l'écart, puis à quoi il se compare. `whole` : le total de
+  /// l'autre, quand elle n'est comptée que jusqu'au même jour.
+  Widget _versus(String name, int pts, int other, int? whole, bool on, VoidCallback? tap) {
     final p = Pal.of(context);
     return GestureDetector(
       onTap: tap,
@@ -248,28 +279,19 @@ class _KpiPageState extends State<KpiPage> {
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: on ? p.accent : p.line, width: on ? 1.5 : 1)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _delta(pts - other, 17),
+          Delta(pts - other, 17),
           const SizedBox(height: 1),
           Text(name, maxLines: 2, style: TextStyle(fontSize: 12.5, height: 1.2, color: p.sub)),
-          Text('$other pt${other > 1 ? 's' : ''}',
-              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: p.ink)),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text('$other pt${other > 1 ? 's' : ''}${whole == null ? '' : ' au même jour'}',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: p.ink)),
+          ),
+          if (whole != null && whole != other) Text('$whole en tout', style: TextStyle(fontSize: 12.5, color: p.sub)),
         ]),
       ),
     );
-  }
-
-  Widget _delta(int d, double size) {
-    final p = Pal.of(context);
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      Icon(
-          d == 0
-              ? Icons.drag_handle_rounded
-              : (d > 0 ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded),
-          size: size,
-          color: d == 0 ? p.sub : (d > 0 ? _vert : _rouge)),
-      Text(d == 0 ? 'Pareil' : '${d > 0 ? '+' : '−'}${d.abs()}',
-          style: TextStyle(fontSize: size, height: 1.1, fontWeight: FontWeight.w900, color: d == 0 ? p.sub : p.ink)),
-    ]);
   }
 
   /// Une ligne de la légende : l'icône du genre, son nom, ses points, l'écart.
@@ -310,7 +332,7 @@ class _KpiPageState extends State<KpiPage> {
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       Text('$pts pt${pts > 1 ? 's' : ''}',
                           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: p.ink)),
-                      if (diff != null && diff != 0) ...[const SizedBox(width: 8), _delta(diff, 12.5)],
+                      if (diff != null && diff != 0) ...[const SizedBox(width: 8), Delta(diff, 12.5)],
                     ]),
                   ),
                 ]),
@@ -454,14 +476,21 @@ class _KpiPageState extends State<KpiPage> {
                               style: TextStyle(fontSize: 13, color: p.ink))),
                       if (!month)
                         if (s.level(e.key, family: family) case final x?)
-                          Text.rich(
-                              TextSpan(children: [
-                                const TextSpan(text: 'Moyenne '),
-                                TextSpan(text: '${x.avg}', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
-                                const TextSpan(text: '   Record '),
-                                TextSpan(text: '${x.best}', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
-                              ]),
-                              style: TextStyle(fontSize: 13, color: p.sub)),
+                          Flexible(
+                            flex: 2,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: Text.rich(
+                                  TextSpan(children: [
+                                    const TextSpan(text: 'Moyenne '),
+                                    TextSpan(text: '${x.avg}', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
+                                    const TextSpan(text: '   Record '),
+                                    TextSpan(text: '${x.best}', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
+                                  ]),
+                                  style: TextStyle(fontSize: 13, color: p.sub)),
+                            ),
+                          ),
                     ]),
                   ),
             ]),
@@ -625,6 +654,128 @@ class _KpiPageState extends State<KpiPage> {
             ),
         ]);
   }
+
+  // ---- La santé, tout en bas ----
+
+  /// Une ligne par case : son anneau, ses jours tenus, et ses sept jours comme pour ce qui revient.
+  Widget _health(Stats s, Span span) {
+    final p = Pal.of(context);
+    final h = s.health(span, sort: sort);
+    Widget box(int? level, Color c) => SizedBox(
+          width: 20,
+          child: Center(
+            child: level == null
+                ? Container(width: 5, height: 5, decoration: BoxDecoration(color: p.line, shape: BoxShape.circle))
+                : Container(
+                    width: 18,
+                    height: 18,
+                    decoration: BoxDecoration(
+                        color: level == 2 ? c : (level == 1 ? c.withValues(alpha: .18) : null),
+                        borderRadius: BorderRadius.circular(5),
+                        border: Border.all(color: level > 0 ? c : p.line, width: 1.5)),
+                    child: level == 0
+                        ? null
+                        : Icon(level == 2 ? Icons.done_all_rounded : Icons.check_rounded,
+                            size: 13, color: level == 2 ? Colors.white : c),
+                  ),
+          ),
+        );
+    return Panel(
+        header: const PanelHead('Santé', subtitle: 'Jours tenus', icon: Icons.spa_rounded, color: santeColor),
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: h.due == 0
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+                    child: Text(span.running ? 'Rien de coché pour l\'instant.' : 'Pas encore suivie à ce moment-là.',
+                        style: TextStyle(fontSize: 13.5, color: p.sub)))
+                : Column(children: [
+                    if (!month)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 2, 12, 0),
+                        child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                          for (final d in dayLetters)
+                            SizedBox(
+                                width: 20,
+                                child: Text(d,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: p.sub))),
+                        ]),
+                      ),
+                    for (final (k, name, color, icon, _) in santeKeys)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                        child: Row(children: [
+                          Ring(h.held(k), h.due, color, icon),
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: p.ink)),
+                              Text('${h.held(k)}/${h.due}', style: TextStyle(fontSize: 13, color: p.sub)),
+                            ]),
+                          ),
+                          const SizedBox(width: 8),
+                          if (month)
+                            Text('${(100 * h.held(k) / h.due).round()} %',
+                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: p.ink))
+                          else
+                            for (final level in h.days[k]!) box(level, color),
+                        ]),
+                      ),
+                  ]),
+          ),
+        ]);
+  }
+}
+
+/// Un anneau rempli selon ce qui a été tenu, son icône au milieu.
+class Ring extends StatelessWidget {
+  final int held, due;
+  final Color color;
+  final IconData icon;
+  const Ring(this.held, this.due, this.color, this.icon, {super.key});
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: 40,
+        height: 40,
+        child: CustomPaint(
+          painter: _DonutPaint(
+              [('on', held, color), ('off', due - held, Pal.of(context).line)], 5, '', 1, Pal.of(context).line),
+          child: Icon(icon, size: 19, color: color),
+        ),
+      );
+}
+
+/// Un écart : une flèche verte ou rouge, et de combien.
+class Delta extends StatelessWidget {
+  final int d;
+  final double size;
+  const Delta(this.d, this.size, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(
+          d == 0
+              ? Icons.drag_handle_rounded
+              : (d > 0 ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded),
+          size: size,
+          color: d == 0 ? p.sub : (d > 0 ? _vert : _rouge)),
+      Text(d == 0 ? 'Pareil' : '${d > 0 ? '+' : '−'}${d.abs()}',
+          style: TextStyle(fontSize: size, height: 1.1, fontWeight: FontWeight.w900, color: d == 0 ? p.sub : p.ink)),
+    ]);
+  }
+}
+
+/// Quand c'était : « Cette semaine », « Semaine dernière », « Il y a 3 semaines ». Un mois ne le dit
+/// que s'il est en cours.
+String? whenOf(Stats s, Span span) {
+  if (span.month) return span.running ? 'En cours' : null;
+  return switch (s.ago(span)) { 0 => 'Cette semaine', 1 => 'Semaine dernière', final n => 'Il y a $n semaines' };
 }
 
 /// Un filtre : son icône et son nom, teinté quand il est pris. `close` : il se retire d'un appui.
@@ -788,14 +939,19 @@ class _DonutPaint extends CustomPainter {
   bool shouldRepaint(_DonutPaint o) => true;
 }
 
-/// Une barre : son nom dessous, ses morceaux empilés, `on` si c'est celle qu'on regarde.
+/// Une barre : son nom dessous, ses morceaux empilés, `on` si c'est celle qu'on regarde. `other` :
+/// celle d'en face, en gris juste à côté.
 class Col {
   final String label;
   final List<(int, Color)> parts;
   final bool on;
-  const Col(this.label, this.parts, {this.on = false});
+  final int? other;
+  const Col(this.label, this.parts, {this.on = false, this.other});
   int get total => parts.fold(0, (a, x) => a + x.$1);
 }
+
+/// Le gris de la période d'en face, quand on en compare deux.
+Color facing(Pal p) => Color.lerp(p.sub, p.card, .45)!;
 
 /// Des barres côte à côte. `focus` : celle qu'on regarde reste vive, les autres s'effacent un peu.
 class Columns extends StatelessWidget {
@@ -844,12 +1000,14 @@ class _ColumnsPaint extends CustomPainter {
     if (cols.isEmpty) return;
     const up = 18.0, down = 22.0;
     final base = size.height - down, h = base - up;
-    final hi = max(1, cols.map((c) => c.total).reduce(max));
+    final hi = max(1, cols.map((c) => max(c.total, c.other ?? 0)).reduce(max));
     canvas.drawLine(Offset(0, base), Offset(size.width, base), Paint()..color = p.line);
     final slot = size.width / cols.length;
-    final w = min(slot * .66, 26.0);
+    final two = cols.any((c) => c.other != null);
+    final w = two ? min(slot * .4, 16.0) : min(slot * .66, 26.0);
     for (final (i, c) in cols.indexed) {
-      final x = slot * (i + .5);
+      final mid = slot * (i + .5);
+      final x = two ? mid - w / 2 - 1 : mid;
       final dim = focus && !c.on;
       final l = [for (final q in c.parts) if (q.$1 > 0) q];
       var y = base;
@@ -866,10 +1024,18 @@ class _ColumnsPaint extends CustomPainter {
       }
       // Peu de barres : chacune dit son total. Beaucoup : la plus haute seulement, et celle touchée.
       if (c.total > 0 && (cols.length <= 10 || c.on || (!focus && c.total == hi))) {
-        _text(canvas, '${c.total}', Offset(x, y - 9), dim ? p.sub : p.ink, true, 12.5);
+        _text(canvas, '${c.total}', Offset(x, y - 9), dim ? p.sub : p.ink, true, two ? 11.5 : 12.5);
+      }
+      if (c.other case final n? when n > 0) {
+        final x2 = mid + w / 2 + 1, top = base - h * n / hi;
+        canvas.drawRRect(
+            RRect.fromRectAndCorners(Rect.fromLTRB(x2 - w / 2, min(top, base - 1), x2 + w / 2, base),
+                topLeft: Radius.circular(min(4, w / 2)), topRight: Radius.circular(min(4, w / 2))),
+            Paint()..color = facing(p).withValues(alpha: dim ? .5 : 1));
+        if (cols.length <= 10) _text(canvas, '$n', Offset(x2, top - 9), p.sub, true, 11.5);
       }
       if (c.label.isNotEmpty) {
-        _text(canvas, c.label, Offset(x, size.height - 9), c.on ? p.ink : p.sub, c.on, 11.5);
+        _text(canvas, c.label, Offset(mid, size.height - 9), c.on ? p.ink : p.sub, c.on, 11.5);
       }
     }
   }

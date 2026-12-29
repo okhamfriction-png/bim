@@ -41,19 +41,74 @@ void main() {
     ..clear()
     ..addAll(l);
 
-  test('elle s’ouvre sur la semaine dernière, jamais sur celle en cours', () {
+  test('elle s’ouvre sur la semaine en cours, puis remonte le temps', () {
     pose([
       faite('Ranger', jour(-3, 2)),
       faite('Drague', jour(-1, 1), type: 'drague', points: 5),
       faite('Trier', jour(0, 0)),
     ]);
     final s = Stats();
-    expect(s.pick()!.from, jour(-1, 0));
-    expect(s.weeks().map((w) => w.from), [jour(-3, 0), jour(-2, 0), jour(-1, 0)]);
-    expect(s.points(s.pick()!), 5);
-    expect(s.byFamily(s.pick()!), {'drague': 5});
-    // Plus loin que la semaine dernière, on y revient.
-    expect(s.pick(at: jour(4, 0))!.from, jour(-1, 0));
+    expect(s.pick()!.from, jour(0, 0));
+    expect(s.pick()!.running, isTrue);
+    expect(s.weeks().map((w) => w.from), [for (var i = -3; i <= 0; i++) jour(i, 0)]);
+    expect([for (final w in s.weeks()) s.ago(w)], [3, 2, 1, 0]);
+    final last = s.pick(at: jour(-1, 0))!;
+    expect(s.points(last), 5);
+    expect(s.byFamily(last), {'drague': 5});
+    // Plus loin que cette semaine, on y revient.
+    expect(s.pick(at: jour(4, 0))!.from, jour(0, 0));
+    // Rien de compté encore : elle s'ouvre quand même.
+    pose([]);
+    expect(Stats().pick()!.from, jour(0, 0));
+  });
+
+  test('une semaine en cours se compare au même jour, deux semaines finies en entier', () {
+    final n = DateTime.now().weekday; // lundi 1, dimanche 7
+    pose([
+      for (var j = 0; j < 7; j++) faite('Avant $j', jour(-1, j), points: 2),
+      for (var j = 0; j < 7; j++) faite('Loin $j', jour(-2, j), points: 3),
+      faite('Ce matin', jour(0, n - 1), points: 4),
+    ]);
+    final s = Stats();
+    final f = s.fair(s.pick()!, s.pick(at: jour(-1, 0))!);
+    expect(s.points(f.a), 4);
+    expect(s.points(f.b), 2 * n);
+    expect(f.days, n == 7 ? null : n);
+    final g = s.fair(s.pick(at: jour(-1, 0))!, s.pick(at: jour(-2, 0))!);
+    expect((s.points(g.a), s.points(g.b), g.days), (14, 21, null));
+    // Moyenne et record : les semaines finies, jamais celle en cours.
+    expect(s.level(s.kidsOn(jour(0, 0)) ? 'avec' : 'sans'), (avg: 21, best: 21));
+  });
+
+  test('celle d’en face : la semaine choisie, sinon la voisine, jamais la même', () {
+    pose([for (var i = 0; i <= 3; i++) faite('Tâche $i', jour(-i, 0))]);
+    final s = Stats();
+    expect(s.rival(s.pick()!, at: jour(-3, 0))!.from, jour(-3, 0));
+    expect(s.rival(s.pick()!)!.from, jour(-1, 0));
+    expect(s.rival(s.pick(at: jour(-3, 0))!, at: jour(-3, 0))!.from, jour(-2, 0));
+    pose([faite('Seule', jour(0, 0))]);
+    expect(Stats().rival(Stats().pick()!), isNull);
+  });
+
+  test('la santé : les jours suivis seulement, et aujourd’hui une fois rempli', () {
+    pose([faite('Ancienne', jour(-2, 0))]);
+    addTearDown(() => store.schedule.events.removeWhere((e) => e['sante'] != null));
+    Map<String, dynamic> jourSante(DateTime d, Map<String, bool> m) =>
+        {'id': 'sante-${ymd(d)}', 'date': '', 'start': 0, 'label': '', 'rappel': true, 'done': true, 'sante': ymd(d), ...m};
+    store.schedule.events.addAll([
+      jourSante(jour(-1, 2), {'p': true, 'p2': true, 'm': true}),
+      jourSante(jour(-1, 4), {'p': true}),
+    ]);
+    final s = Stats();
+    final h = s.health(s.pick(at: jour(-1, 0))!);
+    expect(h.days['p'], [null, null, 2, 0, 1, 0, 0]); // suivie à partir du mercredi
+    expect((h.held('p'), h.held('m'), h.held('r'), h.due), (2, 1, 0, 5)); // tenu dès la première coche
+    expect(s.health(s.pick(at: jour(-2, 0))!).due, 0);
+    final n = DateTime.now().weekday;
+    expect(s.healthDays(s.pick()!), n - 1);
+    store.schedule.events.add(jourSante(jour(0, n - 1), {'l': true}));
+    expect(Stats().healthDays(s.pick()!), n);
+    expect(Stats().health(s.pick()!).held('l'), 1);
   });
 
   test('les semaines avec et sans les enfants se filtrent et se comparent entre elles', () {
@@ -62,12 +117,14 @@ void main() {
     ]);
     final s = Stats();
     expect(s.weeks('avec').map((w) => w.from), [jour(-3, 0), jour(-1, 0)]);
-    expect(s.weeks('sans').map((w) => w.from), [jour(-4, 0), jour(-2, 0)]);
-    expect(s.pick(sort: 'sans')!.from, jour(-2, 0));
-    final r = s.refs(s.pick()!);
+    expect(s.weeks('sans').map((w) => w.from), [jour(-4, 0), jour(-2, 0), jour(0, 0)]);
+    expect(s.pick(sort: 'sans')!.from, jour(0, 0));
+    expect(s.pick(sort: 'avec')!.from, jour(-1, 0)); // cette semaine n'en est pas : la dernière
+    final last = s.pick(at: jour(-1, 0))!;
+    final r = s.refs(last);
     expect((r.before!.from, r.same!.from), (jour(-2, 0), jour(-3, 0)));
     // Filtrée, une semaine ne se compare plus qu'à la même sorte.
-    expect(s.refs(s.pick()!, 'avec').before, isNull);
+    expect(s.refs(last, 'avec').before, isNull);
     expect(s.level('avec'), (avg: 2, best: 3));
     expect(s.refs(s.weeks().first), (before: null, same: null));
   });
@@ -79,7 +136,8 @@ void main() {
       faite('Installer Bim', jour(-1, 3)),
     ]);
     final s = Stats();
-    final t = s.tally(s.pick()!);
+    final last = s.pick(at: jour(-1, 0))!;
+    final t = s.tally(last);
     expect((t.full, t.part, t.missed, t.all), (3, 0, 3, 6));
     expect(t.byCat, {'Contenu': 3});
     expect(t.once.single.task.title, 'Vérifier le montage');
@@ -88,8 +146,8 @@ void main() {
     expect(r.days[ymd(jour(-1, 3))], 'missed');
     expect(r.days[ymd(jour(-1, 1))], isNull);
     // Un seul genre à la fois.
-    expect(s.tally(s.pick()!, family: 'montage').all, 1);
-    expect(s.tally(s.pick()!, family: 'video').missed, 3);
+    expect(s.tally(last, family: 'montage').all, 1);
+    expect(s.tally(last, family: 'video').missed, 3);
   });
 
   test('chaque tâche a son genre', () {
@@ -146,11 +204,17 @@ void main() {
     ]);
     await t.pumpWidget(const MaterialApp(home: Scaffold(body: KpiPage())));
     await t.pumpAndSettle();
-    expect(find.textContaining('Semaine dernière'), findsOneWidget);
+    expect(find.text('Cette semaine'), findsOneWidget);
+    expect(
+        t.widget<IconButton>(find.ancestor(of: find.byIcon(Icons.chevron_right_rounded), matching: find.byType(IconButton))).onPressed,
+        isNull);
+    await t.tap(find.byIcon(Icons.chevron_left_rounded));
+    await t.pumpAndSettle();
+    expect(find.text('Semaine dernière'), findsOneWidget);
     expect(find.text('9'), findsOneWidget); // 2 stories et 7 points de drague
     expect(find.text('Pas faites'), findsOneWidget);
     expect(find.text('38 %'), findsOneWidget); // 3 faites sur 8
-    expect(find.textContaining('Santé'), findsNothing);
+    expect(find.text('Santé'), findsOneWidget);
 
     await t.tap(find.text('Drague de rue'));
     await t.pumpAndSettle();
@@ -163,7 +227,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Story du jour'), findsOneWidget);
 
-    // La semaine d'avant, puis retour : la flèche s'arrête à la semaine dernière.
+    // La semaine d'avant, puis retour.
     await t.tap(find.byIcon(Icons.chevron_left_rounded));
     await t.pumpAndSettle();
     expect(find.textContaining('Il y a 2 semaines'), findsOneWidget);
@@ -171,14 +235,62 @@ void main() {
     expect(find.textContaining(' %'), findsNothing);
     await t.tap(find.byIcon(Icons.chevron_right_rounded));
     await t.pumpAndSettle();
-    expect(find.textContaining('Semaine dernière'), findsOneWidget);
-    expect(
-        t.widget<IconButton>(find.ancestor(of: find.byIcon(Icons.chevron_right_rounded), matching: find.byType(IconButton))).onPressed,
-        isNull);
+    expect(find.text('Semaine dernière'), findsOneWidget);
 
     await t.tap(find.text('Mois'));
     await t.pumpAndSettle();
     expect(find.text('Mois après mois'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await t.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('comparer : deux semaines face à face, sans jamais tomber deux fois sur la même', (t) async {
+    t.view.physicalSize = const Size(360, 3200);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    addTearDown(() => store.schedule.events.removeWhere((e) => e['sante'] != null));
+    pose([
+      revient('Story du jour', [1, 2, 3, 4, 5, 6, 7], jour(-3, 0), [jour(-1, 0), jour(-2, 0)]),
+      faite('Aborder', jour(-1, 1), type: 'drague', points: 7),
+      faite('Ranger', jour(-2, 1), points: 4),
+      faite('Trier', jour(-3, 1), points: 2),
+    ]);
+    store.schedule.events.add({'id': 'sante-x', 'date': '', 'start': 0, 'label': '', 'sante': ymd(jour(-3, 0)), 'p': true});
+    await t.pumpWidget(const MaterialApp(home: Scaffold(body: KpiPage())));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Comparer'));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(find.byType(Donut), findsNWidgets(4));
+    expect(find.text('Genre par genre'), findsOneWidget);
+    expect(find.text('Santé physique'), findsOneWidget);
+    // En face, d'office : la dernière semaine de la même sorte, ici il y a deux semaines.
+    expect(find.text('Il y a 2 semaines'), findsWidgets);
+    // Celle de gauche recule : la semaine dernière, puis saute celle d'en face.
+    await t.tap(find.byIcon(Icons.chevron_left_rounded).first);
+    await t.pumpAndSettle();
+    expect(find.text('Semaine dernière'), findsWidgets);
+    expect(find.text('+3'), findsWidgets); // 8 points contre 5
+    await t.tap(find.byIcon(Icons.chevron_left_rounded).first);
+    await t.pumpAndSettle();
+    expect(find.text('Il y a 3 semaines'), findsWidgets);
+    // Celle de droite se choisit aussi dans la liste.
+    await t.tap(find.byIcon(Icons.expand_more_rounded).at(1));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(PopupMenuItem<Span>).first);
+    await t.pumpAndSettle();
+    expect(find.text('Cette semaine'), findsWidgets);
+    // Un jour touché dit les deux ; un genre filtre tout ; et on en ressort.
+    await t.tap(find.byType(Columns));
+    await t.pumpAndSettle();
+    expect(find.textContaining(' contre ', findRichText: true), findsOneWidget);
+    await t.tap(find.text('Mois'));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    await t.tap(find.text('Semaine'));
+    await t.tap(find.text('Comparer'));
+    await t.pumpAndSettle();
+    expect(find.text('Semaine après semaine'), findsOneWidget);
     expect(t.takeException(), isNull);
     await t.pump(const Duration(seconds: 3));
   });

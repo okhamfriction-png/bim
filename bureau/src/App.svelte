@@ -183,7 +183,7 @@
   <button class:on={view === 'notes'} onclick={() => focus('notes')} aria-label="Notes" title="Notes">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2.5" /><path d="M8 8h8M8 12h8M8 16h5" /></svg>
   </button>
-  <button class:on={view === 'kpi'} onclick={() => focus('kpi')} aria-label="Statistiques" title="Statistiques : la semaine dernière, en camemberts">
+  <button class:on={view === 'kpi'} onclick={() => focus('kpi')} aria-label="Statistiques" title="Statistiques : ta semaine, en camemberts">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 7l-8.5 8.5-5-5L2 17" /><path d="M16 7h6v6" /></svg>
   </button>
 </nav>

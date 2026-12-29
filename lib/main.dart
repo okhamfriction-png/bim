@@ -131,7 +131,7 @@ class _ShellState extends State<Shell> {
   int tab = 0;
   bool refreshing = false; // le logo synchronise puis recharge
 
-  /// Change de vue. Les statistiques se rouvrent toujours sur la semaine dernière, sans filtre.
+  /// Change de vue. Les statistiques se rouvrent toujours sur la semaine en cours, sans filtre.
   int stats = 0;
   void go(int i) => setState(() {
         if (i == 3 && tab != 3) stats++;

@@ -1,7 +1,7 @@
 // Les statistiques : ce qui a été fait, semaine par semaine ou mois par mois, et ce qui ne l'a pas
 // été. Mêmes calculs que sur le téléphone (lib/stats.dart), à partir des tâches ; rien n'est
 // enregistré ici. La page elle-même est dans Kpi.svelte.
-import { app, repeats, catOf, unitPoints, deliveries, history, kidsWeek, mondayOf, addDays, ymd, dateOf } from './store.svelte.js';
+import { app, repeats, catOf, unitPoints, deliveries, history, kidsWeek, mondayOf, addDays, ymd, dateOf, healthLevel, healthDays as filled, HEALTH } from './store.svelte.js';
 import { lookOf } from './types.js';
 
 /** Un genre de tâche, tel qu'il se lit dans les camemberts : sa couleur ne change jamais, quels que
@@ -45,22 +45,35 @@ const DAY = 86400000;
 export const shortMonth = (d) => SHORTS[d.getMonth()];
 const between = (a, b) => Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / DAY);
 
-/** Une semaine, du lundi au dimanche, ou un mois du calendrier. `to` : le premier jour d'après. */
-function span(from, month) {
-  const to = month ? new Date(from.getFullYear(), from.getMonth() + 1, 1) : addDays(from, 7);
+/** Une semaine, du lundi au dimanche, ou un mois du calendrier. `to` : le premier jour d'après. `cut` :
+ * ses premiers jours seulement, pour la comparer à une période qui n'est pas finie. */
+function span(from, month, cut = null) {
+  const end = month ? new Date(from.getFullYear(), from.getMonth() + 1, 1) : addDays(from, 7);
+  const to = cut != null && addDays(from, cut) < end ? addDays(from, cut) : end;
   const z = addDays(from, 6);
   const name = MONTHS[from.getMonth()];
   return {
-    id: (month ? 'm' : 's') + ymd(from), from, to, month, days: between(from, to), running: to.getTime() > app.now,
+    id: (month ? 'm' : 's') + ymd(from), from, to, month, cut, days: between(from, to), running: end.getTime() > app.now,
     label: month ? `${name[0].toUpperCase()}${name.slice(1)} ${from.getFullYear()}`
       : from.getMonth() === z.getMonth() ? `${from.getDate()} – ${z.getDate()} ${MONTHS[z.getMonth()]}`
         : `${from.getDate()} ${shortMonth(from)} – ${z.getDate()} ${shortMonth(z)}`,
   };
 }
 
+/** Seulement les `n` premiers jours. */
+export const firstDays = (s, n) => span(s.from, s.month, n);
+
 const sum = (l) => l.reduce((a, b) => a + b, 0);
 /** Les genres dans leur ordre, sans ceux qui n'ont rien. */
 const ordered = (o) => Object.fromEntries(KEYS.filter((k) => o[k]).map((k) => [k, o[k]]));
+
+/** Quand c'était : « Cette semaine », « Semaine dernière », « Il y a 3 semaines ». Un mois ne le dit que
+ * s'il est en cours. */
+export function whenOf(s, x) {
+  if (x.month) return x.running ? 'En cours' : '';
+  const n = s.ago(x);
+  return n === 0 ? 'Cette semaine' : n === 1 ? 'Semaine dernière' : `Il y a ${n} semaines`;
+}
 
 /** Le calcul, fait une fois pour toute la page. `sort` : '' toutes les semaines, 'sans' ou 'avec'
  * les enfants. `family` : un seul genre de tâche, '' pour tous. */
@@ -92,14 +105,16 @@ export function stats() {
     return known.get(m);
   };
   const inside = (d, s, sort) => d >= s.from && d < s.to && (!sort || kidsOn(d) === (sort === 'avec'));
-  const lastWeek = addDays(mondayOf(now), -7);
+  const thisWeek = mondayOf(now);
+  /** Il y a combien de semaines : 0 celle en cours, 1 la dernière. */
+  const ago = (s) => Math.round(between(s.from, thisWeek) / 7);
 
-  /** Les semaines finies, de la première où quelque chose a compté à la semaine dernière. */
+  /** Les semaines, de la première où quelque chose a compté à celle en cours. */
   function weeks(sort = '') {
     const out = [];
-    let d = first ? mondayOf(first) : lastWeek;
-    if (d > lastWeek) d = lastWeek;
-    for (; d <= lastWeek; d = addDays(d, 7)) if (!sort || kidsOn(d) === (sort === 'avec')) out.push(span(d, false));
+    let d = first ? mondayOf(first) : thisWeek;
+    if (d > thisWeek) d = thisWeek;
+    for (; d <= thisWeek; d = addDays(d, 7)) if (!sort || kidsOn(d) === (sort === 'avec')) out.push(span(d, false));
     return out;
   }
   /** Les mois, du premier où quelque chose a compté au mois en cours. */
@@ -108,12 +123,12 @@ export function stats() {
     for (let d = new Date(a.getFullYear(), a.getMonth(), 1); d <= now; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) out.push(span(d, true));
     return out;
   }
-  /** La période à montrer : celle qui contient le lundi `at`, la semaine dernière d'office. Un mois
+  /** La période à montrer : celle qui contient le lundi `at`, la semaine en cours d'office. Un mois
    * est celui du jeudi de cette semaine-là. Null : aucune semaine de cette sorte. */
   function pick({ month = false, sort = '', at = null } = {}) {
     const l = month ? months() : weeks(sort);
     if (!l.length) return null;
-    const m = at ?? lastWeek, d = month ? addDays(m, 3) : m;
+    const m = at ?? thisWeek, d = month ? addDays(m, 3) : m;
     return l.findLast((s) => s.from <= d) ?? l[0];
   }
   /** Le lundi qui ramène à cette période : la semaine elle-même, la dernière d'un mois. */
@@ -129,6 +144,40 @@ export function stats() {
     const kids = kidsOn(s.from);
     const same = l.slice(0, i).findLast((w) => kidsOn(w.from) === kids) ?? null;
     return { before: !sort && before !== same ? before : null, same };
+  }
+  /** Celle qu'on met en face : la période de `at`, ou à défaut la voisine. Null : il n'y en a qu'une. */
+  function rival(s, { sort = '', at = null } = {}) {
+    const l = s.month ? months() : weeks(sort);
+    if (l.length < 2) return null;
+    const b = at && pick({ month: s.month, sort, at });
+    if (b && b.id !== s.id) return b;
+    const i = l.findIndex((x) => x.id === s.id);
+    return i > 0 ? l[i - 1] : l[i + 1];
+  }
+  /** Deux périodes à égalité : tant que l'une est en cours, l'autre s'arrête au même jour. `days` : le
+   * nombre de jours comparés, null si les deux comptent en entier. */
+  function fair(a, b) {
+    if (!a.running && !b.running) return { a, b, days: null };
+    const n = between((a.running ? a : b).from, now) + 1;
+    if (n >= a.days && n >= b.days) return { a, b, days: null };
+    return { a: firstDays(a, n), b: firstDays(b, n), days: n };
+  }
+  /** Combien de jours de cette période ont une santé à montrer : aujourd'hui ne compte qu'une fois
+   * rempli, il se coche le lendemain. */
+  function healthDays(s) {
+    const n = between(s.from, now);
+    return n >= s.days ? s.days : n + (HEALTH.some(([k]) => healthLevel(ymd(now), k) > 0) ? 1 : 0);
+  }
+  /** La santé, case par case : le niveau de chaque jour, null pour un jour qui ne compte pas encore, ou
+   * pas du tout. `held` : les jours tenus, dès la première coche, comme pour les séries. `due` : les
+   * jours qui comptent. */
+  function health(s, { sort = '', upTo = null } = {}) {
+    const start = filled()[0], n = upTo ?? healthDays(s);
+    const on = Array.from({ length: s.days }, (_, i) => addDays(s.from, i))
+      .map((d, i) => (i < n && start && ymd(d) >= start && (!sort || kidsOn(d) === (sort === 'avec')) ? ymd(d) : null));
+    const days = Object.fromEntries(HEALTH.map(([k]) => [k, on.map((d) => (d ? healthLevel(d, k) : null))]));
+    const held = Object.fromEntries(HEALTH.map(([k]) => [k, days[k].filter((x) => x > 0).length]));
+    return { days, held, due: on.filter(Boolean).length };
   }
   /** Les points de la période, par genre de tâche, dans l'ordre des genres. */
   function byFamily(s, sort = '') {
@@ -179,8 +228,8 @@ export function stats() {
   }
   /** La moyenne et le record des semaines finies d'une sorte ; null s'il n'y en a pas encore. */
   function level(sort, family = '') {
-    const l = weeks(sort).map((w) => points(w, { family }));
+    const l = weeks(sort).filter((w) => !w.running).map((w) => points(w, { family }));
     return l.length ? { avg: Math.round(sum(l) / l.length), best: Math.max(...l) } : null;
   }
-  return { lastWeek, kidsOn, weeks, months, pick, anchor, refs, byFamily, points, byDay, tally, level };
+  return { ago, kidsOn, weeks, months, pick, anchor, refs, rival, fair, healthDays, health, byFamily, points, byDay, tally, level };
 }
