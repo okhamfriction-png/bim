@@ -1,12 +1,10 @@
 <script>
   import Icone from './lib/Icone.svelte';
   import { connected, offWhy,
-    app, sync, ymd, dateOf, addDays, weekStart, valueWeek, valueToday,
-    healthTotal, HEALTH, HEALTH_MAX, bonus, BONUS_EVERY, saveUi, valueBetween, kidsWeek, startDay,
+    app, sync, valueWeek, valueToday,
+    bonus, BONUS_EVERY, saveUi, startDay,
   } from './lib/store.svelte.js';
-  import { weekHistory } from './lib/kpi.js';
   import Kpi from './lib/Kpi.svelte';
-  import Sante from './lib/Sante.svelte';
   import Panier from './lib/Panier.svelte';
   import RangFete from './lib/RangFete.svelte';
   import Jour from './lib/Jour.svelte';
@@ -78,26 +76,13 @@
   sync();
 
   const now = $derived(new Date(app.now));
-  // Le haut du tableau de bord suit la période choisie juste en dessous.
-  const kpiBack = $derived({ now: 0, last: 1, 4: 0, 12: 0 }[app.ui.kpiPeriod ?? 'now'] ?? 0);
-  const mon = $derived(addDays(weekStart(), -7 * kpiBack));
-  const value = $derived(
-    kpiBack === 0 ? valueWeek() : valueBetween(mon.getTime(), addDays(mon, 7).getTime()));
-  const sante = $derived(healthTotal(ymd(mon)));
   const tokens = $derived(bonus());
   // Tout en haut : où en est la semaine, en un chiffre.
   const weekPts = $derived(valueWeek());
   const todayPts = $derived(valueToday());
   const fmtDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
-  const fmtShort = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
-  const semaine = $derived(`${fmtShort.format(mon)} – ${fmtShort.format(addDays(mon, 6))}`);
-  // Avec ou sans enfants : une semaine ne se compare qu'à la dernière de la même sorte.
-  const kids = $derived(kidsWeek(mon));
-  const sort = $derived(kids ? 'avec enfants' : 'sans enfants');
-  const before = $derived(
-    weekHistory(addDays(mon, -7), 8).filter((w) => w.kids === kids && w.counted).at(-1)?.pts ?? null);
   // Une vue à la fois, choisie par les quatre icônes du bas.
-  const TABS = [['jour', 'Ordre du jour'], ['agenda', 'Agenda'], ['notes', 'Notes'], ['kpi', 'KPI']];
+  const TABS = [['jour', 'Ordre du jour'], ['agenda', 'Agenda'], ['notes', 'Notes'], ['kpi', 'Statistiques']];
   const view = $derived(TABS.some(([k]) => k === app.ui.focus) ? app.ui.focus : 'jour');
   const show = (k) => view === k;
   function focus(k) {
@@ -173,28 +158,7 @@
 
     {#if show('kpi')}
       <section class="block" in:appear>
-        <div class="head"><div><h2>Tableau de bord</h2><span class="muted">La semaine choisie et les chiffres</span></div></div>
-        <div class="scroll">
-          <div class="head accent">
-            <div>
-              <h2>Semaine du {semaine}</h2>
-              <span class="muted">Elle se boucle dimanche à minuit, toute seule</span>
-            </div>
-          </div>
-          <div class="score" title="Points gagnés du lundi au dimanche">
-            <span class="ball"><Icone k="sports_basketball" c="#f97316" /></span>
-            <div class="num">{#key value}<b>{value}</b>{/key}<span>pts {kpiBack === 0 ? 'cette semaine' : 'cette semaine-là'}</span></div>
-            <div class="track">
-              <small>{kpiBack === 0 ? `+${valueToday()} aujourd'hui · ` : ''}{before == null ? `${kpiBack === 0 ? 'première' : 'Première'} semaine ${sort}` : value > before ? `+${value - before} vs la dernière ${sort}` : `${kpiBack === 0 ? 'dernière' : 'Dernière'} ${sort} : ${before} pts`}</small>
-            </div>
-            <span class="chip" class:kids><Icone k={kids ? 'family_restroom' : 'self_improvement'} /> {kids ? 'Avec enfants' : 'Sans enfants'}</span>
-            <span class="chip"><Icone k="spa" c="#22c55e" /> Santé {sante}/{7 * HEALTH_MAX * HEALTH.length}</span>
-          </div>
-          <div>
-            <Sante sprint={ymd(mon)} />
-          </div>
-          <Kpi />
-        </div>
+        <Kpi />
       </section>
     {/if}
 
@@ -219,7 +183,7 @@
   <button class:on={view === 'notes'} onclick={() => focus('notes')} aria-label="Notes" title="Notes">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2.5" /><path d="M8 8h8M8 12h8M8 16h5" /></svg>
   </button>
-  <button class:on={view === 'kpi'} onclick={() => focus('kpi')} aria-label="KPI" title="KPI : la semaine et les chiffres">
+  <button class:on={view === 'kpi'} onclick={() => focus('kpi')} aria-label="Statistiques" title="Statistiques : la semaine dernière, en camemberts">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 7l-8.5 8.5-5-5L2 17" /><path d="M16 7h6v6" /></svg>
   </button>
 </nav>
@@ -239,8 +203,6 @@
 
 <style>
   .app { height: 100%; display: flex; flex-direction: column; }
-  /* La semaine et les chiffres, posés dans le tableau de bord : chacun garde sa largeur. */
-  .scroll > div { min-width: 0; overflow-x: auto; }
   header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; }
   .logo {
     background: var(--accent); color: var(--on-accent); font-weight: 900; font-size: 18px;
@@ -302,7 +264,6 @@
     display: flex; flex-direction: column; min-height: 0; box-shadow: var(--shadow);
   }
   .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; background: var(--soft); }
-  .head.accent { background: color-mix(in srgb, var(--accent) 14%, var(--card)); }
   h2 { margin: 0; font-size: 16px; }
   .plan { font-size: 12.5px; font-weight: 700; color: var(--sub); text-align: right; }
   .plan.warn { color: var(--p0); }
@@ -314,19 +275,6 @@
   }
   .avance { color: var(--ok); }
   .retard { color: var(--p0); }
-  .score { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
-  .score .ball { font-size: 34px; line-height: 1; }
-  .score .num { display: flex; align-items: baseline; gap: 7px; white-space: nowrap; }
-  .score .num b { font-size: 40px; font-weight: 900; line-height: 1; color: var(--ok); display: inline-block; animation: bump .5s ease; }
-  .score .num span { font-size: 16px; font-weight: 700; color: var(--sub); }
-  .score .track { flex: 1; min-width: 80px; display: flex; flex-direction: column; gap: 5px; }
-  .score .track .bar { height: 10px; border-radius: 99px; background: var(--line); overflow: hidden; }
-  .score .track .bar i { display: block; height: 100%; border-radius: 99px; background: var(--ok); transition: width .6s ease; }
-  .score small { color: var(--sub); font-size: 12.5px; }
-  .score .chip.kids { border-color: #f59e0b; }
-  .score .chip { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 800; font-size: 13.5px; white-space: nowrap; padding: 5px 10px; border-radius: 99px; border: 1px solid var(--line); }
-  @keyframes bump { 0% { transform: scale(1.5); } 100% { transform: scale(1); } }
-  .scroll { overflow: auto; flex: 1; min-height: 0; }
   .sub {
     display: flex; justify-content: space-between; align-items: center; gap: 10px;
     padding: 9px 14px; border-top: 1px solid var(--line); background: var(--soft);
@@ -356,6 +304,5 @@
     .pts { order: 6; }
     .unlinked { margin: 0 12px 12px; }
     main { padding: 0 12px 10px; }
-    .score { flex-wrap: wrap; }
   }
 </style>

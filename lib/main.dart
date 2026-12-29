@@ -130,6 +130,13 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   int tab = 0;
   bool refreshing = false; // le logo synchronise puis recharge
+
+  /// Change de vue. Les statistiques se rouvrent toujours sur la semaine dernière, sans filtre.
+  int stats = 0;
+  void go(int i) => setState(() {
+        if (i == 3 && tab != 3) stats++;
+        tab = i;
+      });
   late final AppLifecycleListener _life;
 
   @override
@@ -233,7 +240,7 @@ class _ShellState extends State<Shell> {
                     ),
                     const SizedBox(width: 10),
                     // Où en est la semaine, en un chiffre ; un appui mène au détail.
-                    WeekPoints(onTap: () => setState(() => tab = 3)),
+                    WeekPoints(onTap: () => go(3)),
                     const Spacer(),
                     if (consignes.all.isNotEmpty)
                       IconButton(
@@ -279,7 +286,7 @@ class _ShellState extends State<Shell> {
                       ToutScreen(key: const ValueKey('tout')),
                       AgendaScreen(key: const ValueKey('agenda')),
                       NotesScreen(key: const ValueKey('notes')),
-                      KpiPage(key: const ValueKey('kpi'), tab: true),
+                      KpiPage(key: ValueKey('kpi$stats')),
                     ]),
                   ),
                 ),
@@ -299,7 +306,7 @@ class _ShellState extends State<Shell> {
               heightFactor: 1,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: _Dock(index: tab, onTap: (i) => setState(() => tab = i)),
+                child: _Dock(index: tab, onTap: go),
               ),
             ),
           ),

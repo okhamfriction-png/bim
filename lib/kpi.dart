@@ -1,770 +1,879 @@
-// Tableau de bord : les chiffres et les courbes pour analyser ce qui a été fait ou non.
-// Tout est recalculé à partir des tâches et des clôtures ; rien n'est enregistré ici.
-// La version bureau fait les mêmes calculs (bureau/src/lib/kpi.svelte.js).
+// La page Statistiques. Elle s'ouvre sur la semaine dernière, finie, jamais sur celle en cours : en
+// haut les filtres, puis un camembert de ce qui a été fait, ce qui ne l'a pas été, et les semaines
+// côte à côte. Un appui sur un genre de tâche filtre toute la page, un appui sur une barre ouvre sa
+// semaine. Les calculs sont dans stats.dart ; même page au bureau (bureau/src/lib/Kpi.svelte).
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'models.dart';
-import 'sante.dart';
 import 'screens.dart';
+import 'stats.dart';
 import 'store.dart';
 import 'tout.dart';
-import 'types.dart';
 import 'ui.dart';
 
-const _day = 86400000;
-const _ok = Color(0xFF22C55E);
+const _vert = Color(0xFF16A34A), _rouge = Color(0xFFEF4444), _ambre = Color(0xFFF59E0B);
 
-/// Les deux sortes de semaine : elles ne se comparent pas, avec les enfants il en fait moins.
-const kidsColor = Color(0xFFF59E0B);
-const freeColor = Color(0xFF3B82F6);
-
-/// Couleur d'une ligne du barème : celle du type, gris pour « autres ».
-Color pointColor(String k) => k == 'autre' ? const Color(0xFF94A3B8) : typeColor(k);
-
-/// Une semaine de points : son lundi, son total, et si les enfants étaient là.
-class WeekPts {
-  final DateTime monday;
-  final int pts;
-  final bool kids;
-  final bool running; // la semaine en cours, pas encore finie
-  final bool counted; // faux avant la toute première chose comptée
-  const WeekPts(this.monday, this.pts, this.kids, this.running, this.counted);
-}
-
-/// Les `n` dernières semaines jusqu'à celle de `last`, de la plus ancienne à la plus récente.
-List<WeekPts> weekHistory(DateTime last, int n) {
-  final first = store.firstPointAt;
-  final cur = store.weekStart;
-  return [
-    for (var i = n - 1; i >= 0; i--)
-      () {
-        final m = DateTime(last.year, last.month, last.day - 7 * i);
-        final end = DateTime(m.year, m.month, m.day + 7);
-        return WeekPts(
-            m,
-            store.valueBetween(m.millisecondsSinceEpoch, end.millisecondsSinceEpoch),
-            store.kidsOn(m),
-            !m.isBefore(cur),
-            first != null && end.millisecondsSinceEpoch > first);
-      }()
-  ];
-}
-
-/// Moyenne et record des semaines d'une sorte. La moyenne ne prend que les semaines finies.
-({int n, double? avg, int best}) weekStats(List<WeekPts> h, bool kids) {
-  final done = [for (final w in h) if (w.kids == kids && w.counted && !w.running) w.pts];
-  final all = [for (final w in h) if (w.kids == kids && w.counted) w.pts];
-  return (
-    n: done.length,
-    avg: done.isEmpty ? null : done.fold(0, (a, b) => a + b) / done.length,
-    best: all.fold(0, max),
-  );
-}
-
-/// Tous les indicateurs sur `weeks` semaines, en reculant de `back` semaines depuis la
-/// semaine en cours : `back` à 0 finit sur cette semaine, à 1 sur la semaine passée.
-class Kpi {
-  final int weeks;
-  final int back;
-  final List<DateTime> mondays = [];
-  final List<int> created = [], done = [], dropped = [];
-  final List<Map<String, int>> points = []; // par semaine : type de tâche → points
-  final Map<String, int> byCat = {}, byPrio = {};
-  final List<double> lead = []; // jours entre la création et la fin
-  final Map<int, List<double>> leadByPrio = {};
-  int open = 0, parked = 0, repeating = 0, stale = 0, reported = 0, reportedTwice = 0;
-  final List<int> ages = [0, 0, 0, 0]; // 0–7 j, 8–30 j, 31–90 j, plus
-  /// Points gagnés chaque jour de la semaine en cours, de lundi à aujourd'hui.
-  final List<int> thisWeek = [];
-
-  /// Ce qui revient, sur la période : attendue, tenue, et ce qui a été compté. C'est là
-  /// qu'on lit si les rendez-vous quotidiens ont été tenus — ils ne se rattrapent pas.
-  final List<Ritual> rituals = [];
-
-  Kpi(this.weeks, {this.back = 0}) {
-    final now = DateTime.now();
-    final m = Schedule.mondayOf(now);
-    final m0 = DateTime(m.year, m.month, m.day - 7 * back);
-    for (var i = weeks - 1; i >= 0; i--) {
-      mondays.add(DateTime(m0.year, m0.month, m0.day - 7 * i));
-    }
-    int ix(int? ms) {
-      if (ms == null) return -1;
-      for (var i = 0; i < weeks; i++) {
-        final a = mondays[i].millisecondsSinceEpoch;
-        final b = DateTime(mondays[i].year, mondays[i].month, mondays[i].day + 7)
-            .millisecondsSinceEpoch;
-        if (ms >= a && ms < b) return i;
-      }
-      return -1;
-    }
-
-    created.addAll(List.filled(weeks, 0));
-    done.addAll(List.filled(weeks, 0));
-    dropped.addAll(List.filled(weeks, 0));
-    for (var i = 0; i < weeks; i++) {
-      final a = mondays[i].millisecondsSinceEpoch;
-      final b =
-          DateTime(mondays[i].year, mondays[i].month, mondays[i].day + 7).millisecondsSinceEpoch;
-      points.add(store.pointsBetween(a, b));
-    }
-    final nowMs = now.millisecondsSinceEpoch;
-    for (final t in store.tasks) {
-      if (t.deleted) continue;
-      final c = ix(t.createdAt);
-      if (c >= 0) created[c]++;
-      if (t.status == 'done') {
-        final d = ix(t.doneAt);
-        if (d >= 0) {
-          done[d]++;
-          byCat[t.cat] = (byCat[t.cat] ?? 0) + 1;
-          byPrio[prioNames[t.prio]] = (byPrio[prioNames[t.prio]] ?? 0) + 1;
-          if (t.createdAt > 0) {
-            final days = max(0, t.doneAt! - t.createdAt) / _day;
-            lead.add(days);
-            leadByPrio.putIfAbsent(t.prio, () => []).add(days);
-          }
-        }
-      } else if (t.status == 'dropped') {
-        final d = ix(t.updatedAt);
-        if (d >= 0) dropped[d]++;
-      } else if (t.parked) {
-        parked++;
-      } else {
-        open++;
-        if (t.repeats) repeating++;
-        if (t.updatedAt < nowMs - 7 * _day) stale++;
-        if (t.reports >= 1) reported++;
-        if (t.reports >= 2) reportedTwice++;
-        final age = (nowMs - t.createdAt) / _day;
-        ages[age <= 7 ? 0 : (age <= 30 ? 1 : (age <= 90 ? 2 : 3))]++;
-      }
-    }
-    // Ce qui revient : un bilan par tâche sur toute la période regardée.
-    final from = mondays.first;
-    final to = DateTime(mondays.last.year, mondays.last.month, mondays.last.day + 7);
-    for (final t in store.tasks) {
-      if (t.deleted || !t.repeats) continue;
-      final (due, held, counted, missed) = store.record(t, from, to);
-      if (due == 0 && held == 0) continue;
-      rituals.add(Ritual(t, due, held, counted, missed));
-    }
-    rituals.sort((a, b) {
-      final x = (a.due == 0 ? 2.0 : a.held / a.due).compareTo(b.due == 0 ? 2.0 : b.held / b.due);
-      return x != 0 ? x : b.due.compareTo(a.due);
-    });
-
-    // La dernière semaine de la période, jour par jour : elle se remplit toute seule,
-    // rien à clôturer.
-    final mon = mondays.last;
-    for (var i = 0; i < 7; i++) {
-      final day = DateTime(mon.year, mon.month, mon.day + i);
-      if (day.millisecondsSinceEpoch > nowMs) break;
-      thisWeek.add(store.valueOn(day));
-    }
-  }
-
-  int get totalDone => done.fold(0, (a, b) => a + b);
-  int get totalCreated => created.fold(0, (a, b) => a + b);
-  int get totalDropped => dropped.fold(0, (a, b) => a + b);
-  int get totalPoints => points.fold(0, (a, w) => a + w.values.fold(0, (x, y) => x + y));
-
-  /// Les points de la période, par type de tâche.
-  Map<String, int> get pointsByType {
-    final out = <String, int>{};
-    for (final w in points) {
-      w.forEach((k, v) => out[k] = (out[k] ?? 0) + v);
-    }
-    return out;
-  }
-
-  static double? median(List<double> l) {
-    if (l.isEmpty) return null;
-    final s = [...l]..sort();
-    return s.length.isOdd ? s[s.length ~/ 2] : (s[s.length ~/ 2 - 1] + s[s.length ~/ 2]) / 2;
-  }
-
-  /// « 3 j », « 5 h », « – » sans donnée.
-  static String days(double? d) {
-    if (d == null) return '–';
-    if (d < 1) return '${max(1, (d * 24).round())} h';
-    return d < 10 ? '${d.toStringAsFixed(1).replaceAll('.', ',')} j' : '${d.round()} j';
-  }
-}
-
-/// Le bilan d'une tâche qui revient, sur la période regardée.
-class Ritual {
-  final Task task;
-  final int due, held, counted, missed;
-  const Ritual(this.task, this.due, this.held, this.counted, this.missed);
-  double get rate => due == 0 ? 0 : held / due;
-}
-
-/// Une semaine, en haut du tableau de bord : elle commence le lundi et se boucle toute
-/// seule le dimanche à minuit. Rien à clôturer, rien à valider. `back` recule d'autant de
-/// semaines, pour regarder la semaine passée avec les mêmes chiffres.
-class SemainePanel extends StatelessWidget {
-  final int back;
-  const SemainePanel({this.back = 0, super.key});
-
-  static String _range(DateTime monday) {
-    final sun = monday.add(const Duration(days: 6));
-    final m = monthNames[monday.month - 1], n = monthNames[sun.month - 1];
-    return monday.month == sun.month
-        ? '${monday.day} – ${sun.day} $n'
-        : '${monday.day} $m – ${sun.day} $n';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Pal.of(context);
-    final w = store.weekStart;
-    final mon = DateTime(w.year, w.month, w.day - 7 * back);
-    final (held, planned) = store.schedule.count(mon);
-    final now = store.valueBetween(mon.millisecondsSinceEpoch,
-        DateTime(mon.year, mon.month, mon.day + 7).millisecondsSinceEpoch);
-    // Une semaine avec les enfants ne se compare qu'à une autre semaine avec les enfants.
-    final kids = store.kidsOn(mon);
-    final sort = kids ? 'avec enfants' : 'sans enfants';
-    final same = [
-      for (final w in weekHistory(DateTime(mon.year, mon.month, mon.day - 7), 8))
-        if (w.kids == kids && w.counted) w
-    ];
-    final before = same.isEmpty ? null : same.last.pts;
-    final diff = now - (before ?? 0);
-    final sante = store.healthIn(ymd(mon)).values.fold(0, (a, b) => a + b);
-    return Panel(margin: const EdgeInsets.fromLTRB(16, 2, 16, 6), children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
-        child: Row(children: [
-          Expanded(
-              child: Text('Semaine du ${_range(mon)}',
-                  style:
-                      TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: p.ink))),
-          Pill(kids ? 'Avec enfants' : 'Sans enfants', kids ? kidsColor : freeColor,
-              icon: kids ? Icons.family_restroom_rounded : Icons.self_improvement_rounded),
-        ]),
-      ),
-      if (planned > 0)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 0, 12, 4),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Pill('Blocs tenus  $held / $planned', const Color(0xFF16A34A),
-                icon: Icons.check_circle_rounded),
-          ),
-        ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(14, 9, 12, 10),
-        child: Row(children: [
-          Icon(Icons.stars_rounded, size: 19, color: const Color(0xFF16A34A)),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Text.rich(
-                TextSpan(children: [
-                  TextSpan(
-                      text: '$now',
-                      style: const TextStyle(
-                          fontSize: 34,
-                          height: 1,
-                          fontWeight: FontWeight.w900,
-                          color: Color(0xFF16A34A))),
-                  TextSpan(text: back == 0 ? '  pts cette semaine' : '  pts cette semaine-là'),
-                ]),
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.sub)),
-          ),
-          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            if (back == 0)
-              Text('+${store.valueToday} aujourd\'hui',
-                  style:
-                      TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: p.sub)),
-            Text(
-                // Un repère, pas une cible : devant, on le dit ; sinon on rappelle le chiffre.
-                before == null
-                    ? 'Première semaine $sort'
-                    : (diff > 0
-                        ? '+$diff vs la dernière $sort'
-                        : 'Dernière $sort : $before pts'),
-                style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: before != null && diff > 0 ? const Color(0xFF16A34A) : p.sub)),
-          ]),
-        ]),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(14, 0, 12, 10),
-        child: Row(children: [
-          Icon(Icons.spa_rounded, size: 19, color: santeP),
-          const SizedBox(width: 9),
-          Expanded(
-              child: Text('Santé  $sante / ${7 * healthMax * healthNames.length}',
-                  style: TextStyle(
-                      fontSize: 14.5, fontWeight: FontWeight.w800, color: p.ink))),
-        ]),
-      ),
-      const Padding(
-        padding: EdgeInsets.fromLTRB(14, 0, 12, 12),
-        child: BonusRow(),
-      ),
-    ]);
-  }
-}
-
-void openKpi(BuildContext context) =>
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const KpiPage()));
+/// Les deux sortes de semaine, aux couleurs qu'elles ont déjà dans les jours à venir.
+const sortLooks = <String, (String, IconData, Color)>{
+  'sans': ('Sans enfants', Icons.self_improvement_rounded, Color(0xFF0EA5E9)),
+  'avec': ('Avec enfants', Icons.family_restroom_rounded, Color(0xFFEC4899)),
+};
 
 class KpiPage extends StatefulWidget {
-  /// Vrai quand le tableau de bord est un onglet de l'appli : il n'a alors ni barre de
-  /// titre ni flèche de retour.
-  final bool tab;
-  const KpiPage({this.tab = false, super.key});
+  const KpiPage({super.key});
   @override
   State<KpiPage> createState() => _KpiPageState();
 }
 
 class _KpiPageState extends State<KpiPage> {
-  /// La période regardée : la semaine en cours d'abord, puis la précédente, puis le recul.
-  static const periods = <String, (String, int, int)>{
-    'now': ('En cours', 1, 0),
-    'last': ('Passée', 1, 1),
-    '4': ('4 sem.', 4, 0),
-    '12': ('12 sem.', 12, 0),
-  };
-  String period = 'now';
+  bool month = false;
+  String sort = '', family = '';
+  DateTime? at; // le lundi de la semaine regardée ; null : la semaine dernière
+  String versus = 'same'; // à quoi comparer : la même sorte de semaine, ou celle d'avant
+  int? day; // le jour touché dans le graphique
+  bool more = false; // les tâches faites une seule fois, dépliées
+
+  void _set(VoidCallback f) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      f();
+      day = null;
+    });
+  }
+
+  void _go(Span s) => _set(() => at = Stats.anchor(s));
+  void _family(String k) => _set(() => family = family == k ? '' : k);
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: store,
         builder: (context, _) {
-          final p = Pal.of(context);
-          final (_, weeks, back) = periods[period]!;
-          final k = Kpi(weeks, back: back);
-          // « cette semaine », « la semaine passée », « sur 4 semaines » : la même phrase
-          // partout, pour qu'on sache toujours de quelle période on parle.
-          final span = weeks == 1
-              ? (back == 0 ? 'cette semaine' : 'semaine passée')
-              : 'sur $weeks semaines';
-          final labels = [for (final m in k.mondays) '${m.day}/${m.month}'];
-          final rate = k.totalCreated == 0 ? null : (100 * k.totalDone / k.totalCreated).round();
-          Widget tile(String label, String value, [String? sub, Color? color]) => Container(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                decoration: BoxDecoration(
-                    color: p.card,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: p.line)),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(label, style: TextStyle(fontSize: 12.5, color: p.sub)),
-                  const SizedBox(height: 2),
-                  Text(value,
-                      style: TextStyle(
-                          fontSize: 24, fontWeight: FontWeight.w900, color: color ?? p.ink)),
-                  if (sub != null) Text(sub, style: TextStyle(fontSize: 12, color: p.sub)),
-                ]),
-              );
-          Widget chart(String title, String sub, Widget child, [List<(String, Color)>? legend]) =>
-              Panel(header: PanelHead(title, subtitle: sub), children: [
-                Padding(padding: const EdgeInsets.fromLTRB(12, 14, 12, 8), child: child),
-                if (legend != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-                    child: Wrap(spacing: 14, runSpacing: 4, children: [
-                      for (final l in legend)
-                        Row(mainAxisSize: MainAxisSize.min, children: [
-                          Container(
-                              width: 10,
-                              height: 10,
-                              margin: const EdgeInsets.only(right: 6),
-                              decoration: BoxDecoration(
-                                  color: l.$2, borderRadius: BorderRadius.circular(3))),
-                          Text(l.$1, style: TextStyle(fontSize: 12.5, color: p.sub)),
-                        ]),
-                    ]),
-                  ),
-              ]);
-          Widget share(String title, String sub, Map<String, int> data, Color Function(String) c,
-              List<String> order) {
-            final total = data.values.fold(0, (a, b) => a + b);
-            return Panel(header: PanelHead(title, subtitle: sub), children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-                child: Column(children: [
-                  if (total == 0) Text('Rien sur la période.', style: TextStyle(color: p.sub)),
-                  for (final key in order)
-                    if ((data[key] ?? 0) > 0)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Row(children: [
-                          SizedBox(width: 86, child: Text(key)),
-                          Expanded(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(99),
-                              child: LinearProgressIndicator(
-                                  value: data[key]! / total,
-                                  minHeight: 9,
-                                  backgroundColor: p.line,
-                                  color: c(key)),
-                            ),
-                          ),
-                          SizedBox(
-                            width: 74,
-                            child: Text(
-                                '${data[key]} · ${(100 * data[key]! / total).round()} %',
-                                textAlign: TextAlign.right,
-                                style: const TextStyle(fontWeight: FontWeight.w800)),
-                          ),
-                        ]),
-                      ),
-                ]),
+          final s = Stats();
+          final span = s.pick(month: month, sort: sort, at: at);
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: ListView(
+                padding: const EdgeInsets.only(top: 4, bottom: dockSpace),
+                children: [
+                  _filters(),
+                  if (span == null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 26, 20, 26),
+                      child: Text('Pas encore de semaine ${sort == 'avec' ? 'avec' : 'sans'} les enfants.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 15, color: Pal.of(context).sub)),
+                    )
+                  else ...[
+                    _period(s, span),
+                    _done(s, span),
+                    _shares(s, span),
+                    _spans(s, span),
+                    _days(s, span),
+                    _rituals(s, span),
+                  ],
+                  Panel(children: const [
+                    Padding(padding: EdgeInsets.fromLTRB(14, 10, 12, 10), child: BonusRow()),
+                  ]),
+                ],
               ),
-            ]);
-          }
-
-          // Les semaines de points : huit au moins, pour voir d'où l'on vient. Chaque sorte
-          // de semaine a sa moyenne et son record, sans cible à atteindre.
-          final hist = weekHistory(k.mondays.last, max(weeks, 8));
-          String stat(String name, bool kids) {
-            final x = weekStats(hist, kids);
-            if (x.avg == null) {
-              return x.best > 0 ? '$name  ·  ${x.best} pts en cours' : '$name  ·  pas encore de semaine';
-            }
-            return '$name  ·  moyenne ${x.avg!.round()} pts  ·  record ${x.best}';
-          }
-
-          final typeNames = {
-            for (final t in pointTypes.keys) t: t == 'autre' ? 'Autres' : typeShort(t)
-          };
-          final byType = k.pointsByType;
-          // Le même tableau de bord en onglet (sans barre de titre) ou en page.
-          final body = Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 640),
-                child: ListView(padding: const EdgeInsets.only(bottom: dockSpace), children: [
-                  // La semaine regardée, qui se boucle toute seule le dimanche à minuit.
-                  SemainePanel(back: back),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                    child: Segmented(
-                        {for (final e in periods.entries) e.key: e.value.$1},
-                        period,
-                        (v) => setState(() => period = v),
-                        expand: true),
-                  ),
-                  // Ce qui revient : tenu, raté, et combien. Le cœur de ce qui se mesure.
-                  if (k.rituals.isNotEmpty)
-                    Panel(
-                      header: PanelHead('Ce qui revient',
-                          subtitle: 'Tenu ou raté $span, et ce que ça a donné',
-                          icon: Icons.autorenew_rounded,
-                          color: p.accent),
-                      children: [
-                        for (final r in k.rituals)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-                            child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(children: [
-                                    TypeDot.of(r.task, size: 26),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Text(r.task.title,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                              fontSize: 14.5,
-                                              fontWeight: FontWeight.w800,
-                                              color: p.ink)),
-                                    ),
-                                    Text('${r.held}/${r.due}',
-                                        style: TextStyle(
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w900,
-                                            color: (r.missed == 0 && r.held < r.due
-                                                ? p.sub
-                                                : r.rate >= .8
-                                                    ? _ok
-                                                    : (r.rate >= .5
-                                                        ? const Color(0xFFF59E0B)
-                                                        : prioColors[0])))),
-                                  ]),
-                                  const SizedBox(height: 6),
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(99),
-                                    child: LinearProgressIndicator(
-                                        value: r.rate,
-                                        minHeight: 8,
-                                        backgroundColor: p.line,
-                                        color: (r.missed == 0 && r.held < r.due
-                                                ? p.sub
-                                                : r.rate >= .8
-                                                    ? _ok
-                                                    : (r.rate >= .5
-                                                        ? const Color(0xFFF59E0B)
-                                                        : prioColors[0]))),
-                                  ),
-                                  const SizedBox(height: 5),
-                                  Text(
-                                      [
-                                        '${r.held} jour${r.held > 1 ? 's' : ''} fait${r.held > 1 ? 's' : ''}',
-                                        if (r.missed > 0)
-                                          '${r.missed} raté${r.missed > 1 ? 's' : ''}',
-                                        if (r.due - r.held - r.missed > 0) 'aujourd\'hui à faire',
-                                        if (r.task.counts)
-                                          r.task.countSay(r.counted),
-                                        if (r.task.counts && r.held > 0)
-                                          '${(r.counted / r.held).toStringAsFixed(1).replaceAll('.0', '')} par jour tenu',
-                                      ].join('  ·  '),
-                                      style: TextStyle(
-                                          fontSize: 13, fontWeight: FontWeight.w600, color: p.ink)),
-                                ]),
-                          ),
-                      ],
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-                    child: GridView.count(
-                      crossAxisCount: 3,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      mainAxisSpacing: 8,
-                      crossAxisSpacing: 8,
-                      childAspectRatio: 1.18,
-                      children: [
-                        tile('Faites', '${k.totalDone}', cap(span), _ok),
-                        tile('Créées', '${k.totalCreated}',
-                            rate == null ? null : '$rate % de faites'),
-                        tile('Points', '${k.totalPoints}', cap(span)),
-                        tile('Délai médian', Kpi.days(Kpi.median(k.lead)), 'Création → fait'),
-                        tile('Ouvertes', '${k.open}', '${k.parked} au parking'),
-                        tile('Abandonnées', '${k.totalDropped}', null,
-                            k.totalDropped > 0 ? prioColors[0] : null),
-                      ],
-                    ),
-                  ),
-                  chart(
-                      weeks == 1
-                          ? (back == 0
-                              ? 'Cette semaine, jour par jour'
-                              : 'La semaine passée, jour par jour')
-                          : 'La dernière semaine, jour par jour',
-                      'Points gagnés depuis le lundi',
-                      SizedBox(
-                          height: 170,
-                          child: CustomPaint(
-                              painter: _Bars([
-                            for (var i = 0; i < k.thisWeek.length; i++) dayLetters[i]
-                          ], [
-                            [for (final v in k.thisWeek) v.toDouble()]
-                          ], [
-                            p.accent
-                          ], p))),
-                      null),
-                  Panel(
-                      header: const PanelHead('Points par semaine',
-                          subtitle: 'Avec ou sans enfants, à ne pas comparer'),
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
-                          child: SizedBox(
-                              height: 170,
-                              child: CustomPaint(
-                                  painter: _Bars([
-                                for (final w in hist) '${w.monday.day}/${w.monday.month}'
-                              ], [
-                                [for (final w in hist) w.kids ? 0.0 : w.pts.toDouble()],
-                                [for (final w in hist) w.kids ? w.pts.toDouble() : 0.0],
-                              ], const [
-                                freeColor,
-                                kidsColor
-                              ], p, stacked: true))),
-                        ),
-                        // Chaque sorte de semaine a sa moyenne et son record : un repère.
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
-                          child: Column(children: [
-                            for (final (name, kids, color) in const [
-                              ('Sans enfants', false, freeColor),
-                              ('Avec enfants', true, kidsColor),
-                            ])
-                              Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 3),
-                                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                  Container(
-                                      width: 10,
-                                      height: 10,
-                                      margin: const EdgeInsets.only(right: 8, top: 4),
-                                      decoration: BoxDecoration(
-                                          color: color, borderRadius: BorderRadius.circular(3))),
-                                  Expanded(
-                                      child: Text(stat(name, kids),
-                                          style: TextStyle(fontSize: 13, color: p.ink))),
-                                ]),
-                              ),
-                          ]),
-                        ),
-                      ]),
-                  share(
-                      'Points par type',
-                      cap(span),
-                      {for (final e in byType.entries) typeNames[e.key] ?? 'Autres': e.value},
-                      (name) => pointColor(typeNames.entries
-                          .firstWhere((e) => e.value == name, orElse: () => typeNames.entries.last)
-                          .key),
-                      [for (final t in pointTypes.keys) typeNames[t]!]),
-                  chart(
-                      'Créées et faites par semaine',
-                      'Si les créées dépassent les faites, la liste grossit',
-                      SizedBox(
-                          height: 170,
-                          child: CustomPaint(
-                              painter: _Bars(labels, [
-                            [for (final v in k.created) v.toDouble()],
-                            [for (final v in k.done) v.toDouble()],
-                          ], [
-                            p.sub,
-                            _ok
-                          ], p))),
-                      [('Créées', p.sub), ('Faites', _ok)]),
-                  share('Faites par catégorie', cap(span), k.byCat, domainOf, cats),
-                  share('Faites par priorité', cap(span), k.byPrio,
-                      (s) => prioColors[prioNames.indexOf(s)], prioNames),
-                  Panel(
-                      header: const PanelHead('Délai de réalisation',
-                          subtitle: 'De la création à la fin, médiane par priorité'),
-                      children: [
-                        for (var i = 0; i < prioNames.length; i++)
-                          if (k.leadByPrio[i] != null)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                              child: Row(children: [
-                                PrioChip(i),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                    child: Text('${k.leadByPrio[i]!.length} tâches',
-                                        style: TextStyle(color: p.sub))),
-                                Text(Kpi.days(Kpi.median(k.leadByPrio[i]!)),
-                                    style: const TextStyle(fontWeight: FontWeight.w800)),
-                              ]),
-                            ),
-                        if (k.lead.isEmpty)
-                          Padding(
-                              padding: const EdgeInsets.all(14),
-                              child:
-                                  Text('Rien de terminé sur la période.', style: TextStyle(color: p.sub))),
-                      ]),
-                  const SanteKpiView(),
-                  Panel(
-                      header: const PanelHead('Ce qui reste ouvert',
-                          subtitle: 'Hors parking, aujourd\'hui'),
-                      children: [
-                        for (final r in [
-                          ('Créées depuis 7 jours ou moins', k.ages[0], null),
-                          ('Entre 8 et 30 jours', k.ages[1], null),
-                          ('Entre 31 et 90 jours', k.ages[2], null),
-                          ('Plus de 90 jours', k.ages[3], k.ages[3] > 0 ? prioColors[0] : null),
-                          ('Qui reviennent', k.repeating, null),
-                          ('Jamais touchées depuis 7 jours', k.stale, null),
-                          ('Déjà reportées', k.reported, null),
-                          ('Reportées 2 fois ou plus', k.reportedTwice,
-                              k.reportedTwice > 0 ? prioColors[0] : null),
-                        ])
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                            child: Row(children: [
-                              Expanded(child: Text(r.$1)),
-                              Text('${r.$2}',
-                                  style: TextStyle(fontWeight: FontWeight.w800, color: r.$3)),
-                            ]),
-                          ),
-                      ]),
-                ]),
-              ),
+            ),
           );
-          return widget.tab
-              ? body
-              : Scaffold(
-                  appBar: AppBar(title: const Text('Tableau de bord')), body: body);
         },
       );
+
+  // ---- Les filtres, tout en haut ----
+
+  Widget _filters() => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Segmented({'s': 'Semaine', 'm': 'Mois'}, month ? 'm' : 's',
+              (v) => _set(() => month = v == 'm'),
+              expand: true),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(flex: 7, child: _Chip('Toutes', Icons.apps_rounded, null, sort.isEmpty, () => _sort(''))),
+            for (final e in sortLooks.entries) ...[
+              const SizedBox(width: 6),
+              Expanded(
+                  flex: 11,
+                  child: _Chip(e.value.$1, e.value.$2, e.value.$3, sort == e.key, () => _sort(e.key))),
+            ],
+          ]),
+          if (family.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _Chip(families[family]!.name, families[family]!.icon, families[family]!.color, true,
+                  () => _family(family),
+                  close: true),
+            ),
+          ],
+        ]),
+      );
+
+  void _sort(String v) => _set(() => sort = v);
+
+  /// La période regardée, entre ses deux flèches.
+  Widget _period(Stats s, Span span) {
+    final p = Pal.of(context);
+    final l = month ? s.months() : s.weeks(sort);
+    final i = l.indexOf(span);
+    final kids = s.kidsOn(span.from);
+    final look = sortLooks[kids ? 'avec' : 'sans']!;
+    Widget arrow(IconData icon, String tip, int to) => IconButton(
+        tooltip: tip,
+        onPressed: to < 0 || to >= l.length ? null : () => _go(l[to]),
+        icon: Icon(icon, size: 30, color: to < 0 || to >= l.length ? p.line : p.ink));
+    final when = month
+        ? (span.running ? 'En cours' : null)
+        : (span.from == s.lastWeek ? 'Semaine dernière' : _ago(s, span));
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 2),
+      child: Row(children: [
+        arrow(Icons.chevron_left_rounded, month ? 'Le mois d\'avant' : 'La semaine d\'avant', i - 1),
+        Expanded(
+          child: Column(children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(span.label,
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: p.ink)),
+            ),
+            const SizedBox(height: 3),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (when != null)
+                  Text(when, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: p.sub)),
+                if (!month) ...[
+                  Text('  ·  ', style: TextStyle(fontSize: 13.5, color: p.sub)),
+                  Icon(look.$2, size: 17, color: look.$3),
+                  const SizedBox(width: 4),
+                  Text(look.$1,
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: p.sub)),
+                ],
+              ]),
+            ),
+          ]),
+        ),
+        arrow(Icons.chevron_right_rounded, month ? 'Le mois d\'après' : 'La semaine d\'après', i + 1),
+      ]),
+    );
+  }
+
+  static String _ago(Stats s, Span span) {
+    final n = (s.lastWeek.difference(span.from).inHours / 24 / 7).round() + 1;
+    return 'Il y a $n semaines';
+  }
+
+  // ---- Ce qui a été fait ----
+
+  Widget _done(Stats s, Span span) {
+    final p = Pal.of(context);
+    final by = s.byFamily(span, sort);
+    final total = by.values.fold(0, (a, b) => a + b);
+    final pts = family.isEmpty ? total : by[family] ?? 0;
+    final r = s.refs(span, sort);
+    final refs = [
+      if (r.same != null)
+        ('same', 'Dernière ${s.kidsOn(span.from) ? 'avec' : 'sans'} enfants', r.same!),
+      if (r.before != null)
+        ('before', month ? _capMonth(r.before!) : 'Semaine d\'avant', r.before!),
+    ];
+    final chosen = refs.isEmpty ? null : refs.firstWhere((x) => x.$1 == versus, orElse: () => refs.first);
+    final ref = chosen == null ? null : s.byFamily(chosen.$3, sort);
+    return Panel(header: const PanelHead('Ce que j\'ai fait', icon: Icons.donut_large_rounded, color: _vert), children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Donut(
+              [for (final e in by.entries) (e.key, e.value, families[e.key]!.color)],
+              size: 164,
+              thick: 25,
+              center: '$pts',
+              under: family.isEmpty ? (pts > 1 ? 'points' : 'point') : families[family]!.name,
+              only: family,
+              onTap: _family,
+              id: '${span.from}$month$sort',
+              label: by.entries.map((e) => '${families[e.key]!.name} ${e.value}').join(', '),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                if (refs.isEmpty)
+                  Text(month ? 'Premier mois compté' : 'Première semaine comptée',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: p.sub)),
+                for (final (i, x) in refs.indexed) ...[
+                  if (i > 0) const SizedBox(height: 8),
+                  _versus(x.$2, pts, s.points(x.$3, sort: sort, family: family),
+                      refs.length > 1 && x.$1 == chosen!.$1, refs.length > 1 ? () => _set(() => versus = x.$1) : null),
+                ],
+              ]),
+            ),
+          ]),
+          const SizedBox(height: 12),
+          if (total == 0)
+            Text('Rien de compté.', style: TextStyle(fontSize: 14, color: p.sub))
+          else
+            // Le détail, genre par genre : ses points, et ce qui a changé depuis l'autre période.
+            LayoutBuilder(builder: (context, box) {
+              final w = (box.maxWidth - 8) / 2;
+              return Wrap(spacing: 8, runSpacing: 6, children: [
+                for (final e in by.entries)
+                  SizedBox(width: w, child: _legend(e.key, e.value, ref == null ? null : e.value - (ref[e.key] ?? 0))),
+              ]);
+            }),
+        ]),
+      ),
+    ]);
+  }
+
+  static String _capMonth(Span s) => s.label.split(' ').first;
+
+  /// Ce qui a changé : une flèche et l'écart, puis à quoi il se compare.
+  Widget _versus(String name, int pts, int other, bool on, VoidCallback? tap) {
+    final p = Pal.of(context);
+    return GestureDetector(
+      onTap: tap,
+      behavior: HitTestBehavior.opaque,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+        decoration: BoxDecoration(
+            color: p.soft,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: on ? p.accent : p.line, width: on ? 1.5 : 1)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _delta(pts - other, 17),
+          const SizedBox(height: 1),
+          Text(name, maxLines: 2, style: TextStyle(fontSize: 12.5, height: 1.2, color: p.sub)),
+          Text('$other pt${other > 1 ? 's' : ''}',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: p.ink)),
+        ]),
+      ),
+    );
+  }
+
+  Widget _delta(int d, double size) {
+    final p = Pal.of(context);
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(
+          d == 0
+              ? Icons.drag_handle_rounded
+              : (d > 0 ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded),
+          size: size,
+          color: d == 0 ? p.sub : (d > 0 ? _vert : _rouge)),
+      Text(d == 0 ? 'Pareil' : '${d > 0 ? '+' : '−'}${d.abs()}',
+          style: TextStyle(fontSize: size, height: 1.1, fontWeight: FontWeight.w900, color: d == 0 ? p.sub : p.ink)),
+    ]);
+  }
+
+  /// Une ligne de la légende : l'icône du genre, son nom, ses points, l'écart.
+  Widget _legend(String k, int pts, int? diff) {
+    final p = Pal.of(context);
+    final f = families[k]!;
+    final on = family == k, off = family.isNotEmpty && !on;
+    return Semantics(
+      button: true,
+      selected: on,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => _family(k),
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 150),
+          opacity: off ? .45 : 1,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(8, 7, 8, 7),
+            decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: on ? f.color : p.line, width: on ? 1.5 : 1)),
+            child: Row(children: [
+              Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(color: f.color, borderRadius: BorderRadius.circular(9)),
+                  child: Icon(f.icon, size: 18, color: Colors.white)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(f.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: p.ink)),
+                  // Écrit gros sur le téléphone, il rapetisse plutôt que de déborder.
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Text('$pts pt${pts > 1 ? 's' : ''}',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: p.ink)),
+                      if (diff != null && diff != 0) ...[const SizedBox(width: 8), _delta(diff, 12.5)],
+                    ]),
+                  ),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---- Fait ou pas, et dans quelle catégorie ----
+
+  Widget _shares(Stats s, Span span) {
+    final p = Pal.of(context);
+    final t = s.tally(span, sort: sort, family: family);
+    final id = '${span.from}$month$sort$family';
+    Widget line(IconData icon, Color c, String name, int n) => Padding(
+          padding: const EdgeInsets.only(top: 5),
+          child: Row(children: [
+            Icon(icon, size: 18, color: c),
+            const SizedBox(width: 6),
+            Expanded(
+                child: Text(name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, color: p.ink))),
+            Text('$n', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: p.ink)),
+          ]),
+        );
+    Widget card(String title, Widget donut, List<Widget> lines, EdgeInsets margin) => Panel(
+          margin: margin,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 11, 12, 12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text(title, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900, color: p.ink)),
+                const SizedBox(height: 10),
+                Center(child: donut),
+                const SizedBox(height: 6),
+                ...lines,
+              ]),
+            ),
+          ],
+        );
+    final states = [
+      ('full', t.full, 'Faites', Icons.check_circle_rounded, const Color(0xFF22C55E)),
+      ('part', t.part, 'En partie', Icons.timelapse_rounded, _ambre),
+      ('missed', t.missed, 'Pas faites', Icons.cancel_rounded, _rouge),
+    ];
+    final order = [for (final c in cats) if ((t.byCat[c] ?? 0) > 0) c];
+    // Un pourcentage ne dit quelque chose que si des tâches étaient attendues ces jours-là.
+    final tracked = t.rituals.isNotEmpty;
+    return IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Expanded(
+        child: card(
+            'Fait ou pas',
+            Donut([for (final x in states) (x.$1, x.$2, x.$5)],
+                size: 116,
+                thick: 17,
+                center: tracked ? '${(100 * t.done / t.all).round()} %' : '–',
+                under: tracked ? 'fait' : 'pas suivi',
+                id: id,
+                label: states.map((x) => '${x.$3} ${x.$2}').join(', ')),
+            [for (final x in states) if (x.$2 > 0 || x.$1 != 'part') line(x.$4, x.$5, x.$3, x.$2)],
+            const EdgeInsets.fromLTRB(16, 6, 4, 6)),
+      ),
+      Expanded(
+        child: card(
+            'Par catégorie',
+            Donut([for (final c in order) (c, t.byCat[c]!, domainOf(c))],
+                size: 116,
+                thick: 17,
+                center: '${t.done}',
+                under: t.done > 1 ? 'tâches' : 'tâche',
+                id: id,
+                label: order.map((c) => '$c ${t.byCat[c]}').join(', ')),
+            [for (final c in order) line(iconOf(c), domainOf(c), c, t.byCat[c]!)],
+            const EdgeInsets.fromLTRB(4, 6, 16, 6)),
+      ),
+    ]));
+  }
+
+  // ---- Les semaines (ou les mois) côte à côte ----
+
+  String get _of => family.isEmpty ? 'Points' : 'Points · ${families[family]!.name}';
+
+  Widget _spans(Stats s, Span span) {
+    final p = Pal.of(context);
+    final all = month ? s.months() : s.weeks(sort);
+    const n = 8;
+    // Les huit dernières ; plus loin dans le passé, la fenêtre commence à celle qu'on regarde.
+    final i = all.indexOf(span);
+    final l = all.length - i <= n ? all.sublist(max(0, all.length - n)) : all.sublist(i, i + n);
+    final cols = [
+      for (final w in l)
+        () {
+          final (sans, avec) = month ? s.bySort(w, family: family) : (0, 0);
+          final v = month ? 0 : s.points(w, family: family);
+          final kids = !month && s.kidsOn(w.from);
+          return Col(
+            month ? shortMonth(w.from) : '${w.from.day}/${w.from.month}',
+            month
+                ? [
+                    if (sort != 'avec') (sans, sortLooks['sans']!.$3),
+                    if (sort != 'sans') (avec, sortLooks['avec']!.$3),
+                  ]
+                : [(v, sortLooks[kids ? 'avec' : 'sans']!.$3)],
+            on: w == span,
+          );
+        }()
+    ];
+    return Panel(
+        header: PanelHead(month ? 'Mois après mois' : 'Semaine après semaine',
+            subtitle: _of, icon: Icons.bar_chart_rounded, color: p.accent),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
+            child: Columns(cols, focus: true, onTap: (i) => _go(l[i])),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+            child: Column(children: [
+              for (final e in sortLooks.entries)
+                if (sort.isEmpty || sort == e.key)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(children: [
+                      Container(
+                          width: 11,
+                          height: 11,
+                          decoration: BoxDecoration(color: e.value.$3, borderRadius: BorderRadius.circular(3))),
+                      const SizedBox(width: 8),
+                      Icon(e.value.$2, size: 17, color: p.sub),
+                      const SizedBox(width: 4),
+                      Expanded(
+                          child: Text(e.value.$1,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 13, color: p.ink))),
+                      if (!month)
+                        if (s.level(e.key, family: family) case final x?)
+                          Text.rich(
+                              TextSpan(children: [
+                                const TextSpan(text: 'Moyenne '),
+                                TextSpan(text: '${x.avg}', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
+                                const TextSpan(text: '   Record '),
+                                TextSpan(text: '${x.best}', style: TextStyle(fontWeight: FontWeight.w900, color: p.ink)),
+                              ]),
+                              style: TextStyle(fontSize: 13, color: p.sub)),
+                    ]),
+                  ),
+            ]),
+          ),
+        ]);
+  }
+
+  // ---- Jour par jour ----
+
+  Widget _days(Stats s, Span span) {
+    final p = Pal.of(context);
+    final l = s.byDay(span, sort: sort, family: family);
+    int sum(Map<String, int> m) => m.values.fold(0, (a, b) => a + b);
+    final best = l.isEmpty ? 0 : l.map(sum).reduce(max);
+    final i = day != null && day! < l.length ? day! : l.indexWhere((m) => best > 0 && sum(m) == best);
+    DateTime at(int i) => DateTime(span.from.year, span.from.month, span.from.day + i);
+    return Panel(
+        header: PanelHead('Jour par jour', subtitle: _of, icon: Icons.calendar_view_week_rounded, color: p.accent),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
+            child: Columns([
+              for (var i = 0; i < l.length; i++)
+                Col(
+                    month ? (i == 0 || (i + 1) % 5 == 0 ? '${i + 1}' : '') : '${dayLetters[i]} ${at(i).day}',
+                    [for (final e in l[i].entries) (e.value, families[e.key]!.color)],
+                    on: i == day),
+            ], focus: day != null, onTap: (i) => _setDay(i)),
+          ),
+          // Ce qu'il y a dans la barre touchée ; d'office, le meilleur jour.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
+            child: i < 0
+                ? Text('Rien de compté.', style: TextStyle(fontSize: 13, color: p.sub))
+                : Text.rich(
+                    TextSpan(children: [
+                      TextSpan(
+                          text: '${day == null ? 'Meilleur jour : ' : ''}${day == null ? longDate(at(i)).toLowerCase() : longDate(at(i))}  ',
+                          style: TextStyle(fontWeight: FontWeight.w800, color: p.ink)),
+                      TextSpan(
+                          text: sum(l[i]) == 0
+                              ? 'Rien de compté'
+                              : l[i].entries.map((e) => '${families[e.key]!.name} ${e.value}').join('  ·  ')),
+                    ]),
+                    style: TextStyle(fontSize: 13, height: 1.35, color: p.sub)),
+          ),
+        ]);
+  }
+
+  void _setDay(int i) {
+    HapticFeedback.selectionClick();
+    setState(() => day = day == i ? null : i);
+  }
+
+  // ---- Ce qui revient, tenu ou raté ----
+
+  Widget _rituals(Stats s, Span span) {
+    final p = Pal.of(context);
+    final t = s.tally(span, sort: sort, family: family);
+    if (t.rituals.isEmpty && t.once.isEmpty) return const SizedBox.shrink();
+    const cell = 20.0;
+    Widget mark(String? state) => SizedBox(
+          width: cell,
+          child: Center(
+            child: switch (state) {
+              'full' => const Icon(Icons.check_circle_rounded, size: 18, color: Color(0xFF22C55E)),
+              'part' => const Icon(Icons.timelapse_rounded, size: 18, color: _ambre),
+              'missed' => const Icon(Icons.cancel_rounded, size: 18, color: _rouge),
+              _ => Container(
+                  width: 5, height: 5, decoration: BoxDecoration(color: p.line, shape: BoxShape.circle)),
+            },
+          ),
+        );
+    Widget row(Task task, Widget end) => Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+          child: Row(children: [
+            TypeDot.of(task, size: 26),
+            const SizedBox(width: 8),
+            Expanded(
+                child: Text(task.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: p.ink))),
+            const SizedBox(width: 8),
+            end,
+          ]),
+        );
+    return Panel(
+        header: PanelHead('Ce qui revient', subtitle: 'Fait ou pas', icon: Icons.autorenew_rounded, color: p.accent),
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(children: [
+              if (t.rituals.isEmpty)
+                Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+                    child: Text('Rien n\'était prévu.', style: TextStyle(fontSize: 13.5, color: p.sub)))
+              else if (!month)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 2, 12, 0),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                    for (final d in dayLetters)
+                      SizedBox(
+                          width: cell,
+                          child: Text(d,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: p.sub))),
+                  ]),
+                ),
+              for (final r in t.rituals)
+                row(
+                    r.task,
+                    month
+                        ? Row(children: [
+                            SizedBox(
+                              width: 78,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(99),
+                                child: LinearProgressIndicator(
+                                    value: r.rate,
+                                    minHeight: 8,
+                                    backgroundColor: p.line,
+                                    color: r.rate >= .8 ? const Color(0xFF22C55E) : (r.rate >= .5 ? _ambre : _rouge)),
+                              ),
+                            ),
+                            SizedBox(
+                                width: 46,
+                                child: Text('${r.held}/${r.due}',
+                                    textAlign: TextAlign.right,
+                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: p.ink))),
+                          ])
+                        : Row(children: [
+                            for (var i = 0; i < 7; i++)
+                              mark(r.days[ymd(DateTime(span.from.year, span.from.month, span.from.day + i))]),
+                          ])),
+            ]),
+          ),
+          if (t.once.isNotEmpty)
+            InkWell(
+              onTap: () => setState(() => more = !more),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
+                child: Row(children: [
+                  Expanded(
+                      child: Text('${t.once.length} autre${t.once.length > 1 ? 's' : ''} tâche${t.once.length > 1 ? 's' : ''} faite${t.once.length > 1 ? 's' : ''}',
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.ink))),
+                  Icon(more ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: p.sub),
+                ]),
+              ),
+            ),
+          if (more && t.once.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(children: [
+                for (final e in t.once)
+                  row(
+                      e.task,
+                      Text('${dayLetters[dateOf(e.day).weekday - 1]} ${dateOf(e.day).day}',
+                          style: TextStyle(fontSize: 13, color: p.sub))),
+              ]),
+            ),
+        ]);
+  }
 }
 
-void _label(Canvas c, String s, Offset center, Color color, {bool bold = false}) {
-  final t = TextPainter(
-      text: TextSpan(
-          text: s,
-          style: TextStyle(
-              fontSize: 11, color: color, fontWeight: bold ? FontWeight.w800 : FontWeight.w500)),
-      textDirection: TextDirection.ltr)
-    ..layout();
-  t.paint(c, center - Offset(t.width / 2, t.height / 2));
+/// Un filtre : son icône et son nom, teinté quand il est pris. `close` : il se retire d'un appui.
+class _Chip extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color? color;
+  final bool on, close;
+  final VoidCallback onTap;
+  const _Chip(this.label, this.icon, this.color, this.on, this.onTap, {this.close = false});
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final c = color ?? p.accent;
+    return Semantics(
+      button: true,
+      selected: on,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          height: 40,
+          padding: const EdgeInsets.symmetric(horizontal: 9),
+          decoration: BoxDecoration(
+            color: on ? c.withValues(alpha: .18) : p.card,
+            border: Border.all(color: on ? c : p.line, width: 1.5),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 18, color: on ? c : p.sub),
+              const SizedBox(width: 5),
+              Text(label,
+                  style: TextStyle(
+                      fontSize: 13.5, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: p.ink)),
+              if (close) ...[const SizedBox(width: 6), Icon(Icons.close_rounded, size: 17, color: p.ink)],
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-/// Barres par semaine : groupées (une par série) ou empilées.
-class _Bars extends CustomPainter {
-  final List<String> labels;
-  final List<List<double>> series;
-  final List<Color> colors;
-  final Pal p;
-  final bool stacked;
-  final String suffix;
-  final double? top;
-  _Bars(this.labels, this.series, this.colors, this.p,
-      {this.stacked = false, this.suffix = '', this.top});
+/// Un camembert, troué pour laisser lire son total. `only` : la seule part restée vive.
+class Donut extends StatelessWidget {
+  final List<(String, int, Color)> parts;
+  final double size, thick;
+  final String center, under, only, id, label;
+  final ValueChanged<String>? onTap;
+  const Donut(this.parts,
+      {required this.size,
+      required this.thick,
+      required this.center,
+      required this.under,
+      required this.id,
+      required this.label,
+      this.only = '',
+      this.onTap,
+      super.key});
+
+  /// La part sous le doigt, ou rien : au milieu, ou dehors.
+  String? _hit(Offset at) {
+    final d = at - Offset(size / 2, size / 2);
+    if (d.distance > size / 2 + 6 || d.distance < size / 2 - thick - 8) return null;
+    final total = parts.fold(0, (a, x) => a + x.$2);
+    var turn = (atan2(d.dy, d.dx) + pi / 2) / (2 * pi);
+    if (turn < 0) turn += 1;
+    var seen = 0.0;
+    for (final x in parts) {
+      seen += x.$2 / max(1, total);
+      if (turn <= seen) return x.$1;
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    return Semantics(
+      label: label,
+      child: GestureDetector(
+        onTapUp: onTap == null
+            ? null
+            : (e) {
+                final k = _hit(e.localPosition);
+                if (k != null) onTap!(k);
+              },
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: TweenAnimationBuilder<double>(
+            key: ValueKey(id),
+            tween: Tween(begin: 0, end: 1),
+            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 480),
+            curve: Curves.easeOutCubic,
+            builder: (context, v, child) =>
+                CustomPaint(painter: _DonutPaint(parts, thick, only, v, p.line), child: child),
+            child: Center(
+              child: ExcludeSemantics(
+                child: Padding(
+                  padding: EdgeInsets.all(thick + 6),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(center,
+                          style: TextStyle(
+                              fontSize: size * .27, height: 1.05, fontWeight: FontWeight.w900, color: p.ink)),
+                    ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(under,
+                          style: TextStyle(
+                              fontSize: size > 140 ? 14 : 12.5, fontWeight: FontWeight.w700, color: p.sub)),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DonutPaint extends CustomPainter {
+  final List<(String, int, Color)> parts;
+  final double thick, t;
+  final String only;
+  final Color line;
+  _DonutPaint(this.parts, this.thick, this.only, this.t, this.line);
 
   @override
   void paint(Canvas canvas, Size size) {
-    const up = 16.0, down = 20.0;
-    final h = size.height - up - down;
-    final n = labels.length;
-    if (n == 0) return;
-    var hi = top ?? 1.0;
-    for (var i = 0; i < n; i++) {
-      final v = stacked
-          ? series.fold(0.0, (a, s) => a + s[i])
-          : series.fold(0.0, (a, s) => max(a, s[i]));
-      if (v > hi) hi = v;
+    final r = (size.width - thick) / 2;
+    final box = Rect.fromCircle(center: size.center(Offset.zero), radius: r);
+    final brush = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = thick;
+    final l = [for (final x in parts) if (x.$2 > 0) x];
+    final total = l.fold(0, (a, x) => a + x.$2);
+    if (total == 0) {
+      canvas.drawArc(box, 0, 2 * pi, false, brush..color = line);
+      return;
     }
-    double y(double v) => up + h - h * v / hi;
-    canvas.drawLine(Offset(0, y(0)), Offset(size.width, y(0)), Paint()..color = p.line);
-    final slot = size.width / n;
-    final group = min(slot * .72, 44.0);
-    for (var i = 0; i < n; i++) {
-      final x = slot * (i + .5);
-      if (stacked) {
-        var base = 0.0;
-        for (var s = 0; s < series.length; s++) {
-          final v = series[s][i];
-          if (v <= 0) continue;
-          canvas.drawRect(Rect.fromLTRB(x - group / 2, y(base + v), x + group / 2, y(base)),
-              Paint()..color = colors[s]);
-          base += v;
-        }
-        if (base > 0) {
-          _label(canvas, '${base.round()}$suffix', Offset(x, y(base) - 8), p.ink, bold: true);
-        }
-      } else {
-        final w = group / max(1, series.length);
-        for (var s = 0; s < series.length; s++) {
-          final v = series[s][i];
-          final x0 = x - group / 2 + w * s;
-          if (v > 0) {
-            canvas.drawRRect(
-                RRect.fromRectAndCorners(Rect.fromLTRB(x0 + 1, y(v), x0 + w - 1, y(0)),
-                    topLeft: const Radius.circular(3), topRight: const Radius.circular(3)),
-                Paint()..color = colors[s]);
-            _label(canvas, '${v.round()}$suffix', Offset(x0 + w / 2, y(v) - 8), p.ink, bold: true);
-          }
-        }
-      }
-      if (n <= 8 || i.isEven) _label(canvas, labels[i], Offset(x, size.height - 7), p.sub);
+    // Deux points de vide entre deux parts ; une part seule fait le tour entier.
+    final gap = l.length > 1 ? 2.5 / r : 0.0;
+    var from = -pi / 2;
+    for (final (k, n, c) in l) {
+      final full = 2 * pi * t * n / total;
+      canvas.drawArc(box, from + gap / 2, max(full - gap, .012), false,
+          brush..color = only.isEmpty || only == k ? c : c.withValues(alpha: .22));
+      from += full;
     }
   }
 
   @override
-  bool shouldRepaint(covariant _Bars old) => true;
+  bool shouldRepaint(_DonutPaint o) => true;
 }
 
-/// Points restants jour après jour, et la droite du rythme idéal.
+/// Une barre : son nom dessous, ses morceaux empilés, `on` si c'est celle qu'on regarde.
+class Col {
+  final String label;
+  final List<(int, Color)> parts;
+  final bool on;
+  const Col(this.label, this.parts, {this.on = false});
+  int get total => parts.fold(0, (a, x) => a + x.$1);
+}
+
+/// Des barres côte à côte. `focus` : celle qu'on regarde reste vive, les autres s'effacent un peu.
+class Columns extends StatelessWidget {
+  final List<Col> cols;
+  final bool focus;
+  final ValueChanged<int> onTap;
+  const Columns(this.cols, {this.focus = false, required this.onTap, super.key});
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, box) => Semantics(
+          label: cols.where((c) => c.total > 0).map((c) => '${c.label} ${c.total}').join(', '),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (e) => onTap((e.localPosition.dx / box.maxWidth * cols.length).floor().clamp(0, cols.length - 1)),
+            child: SizedBox(
+                height: 158,
+                width: double.infinity,
+                child: CustomPaint(painter: _ColumnsPaint(cols, focus, Pal.of(context)))),
+          ),
+        ),
+      );
+}
+
+class _ColumnsPaint extends CustomPainter {
+  final List<Col> cols;
+  final bool focus;
+  final Pal p;
+  _ColumnsPaint(this.cols, this.focus, this.p);
+
+  void _text(Canvas c, String s, Offset center, Color color, bool bold, double size) {
+    final t = TextPainter(
+        text: TextSpan(
+            text: s,
+            style: TextStyle(
+                fontFamily: 'Roboto',
+                fontSize: size,
+                color: color,
+                fontWeight: bold ? FontWeight.w900 : FontWeight.w600)),
+        textDirection: TextDirection.ltr)
+      ..layout();
+    t.paint(c, center - Offset(t.width / 2, t.height / 2));
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (cols.isEmpty) return;
+    const up = 18.0, down = 22.0;
+    final base = size.height - down, h = base - up;
+    final hi = max(1, cols.map((c) => c.total).reduce(max));
+    canvas.drawLine(Offset(0, base), Offset(size.width, base), Paint()..color = p.line);
+    final slot = size.width / cols.length;
+    final w = min(slot * .66, 26.0);
+    for (final (i, c) in cols.indexed) {
+      final x = slot * (i + .5);
+      final dim = focus && !c.on;
+      final l = [for (final q in c.parts) if (q.$1 > 0) q];
+      var y = base;
+      for (final (j, (n, color)) in l.indexed) {
+        final top = y - h * n / hi;
+        final last = j == l.length - 1;
+        // Un filet de vide entre deux morceaux, un bout arrondi en haut.
+        canvas.drawRRect(
+            RRect.fromRectAndCorners(Rect.fromLTRB(x - w / 2, min(top + (last ? 0 : 2), y - 1), x + w / 2, y),
+                topLeft: Radius.circular(last ? min(4, w / 2) : 0),
+                topRight: Radius.circular(last ? min(4, w / 2) : 0)),
+            Paint()..color = dim ? color.withValues(alpha: .38) : color);
+        y = top;
+      }
+      // Peu de barres : chacune dit son total. Beaucoup : la plus haute seulement, et celle touchée.
+      if (c.total > 0 && (cols.length <= 10 || c.on || (!focus && c.total == hi))) {
+        _text(canvas, '${c.total}', Offset(x, y - 9), dim ? p.sub : p.ink, true, 12.5);
+      }
+      if (c.label.isNotEmpty) {
+        _text(canvas, c.label, Offset(x, size.height - 9), c.on ? p.ink : p.sub, c.on, 11.5);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ColumnsPaint o) => true;
+}

@@ -969,7 +969,7 @@ class Store extends ChangeNotifier {
         final d = ymd(DateTime.fromMillisecondsSinceEpoch(at));
         if (!inside(d)) continue;
         var units = 0;
-        for (final (_, u) in _deliveries(t)) {
+        for (final (_, u) in deliveries(t)) {
           units += u;
         }
         out.add(Done(t, d, at, 0, units * c));
@@ -1298,7 +1298,7 @@ class Store extends ChangeNotifier {
   /// - elle revient : une unité par jour coché ;
   /// - elle a des sous-tâches : une unité par sous-tâche cochée ;
   /// - sinon : une unité quand elle est faite.
-  Iterable<(int, int)> _deliveries(Task t) sync* {
+  Iterable<(int, int)> deliveries(Task t) sync* {
     if (t.counts) {
       final n = t.counted;
       for (final d in {...n.keys, ...t.doneDays}) {
@@ -1332,7 +1332,7 @@ class Store extends ChangeNotifier {
       final c = unitPoints(t);
       if (c == 0) continue;
       var n = 0;
-      for (final (at, units) in _deliveries(t)) {
+      for (final (at, units) in deliveries(t)) {
         if (at >= from && at < to) n += units;
       }
       if (n > 0) out[t.pointsType] = (out[t.pointsType] ?? 0) + n * c;
@@ -1351,7 +1351,7 @@ class Store extends ChangeNotifier {
     int? first;
     for (final t in tasks) {
       if (t.deleted || unitPoints(t) == 0) continue;
-      for (final (at, _) in _deliveries(t)) {
+      for (final (at, _) in deliveries(t)) {
         if (first == null || at < first) first = at;
       }
     }

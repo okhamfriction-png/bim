@@ -57,7 +57,6 @@ export const app = $state({
     todayPrios: [0],
     todayKinds: [0, 1],
     todoPrios: [0], // les priorités cochées dans le filtre du To do
-    kpiPeriod: 'now', // la période du tableau de bord : now | last | 4 | 12
     ...read('bim.ui', {}),
   },
 });
