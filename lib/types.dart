@@ -365,4 +365,7 @@ class Texts {
 
   bool get any =>
       hook.isNotEmpty || description.isNotEmpty || script.isNotEmpty || extras.isNotEmpty;
+
+  /// Script, hook et description sont tous là : chaque carte a son crayon, il ne reste rien à ajouter.
+  bool get full => hook.isNotEmpty && description.isNotEmpty && script.isNotEmpty;
 }

@@ -2,55 +2,63 @@
   // Écrire à la main ce qui se dit et ce qui se colle : les temps du script, le hook, la
   // description, et les champs du type (qui appeler, pourquoi). Pour une tâche — le
   // micro-trottoir du jour, la maxime — ou pour une de ses sous-tâches, une vidéo parmi trois.
+  // `only` : une seule carte, celle dont on a touché le crayon (script, hook, description…).
   import Icone from './Icone.svelte';
   import { schemeOf, hasScript, hookOptional, textsFrom, setTexts, FIELD_HINTS } from './store.svelte.js';
   import { typeOf, taskColor, TYPE_FIELDS } from './types.js';
 
-  let { t, s = null, onclose } = $props();
+  let { t, s = null, only = '', onclose } = $props();
   const type = typeOf(t);
   const scripted = hasScript(type);
-  const x = textsFrom(s ? s.parts : t.meta, type);
+  const x = textsFrom(s ? s.parts : t.meta, type, { note: s?.note, others: !!s });
+  const has = (k) => !only || only === k;
+  // Ce qu'une conversation a ajouté d'autre sur une vidéo : ça ne se touche que par son crayon.
+  const extra = x.extras.find(([k]) => k === only);
   // [clé, libellé, repère, lignes]
   const rows = [
-    ...(scripted ? schemeOf(type).map(([k, label, icon]) => [k, label, icon, 2]) : []),
-    ...(scripted ? [['hook', 'Hook', 'title', 1], ['description', 'Description', 'edit_note', 3]] : []),
-    ...(!s ? (TYPE_FIELDS[type] ?? []).map(([k, label]) => [k, label, 'notes', k === 'qui' ? 1 : 2]) : []),
+    ...(scripted && has('script') ? schemeOf(type).map(([k, label, icon]) => [k, label, icon, 2]) : []),
+    ...(scripted ? [['hook', 'Hook', 'title', 1], ['description', 'Description', 'edit_note', 3]].filter(([k]) => has(k)) : []),
+    ...(extra ? [[only, only, 'sticky_note_2', 3]] : []),
+    ...(!s && !only ? (TYPE_FIELDS[type] ?? []).map(([k, label]) => [k, label, 'notes', k === 'qui' ? 1 : 2]) : []),
   ];
   const first = (k) =>
     k === 'hook' ? x.hook
     : k === 'description' ? x.description
+    : extra && k === only ? extra[1]
     : scripted && schemeOf(type).some(([y]) => y === k) ? (x.script.find((p) => p[0] === k)?.[2] ?? '')
     : String(t.meta?.[k] ?? '').trim();
   let values = $state(Object.fromEntries(rows.map(([k]) => [k, first(k)])));
   // Le hook d'une maxime est facultatif : son champ n'est là que s'il est déjà écrit, ou une
   // fois demandé par « + Hook ».
   let hookShown = $state(!hookOptional(type) || !!x.hook);
-  let hookAsked = $state(false);
+  let hookAsked = $state(only === 'hook');
   const focus = (node) => { node.focus(); };
 
   function save(e) {
     e.preventDefault();
     const out = { ...values };
     if (!hookShown) delete out.hook;
-    setTexts(t, s, out, scripted);
+    // Le script écrit d'un bloc ne cède la place à ses temps que si ce sont eux qu'on écrit.
+    setTexts(t, s, out, scripted && has('script'));
     onclose?.(true);
   }
 </script>
 
 <form class="textes" style="--c: {taskColor(t)}" onsubmit={save}>
-  <b class="who"><Icone k="edit" /> {s ? s.title : t.title}</b>
+  <b class="who"><Icone k="edit" /> {only ? { script: 'Script', hook: 'Hook', description: 'Description' }[only] ?? only : s ? s.title : t.title}</b>
   {#each rows as [k, label, icon, lines]}
     {#if k === 'hook' && !hookShown}
       <button type="button" class="more" onclick={() => { hookShown = true; hookAsked = true; }}>＋ Hook</button>
     {:else if k === 'hook' && hookAsked}
       <label>
-        <span><Icone k={icon} /> {label}</span>
-        <textarea rows={lines} bind:value={values[k]} placeholder={FIELD_HINTS[k] ?? ''} use:focus></textarea>
+        {#if k !== only}<span><Icone k={icon} /> {label}</span>{/if}
+        <textarea rows={lines} bind:value={values[k]} placeholder={FIELD_HINTS[k] ?? ''} aria-label={label} use:focus></textarea>
       </label>
     {:else}
       <label>
-        <span><Icone k={icon} /> {label}</span>
-        <textarea rows={lines} bind:value={values[k]} placeholder={FIELD_HINTS[k] ?? ''}></textarea>
+        <!-- Seul, il porte déjà son nom en titre. -->
+        {#if k !== only}<span><Icone k={icon} /> {label}</span>{/if}
+        <textarea rows={lines} bind:value={values[k]} placeholder={FIELD_HINTS[k] ?? ''} aria-label={label}></textarea>
       </label>
     {/if}
   {/each}

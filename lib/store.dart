@@ -1520,7 +1520,9 @@ class Store extends ChangeNotifier {
     }
     for (final e in values.entries) {
       final v = e.value.trim();
-      if (v.isEmpty) {
+      if (s != null && e.key == 'Notes') {
+        s.note = v; // la carte « Notes » d'une vidéo, c'est son texte long
+      } else if (v.isEmpty) {
         drop(e.key);
       } else if (s != null) {
         s.parts[e.key] = v;

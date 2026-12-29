@@ -64,9 +64,10 @@
   let writing = $state('');
   let editing = $state(null);
   /** La tâche porte-t-elle ses propres textes à écrire ? Une vidéo à sous-tâches, non :
-   *  chaque vidéo a les siens. */
+   *  chaque vidéo a les siens. Une fois tous là, chaque carte a son crayon : plus besoin du
+   *  formulaire entier. */
   const ownWrite = (t, k) =>
-    (hasScript(k) && (!(t.subs ?? []).length || k !== 'video' || textsFrom(t.meta, k).any)) || k in TYPE_FIELDS;
+    (hasScript(k) && !textsFrom(t.meta, k).full && (!(t.subs ?? []).length || k !== 'video' || textsFrom(t.meta, k).any)) || k in TYPE_FIELDS;
   function wrote(key, saved) {
     writing = '';
     if (saved && key && !openSubs.has(key)) openSubs = new Set([...openSubs, key]);
@@ -334,7 +335,7 @@
           {#if writing === t.id + '|'}
             <Textes {t} onclose={() => wrote('', false)} />
           {:else if textsFrom(t.meta, k).any}
-            <Cartes x={textsFrom(t.meta, k)} color={c} flush />
+            <Cartes x={textsFrom(t.meta, k)} color={c} {t} flush />
           {/if}
           <!-- Les sous-tâches : c'est le travail. Une vidéo montre son idée sous son nom,
                et s'ouvre sur les mêmes cartes. -->
@@ -355,14 +356,14 @@
                 </span>
                 {#if x.any}<span class="chev">{shown ? '▴' : '▾'}</span>{/if}
               </button>
-              {#if hasScript(k) && (k === 'video' || x.any)}
+              {#if hasScript(k) && !x.full && (k === 'video' || x.any)}
                 <button class="pen" onclick={() => (writing = writing === key ? '' : key)}
                   title="Écrire son script, son hook, sa description" aria-label="Écrire les textes de {s.title}"><Icone k="edit" /></button>
               {/if}
             </div>
             {#if writing === key}
               <Textes {t} {s} onclose={(saved) => wrote(key, saved)} />
-            {:else if x.any && shown}<Cartes {x} color={c} />{/if}
+            {:else if x.any && shown}<Cartes {x} color={c} {t} {s} />{/if}
           {/each}
           {#each (writing === t.id + '|' ? [] : filledFields(t)) as [key, label]}
             <h4>{label}</h4>

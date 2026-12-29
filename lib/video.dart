@@ -154,15 +154,19 @@ class _VideoLineState extends State<VideoLine> {
             ]),
             // Un short se dit face caméra : son texte est là, replié. Une YouTube n'en a pas.
             if (t.note.trim().isNotEmpty) ...[
-              _geste(script ? Icons.expand_less_rounded : Icons.expand_more_rounded, 21,
-                  script ? 'Replier' : 'Script', () => setState(() => script = !script)),
+              Row(children: [
+                Expanded(
+                  child: _geste(script ? Icons.expand_less_rounded : Icons.expand_more_rounded, 21,
+                      script ? 'Replier' : 'Script', () => setState(() => script = !script)),
+                ),
+                RoundAct(Icons.copy_rounded, 'Copier', c, () async {
+                  final said = ScaffoldMessenger.of(context);
+                  await Clipboard.setData(ClipboardData(text: t.note));
+                  said.showSnackBar(const SnackBar(content: Text('Script copié')));
+                }),
+              ]),
               _geste(Icons.open_in_full_rounded, 17, 'Mode tournage',
                   () => ouvrirCamera(context, t.title, t.note)),
-              _geste(Icons.copy_rounded, 17, 'Copier', () async {
-                final said = ScaffoldMessenger.of(context);
-                await Clipboard.setData(ClipboardData(text: t.note));
-                said.showSnackBar(const SnackBar(content: Text('Script copié')));
-              }),
               if (script) TrameCamera(t.note),
             ],
           ]),

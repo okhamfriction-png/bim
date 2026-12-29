@@ -52,12 +52,14 @@
     </div>
     <!-- Un short se dit face caméra : son texte est là, replié. Une YouTube n'en a pas. -->
     {#if text}
-      <button class="fold" onclick={() => (script = !script)} aria-expanded={script}><i>{script ? '▴' : '▾'}</i>{script ? 'Replier' : 'Script'}</button>
+      <div class="top">
+        <button class="fold" onclick={() => (script = !script)} aria-expanded={script}><i>{script ? '▴' : '▾'}</i>{script ? 'Replier' : 'Script'}</button>
+        <button class="copy" title="Copier" aria-label="Copier le script" onclick={async () => {
+          try { await navigator.clipboard.writeText(text); said?.('Script copié'); }
+          catch { said?.('Copie indisponible sur ce navigateur'); }
+        }}><Icone k="copy" /></button>
+      </div>
       <button class="fold" onclick={() => { lecteur.showModal(); lecteur.scrollTop=0; }}><i><Icone k="open_in_full" /></i>Mode tournage</button>
-      <button class="fold" onclick={async () => {
-        try { await navigator.clipboard.writeText(text); said?.('Script copié'); }
-        catch { said?.('Copie indisponible sur ce navigateur'); }
-      }}><i><Icone k="copy" /></i>Copier</button>
       {#snippet trame()}
         {#each blocs as [nom, contenu]}
           <section data-step={nom}>{#if nom}<strong>{nom}</strong>{/if}<p>{contenu}</p></section>
@@ -115,6 +117,10 @@
   .more, .fold { background: none; border: none; font: inherit; color: var(--sub); cursor: pointer; border-radius: 10px; }
   .more { font-size: 18px; line-height: 1; padding: 6px 10px; }
   .fold { display: flex; align-items: center; gap: 9px; padding: 5px 10px 5px 6px; margin-left: -6px; font-size: 14.5px; font-weight: 600; }
+  .top { display: flex; align-items: center; justify-content: space-between; }
+  .copy { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: none; border-radius: 50%;
+          font-size: 16px; line-height: 1; color: var(--c); background: color-mix(in srgb, var(--c) 13%, transparent); cursor: pointer; }
+  .copy:hover { background: color-mix(in srgb, var(--c) 24%, transparent); }
   .fold i { width: 20px; text-align: center; font-style: normal; }
   .more:hover, .fold:hover { background: color-mix(in srgb, var(--sub) 10%, transparent); }
   @media (max-width: 480px) { .body { padding-left: 20px; } }

@@ -111,3 +111,14 @@ test('une tâche du jour retourne dans To do ; un appel ne peut que se supprimer
   undo();
   assert.equal(S.pickedToday(a), true);
 });
+test('modifier une seule carte laisse les autres textes en place', () => {
+  const [t] = pose(tache('Maxime', { type: 'maxime', script: 'QUESTION\nTu as peur ?\n\nMAXIME\nOse.', description: 'Ma légende' }));
+  const lus = () => S.textsFrom(t.meta, 'maxime');
+  S.setTexts(t, null, { description: 'Autre légende' }, false);
+  assert.deepEqual([lus().script.map((x) => x[2]), lus().description], [['Tu as peur ?', 'Ose.'], 'Autre légende']);
+  S.setTexts(t, null, { question: 'Tu as peur ?', maxime: 'Ose, maintenant.', conclusion: '' }, true);
+  assert.deepEqual([lus().script.map((x) => x[2]), lus().description, 'script' in t.meta], [['Tu as peur ?', 'Ose, maintenant.'], 'Autre légende', false]);
+  const [v] = pose({ ...tache('Vidéos', { type: 'video' }), subs: [{ title: 'Vidéo 1', done: false, note: 'Le micro', parts: { hook: 'Un' } }] });
+  S.setTexts(v, v.subs[0], { Notes: 'Les piles' }, false);
+  assert.deepEqual([v.subs[0].note, { ...v.subs[0].parts }], ['Les piles', { hook: 'Un' }]);
+});

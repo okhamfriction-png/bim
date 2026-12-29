@@ -367,6 +367,8 @@ export function textsFrom(src, type, { note = '', others = false } = {}) {
     hook, description, script, extras,
     scriptText: script.map((x) => x[2]).join('\n\n'),
     any: !!(hook || description || script.length || extras.length),
+    // Script, hook et description sont tous là : chaque carte a son crayon, il ne reste rien à ajouter.
+    full: !!(hook && description && script.length),
   };
 }
 
@@ -1383,7 +1385,10 @@ export function setTexts(t, s, values, script = true) {
   }
   for (const [k, v] of Object.entries(values)) {
     const x = String(v ?? '').trim();
-    if (x) src[k] = x;
+    if (s && k === 'Notes') { // la carte « Notes » d'une vidéo, c'est son texte long
+      if (x) s.note = x;
+      else delete s.note;
+    } else if (x) src[k] = x;
     else delete src[k];
   }
   if (!s) t.meta = src;

@@ -1249,12 +1249,14 @@ class _TaskLineState extends State<TaskLine> {
     final fields = filledFields(t);
     final own = Texts.ofTask(t);
     // Ce qui s'écrit à la main : les textes de la tâche (le micro-trottoir, la maxime, la
-    // vidéo seule, l'appel), ou ceux de chacune de ses vidéos.
+    // vidéo seule, l'appel), ou ceux de chacune de ses vidéos. Une fois tous là, chaque carte
+    // a son crayon : plus besoin du formulaire entier.
     final scripted = hasScript(k);
     final ownWrite =
-        (scripted && (t.subs.isEmpty || k != 'video' || own.any)) || typeFields.containsKey(k);
-    Future<void> write([Sub? s]) async {
-      await sheet<bool>(context, TextsSheet(t, sub: s));
+        (scripted && !own.full && (t.subs.isEmpty || k != 'video' || own.any)) ||
+            typeFields.containsKey(k);
+    Future<void> write([Sub? s, String? only]) async {
+      await sheet<bool>(context, TextsSheet(t, sub: s, only: only));
       if (!mounted) return;
       setState(() {
         if (s != null && Texts.ofSub(s, k).any) openSubs.add(s.title);
@@ -1382,7 +1384,10 @@ class _TaskLineState extends State<TaskLine> {
                     () => store.setPrio(t, was));
               }),
             // Ce que la tâche porte elle-même : le script du jour, son hook, sa description.
-            if (own.any) ...[const SizedBox(height: 2), TextCards(own, c)],
+            if (own.any) ...[
+              const SizedBox(height: 2),
+              TextCards(own, c, onEdit: (key) => write(null, key)),
+            ],
             for (final f in fields) ...[
               const SizedBox(height: 9),
               Text(f.$2.toUpperCase(),
@@ -1467,7 +1472,7 @@ class _TaskLineState extends State<TaskLine> {
                           ),
                         ),
                       ),
-                      if (scripted && (k == 'video' || x.any))
+                      if (scripted && !x.full && (k == 'video' || x.any))
                         IconButton(
                           onPressed: () => write(s),
                           icon: Icon(Icons.edit_rounded, size: 17, color: p.sub),
@@ -1495,7 +1500,7 @@ class _TaskLineState extends State<TaskLine> {
                   if (x.any && shown)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: TextCards(x, c),
+                      child: TextCards(x, c, onEdit: (key) => write(s, key)),
                     ),
                 ]);
               }),
@@ -1658,10 +1663,12 @@ class _Act extends StatelessWidget {
 /// Écrire à la main ce qui se dit et ce qui se colle : les temps du script, le hook, la
 /// description, et les champs du type (qui appeler, pourquoi). Pour une tâche — le
 /// micro-trottoir du jour, la maxime — ou pour une de ses sous-tâches, une vidéo parmi trois.
+/// `only` : une seule carte, celle dont on a touché le crayon (script, hook, description…).
 class TextsSheet extends StatefulWidget {
   final Task task;
   final Sub? sub;
-  const TextsSheet(this.task, {this.sub, super.key});
+  final String? only;
+  const TextsSheet(this.task, {this.sub, this.only, super.key});
   @override
   State<TextsSheet> createState() => _TextsSheetState();
 }
@@ -1671,19 +1678,28 @@ class _TextsSheetState extends State<TextsSheet> {
   late final bool scripted = hasScript(type);
   late final Texts x =
       widget.sub == null ? Texts.ofTask(widget.task) : Texts.ofSub(widget.sub!, type);
+  late final String? only = widget.only;
+  bool has(String key) => only == null || only == key;
 
   /// Les champs du type (l'appel : qui, pourquoi), que seule la tâche porte.
   late final List<(String, String, bool)> plain =
-      widget.sub == null ? (typeFields[type] ?? const []) : const [];
+      widget.sub == null && only == null ? (typeFields[type] ?? const []) : const [];
+
+  /// Ce qu'une conversation a ajouté d'autre sur une vidéo : ça ne se touche que par son crayon.
+  late final List<(String, String)> extra = [
+    for (final e in x.extras) if (e.$1 == only) e
+  ];
   late final Map<String, TextEditingController> fields = {
     if (scripted) ...{
-      for (final s in schemeOf(type))
-        s.$1: TextEditingController(
-            text: [for (final part in x.script) if (part.$1 == s.$1) part.$3].join('\n')),
-      'hook': TextEditingController(text: x.hook),
-      'description': TextEditingController(text: x.description),
+      if (has('script'))
+        for (final s in schemeOf(type))
+          s.$1: TextEditingController(
+              text: [for (final part in x.script) if (part.$1 == s.$1) part.$3].join('\n')),
+      if (has('hook')) 'hook': TextEditingController(text: x.hook),
+      if (has('description')) 'description': TextEditingController(text: x.description),
     },
     for (final f in plain) f.$1: TextEditingController(text: fieldOf(widget.task, f.$1)),
+    for (final e in extra) e.$1: TextEditingController(text: e.$2),
   };
 
   /// Le hook d'une maxime est facultatif : son champ n'est là que s'il est déjà écrit,
@@ -1707,7 +1723,8 @@ class _TextsSheetState extends State<TextsSheet> {
           for (final e in fields.entries)
             if (e.key != 'hook' || hookShown) e.key: e.value.text,
         },
-        script: scripted);
+        // Le script écrit d'un bloc ne cède la place à ses temps que si ce sont eux qu'on écrit.
+        script: scripted && has('script'));
     Navigator.of(context).pop(true);
   }
 
@@ -1717,13 +1734,15 @@ class _TextsSheetState extends State<TextsSheet> {
     return Padding(
       padding: const EdgeInsets.only(top: 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Icon(icon, size: 16, color: color),
-          const SizedBox(width: 6),
-          Text(label.toUpperCase(),
-              style: TextStyle(
-                  fontSize: 11.5, fontWeight: FontWeight.w900, letterSpacing: .6, color: p.sub)),
-        ]),
+        // Seul dans la feuille, il porte déjà son nom en titre.
+        if (only != key)
+          Row(children: [
+            Icon(icon, size: 16, color: color),
+            const SizedBox(width: 6),
+            Text(label.toUpperCase(),
+                style: TextStyle(
+                    fontSize: 11.5, fontWeight: FontWeight.w900, letterSpacing: .6, color: p.sub)),
+          ]),
         TextField(
           controller: fields[key],
           autofocus: focus,
@@ -1751,20 +1770,24 @@ class _TextsSheetState extends State<TextsSheet> {
             TypeDot.of(widget.task, size: 30),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(widget.sub?.title ?? widget.task.title,
+              child: Text(only == null ? widget.sub?.title ?? widget.task.title : textName(only!),
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: p.ink)),
             ),
           ]),
-          if (widget.sub != null)
+          if (widget.sub != null || only != null)
             Padding(
               padding: const EdgeInsets.only(top: 2),
-              child: Text(widget.task.title, style: TextStyle(fontSize: 13.5, color: p.sub)),
+              child: Text(
+                  [if (only != null && widget.sub != null) widget.sub!.title, widget.task.title]
+                      .join(' · '),
+                  style: TextStyle(fontSize: 13.5, color: p.sub)),
             ),
           if (scripted) ...[
-            for (final s in schemeOf(type)) field(s.$1, s.$2, s.$3, s.$4, lines: 2),
-            if (hookShown)
-              field('hook', 'Hook', Icons.title_rounded, c, focus: hookAsked)
-            else
+            if (has('script'))
+              for (final s in schemeOf(type)) field(s.$1, s.$2, s.$3, s.$4, lines: 2),
+            if (has('hook') && hookShown)
+              field('hook', 'Hook', Icons.title_rounded, c, focus: hookAsked || only != null)
+            else if (only == null)
               Padding(
                 padding: const EdgeInsets.only(top: 14),
                 child: _Act(Icons.add_rounded, 'Hook', c, () {
@@ -1774,8 +1797,12 @@ class _TextsSheetState extends State<TextsSheet> {
                   });
                 }),
               ),
-            field('description', 'Description', Icons.edit_note_rounded, c, lines: 3),
+            if (has('description'))
+              field('description', 'Description', Icons.edit_note_rounded, c,
+                  lines: 3, focus: only != null),
           ],
+          for (final e in extra)
+            field(e.$1, e.$1, Icons.sticky_note_2_outlined, c, lines: 3, focus: true),
           for (final f in plain)
             field(f.$1, f.$2, Icons.short_text_rounded, c, lines: f.$3 ? 2 : 1),
           const SizedBox(height: 20),
@@ -1831,15 +1858,41 @@ class InfoChip extends StatelessWidget {
   }
 }
 
-/// Une carte à copier d'un geste : son icône et son nom, le bouton Copier en face, le
+/// Le nom d'une carte de textes, d'après sa clé ; ce qu'une conversation a ajouté dit déjà le sien.
+String textName(String key) =>
+    const {'script': 'Script', 'hook': 'Hook', 'description': 'Description'}[key] ?? key;
+
+/// Un rond teinté et son icône : ce qu'on fait d'un texte, sans l'écrire.
+class RoundAct extends StatelessWidget {
+  final IconData icon;
+  final String tip;
+  final Color color;
+  final Color? fill; // plein, le temps de dire que c'est fait
+  final VoidCallback onTap;
+  const RoundAct(this.icon, this.tip, this.color, this.onTap, {this.fill, super.key});
+  @override
+  Widget build(BuildContext context) => IconButton(
+        onPressed: onTap,
+        tooltip: tip,
+        icon: Icon(icon, size: 17, color: fill == null ? color : Colors.white),
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+        style: IconButton.styleFrom(
+            backgroundColor: fill ?? color.withValues(alpha: .13),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+      );
+}
+
+/// Une carte à copier d'un geste : son icône et son nom, copier et modifier en face, le
 /// contenu bien lisible dessous. Une carte par chose à coller.
 class CopyCard extends StatefulWidget {
   final IconData icon;
   final String label, copy;
   final Color color;
+  final VoidCallback? onEdit; // null : on ne fait que lire (l'historique)
   final Widget child;
   const CopyCard(this.icon, this.label, this.copy, this.color,
-      {required this.child, super.key});
+      {this.onEdit, required this.child, super.key});
   @override
   State<CopyCard> createState() => _CopyCardState();
 }
@@ -1901,37 +1954,20 @@ class _CopyCardState extends State<CopyCard> {
                 style: TextStyle(
                     fontSize: 15, fontWeight: FontWeight.w800, color: p.ink)),
           ),
-          Material(
-            color: copied
-                ? ok
-                : refused
-                    ? const Color(0xFFDC2626)
-                    : c.withValues(alpha: .13),
-            borderRadius: BorderRadius.circular(99),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(99),
-              onTap: copy,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(
-                      copied
-                          ? Icons.check_rounded
-                          : refused
-                              ? Icons.close_rounded
-                              : Icons.copy_rounded,
-                      size: 15,
-                      color: copied || refused ? Colors.white : c),
-                  const SizedBox(width: 6),
-                  Text(copied ? 'Copié' : (refused ? 'Refusée' : 'Copier'),
-                      style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: copied || refused ? Colors.white : p.ink)),
-                ]),
-              ),
-            ),
-          ),
+          RoundAct(
+              copied
+                  ? Icons.check_rounded
+                  : refused
+                      ? Icons.close_rounded
+                      : Icons.copy_rounded,
+              copied ? 'Copié' : (refused ? 'Copie refusée' : 'Copier'),
+              c,
+              copy,
+              fill: copied ? ok : (refused ? const Color(0xFFDC2626) : null)),
+          if (widget.onEdit != null) ...[
+            const SizedBox(width: 8),
+            RoundAct(Icons.edit_rounded, 'Modifier', c, widget.onEdit!),
+          ],
         ]),
         const SizedBox(height: 11),
         Padding(padding: const EdgeInsets.only(right: 2), child: widget.child),
@@ -1945,25 +1981,28 @@ class _CopyCardState extends State<CopyCard> {
 class TextCards extends StatelessWidget {
   final Texts x;
   final Color color;
-  const TextCards(this.x, this.color, {super.key});
+  final void Function(String key)? onEdit; // le crayon : quelle carte récrire
+  const TextCards(this.x, this.color, {this.onEdit, super.key});
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     final plain = TextStyle(fontSize: 15, height: 1.45, color: p.ink);
+    CopyCard card(IconData icon, String key, String text, Widget child) =>
+        CopyCard(icon, textName(key), text, color,
+            onEdit: onEdit == null ? null : () => onEdit!(key), child: child);
     return Column(children: [
       if (x.script.isNotEmpty)
-        CopyCard(Icons.mic_rounded, 'Script', x.scriptText, color, child: ScriptView(x.script)),
+        card(Icons.mic_rounded, 'script', x.scriptText, ScriptView(x.script)),
       if (x.hook.isNotEmpty)
-        CopyCard(Icons.title_rounded, 'Hook', x.hook, color,
-            child: SelectableText(x.hook,
+        card(Icons.title_rounded, 'hook', x.hook,
+             SelectableText(x.hook,
                 style: TextStyle(
                     fontSize: 17, height: 1.3, fontWeight: FontWeight.w800, color: p.ink))),
       if (x.description.isNotEmpty)
-        CopyCard(Icons.edit_note_rounded, 'Description', x.description, color,
-            child: SelectableText(x.description, style: plain)),
+        card(Icons.edit_note_rounded, 'description', x.description,
+            SelectableText(x.description, style: plain)),
       for (final (label, text) in x.extras)
-        CopyCard(Icons.sticky_note_2_outlined, label, text, color,
-            child: SelectableText(text, style: plain)),
+        card(Icons.sticky_note_2_outlined, label, text, SelectableText(text, style: plain)),
     ]);
   }
 }
