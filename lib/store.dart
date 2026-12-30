@@ -626,7 +626,7 @@ class Store extends ChangeNotifier {
   /// Y a-t-il quelque chose de choisi ce jour-là, au-delà de ce qui revient tout seul ?
   bool prepare(DateTime d) => tasks.any((t) =>
       !t.deleted &&
-      (t.repeats ? t.themesPoses(d).isNotEmpty : t.open && t.pickedOn == ymd(d)));
+      (t.repeats ? t.prepareeLe(d) : t.open && t.pickedOn == ymd(d)));
 
   /// Choisit les thèmes d'une tâche qui revient, pour un jour.
   void prevoir(Task t, DateTime d, Iterable<String> themes) {
@@ -650,26 +650,35 @@ class Store extends ChangeNotifier {
   /// Peut-elle quitter Today sans disparaître ? Un appel ou une échéance du jour, non.
   bool canSkip(Task t) => t.repeats || (t.pickedToday && !t.call && !pressing(t));
 
-  /// « Pas aujourd'hui » : ce qui revient saute ce jour et reviendra au prochain ; une tâche posée
-  /// dans la journée retourne dans To do. Rend de quoi revenir en arrière.
-  VoidCallback skipToday(Task t) {
-    final day = ymd(DateTime.now());
-    if (!t.repeats) {
-      final was = t.pickedOn;
-      t.pickedOn = null;
+  /// « Pas aujourd'hui ».
+  VoidCallback skipToday(Task t) => retirerDu(t, DateTime.now());
+
+  /// Retire une tâche d'un seul jour, aujourd'hui ou à venir : ce qui revient saute ce jour et
+  /// reviendra au prochain ; une tâche posée ou à échéance ce jour-là retourne dans To do, sans date.
+  /// Rend de quoi revenir en arrière.
+  VoidCallback retirerDu(Task t, DateTime d) {
+    final jour = ymd(d);
+    if (t.repeats) {
+      t.meta['sauf'] = {...t.skipped, jour}.toList()..sort();
       touch(t);
-      return () {
-        t.pickedOn = was;
-        touch(t);
-      };
+      return () => remettreLe(t, d);
     }
-    t.meta['sauf'] = {...t.skipped, day}.toList()..sort();
+    final pose = t.pickedOn == jour, limite = t.deadline == jour;
+    if (pose) t.pickedOn = null;
+    if (limite) t.meta.remove('avant');
     touch(t);
     return () {
-      final l = t.skipped..remove(day);
-      l.isEmpty ? t.meta.remove('sauf') : t.meta['sauf'] = l;
+      if (pose) t.pickedOn = jour;
+      if (limite) t.meta['avant'] = jour;
       touch(t);
     };
+  }
+
+  /// Remet une tâche qui revient sur un jour d'où elle avait été retirée.
+  void remettreLe(Task t, DateTime d) {
+    final l = t.skipped..remove(ymd(d));
+    l.isEmpty ? t.meta.remove('sauf') : t.meta['sauf'] = l;
+    touch(t);
   }
 
   /// Une tâche faite un jour passé, notée après coup depuis l'historique : faite ce jour-là, avec

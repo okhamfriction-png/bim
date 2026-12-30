@@ -1,7 +1,7 @@
 import { lookOf } from './types.js';
 import { advance, faceCam } from './idees.js';
 import { fromPublier, keepVideo } from './video.js';
-import { themesSet, setThemes } from './themes.js';
+import { themesSet, setThemes, themePlanned } from './themes.js';
 // État de Bim sur le bureau : même fichier backlog.json que l'appli du téléphone
 // (dépôt GitHub privé), mêmes règles de fusion. Le bureau ne modifie que les tâches ;
 // l'agenda est lu tel quel. Seul réglage partagé qu'il écrit : le barème des points par type.
@@ -569,7 +569,7 @@ export function plannedOn(d) {
 }
 /** Y a-t-il quelque chose de choisi ce jour-là, au-delà de ce qui revient tout seul ? */
 export const prepared = (d) => app.doc.tasks.some((t) =>
-  !t.deleted && (repeats(t) ? themesSet(t, d).length > 0 : isOpen(t) && t.pickedOn === ymd(d)));
+  !t.deleted && (repeats(t) ? themePlanned(t, d) : isOpen(t) && t.pickedOn === ymd(d)));
 /** Choisit les thèmes d'une tâche qui revient, pour un jour. */
 export function planThemes(t, d, texts) {
   setThemes(t, d, texts);
@@ -677,24 +677,38 @@ export function toggleToday(t) {
 /** Peut-elle quitter Today sans disparaître ? Un appel ou une échéance du jour, non. */
 export const canSkip = (t) => repeats(t) || (pickedToday(t) && !t.call && !pressing(t));
 
-/** « Pas aujourd'hui » : ce qui revient saute ce jour et reviendra au prochain ; une tâche posée dans la
- *  journée retourne dans To do. Rend de quoi revenir en arrière. */
-export function skipToday(t) {
-  const day = ymd(new Date(app.now));
-  if (!repeats(t)) {
-    const was = t.pickedOn;
-    t.pickedOn = null;
+/** « Pas aujourd'hui ». */
+export const skipToday = (t) => dropDay(t, new Date(app.now));
+
+/** Retire une tâche d'un seul jour, aujourd'hui ou à venir : ce qui revient saute ce jour et reviendra au
+ *  prochain ; une tâche posée ou à échéance ce jour-là retourne dans To do, sans date. Rend de quoi revenir
+ *  en arrière. */
+export function dropDay(t, d) {
+  const day = ymd(d);
+  if (repeats(t)) {
+    t.meta = { ...t.meta, sauf: [...new Set([...skipped(t), day])].sort() };
     touch(t);
-    return () => { t.pickedOn = was; touch(t); };
+    return () => backOn(t, d);
   }
-  t.meta = { ...t.meta, sauf: [...new Set([...skipped(t), day])].sort() };
+  const picked = t.pickedOn === day, limit = deadlineOf(t) === day;
+  if (picked) t.pickedOn = null;
+  if (limit) {
+    const { avant, ...meta } = t.meta;
+    t.meta = meta;
+  }
   touch(t);
   return () => {
-    const { sauf, ...meta } = t.meta;
-    const l = (sauf ?? []).filter((x) => x !== day);
-    t.meta = l.length ? { ...meta, sauf: l } : meta;
+    if (picked) t.pickedOn = day;
+    if (limit) t.meta = { ...t.meta, avant: day };
     touch(t);
   };
+}
+/** Remet une tâche qui revient sur un jour d'où elle avait été retirée. */
+export function backOn(t, d) {
+  const { sauf, ...meta } = t.meta ?? {};
+  const l = (sauf ?? []).filter((x) => x !== ymd(d));
+  t.meta = l.length ? { ...meta, sauf: l } : meta;
+  touch(t);
 }
 
 /** Une tâche faite un jour passé, notée après coup depuis l'historique : faite ce jour-là, avec ce

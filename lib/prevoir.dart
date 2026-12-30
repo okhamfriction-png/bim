@@ -144,7 +144,7 @@ class JourSheet extends StatelessWidget {
       if (d == null) return const SizedBox(height: 46);
       final k = ymd(d);
       final passe = k.compareTo(today) < 0;
-      final on = t.repeats ? t.themesPoses(d).isNotEmpty : t.pickedOn == k && !passe;
+      final on = t.repeats ? t.prepareeLe(d) : t.pickedOn == k && !passe;
       return Semantics(
         button: !passe,
         enabled: !passe,

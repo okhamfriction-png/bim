@@ -5,7 +5,7 @@
   import Icone from './Icone.svelte';
   import Pastille from './Pastille.svelte';
   import { app, ymd, repeats, prepared, kidsWeek, weekName } from './store.svelte.js';
-  import { themesSet } from './themes.js';
+  import { themePlanned } from './themes.js';
   import { monthsAhead } from './calendrier.js';
   let { t, choose, close } = $props(); // choose(jour) ; null pour l'en retirer
   const LETTERS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
@@ -14,7 +14,7 @@
   const cap = (x) => x[0].toUpperCase() + x.slice(1);
   const now = $derived(new Date(app.now));
   const today = $derived(ymd(now));
-  const chosen = (d) => (repeats(t) ? themesSet(t, d).length > 0 : t.pickedOn === ymd(d) && ymd(d) >= today);
+  const chosen = (d) => (repeats(t) ? themePlanned(t, d) : t.pickedOn === ymd(d) && ymd(d) >= today);
   let dialog;
   onMount(() => dialog.showModal());
 </script>

@@ -87,12 +87,20 @@ extension Themes on Task {
     return l.values.toList();
   }
 
+  /// Prévue ce jour-là avec un thème, et pas retirée depuis. Retirée, elle garde son thème : il revient
+  /// avec elle si elle y est remise, et il peut servir un autre jour d'ici là.
+  bool prepareeLe(DateTime d) => !skippedOn(d) && themesPoses(d).isNotEmpty;
+
   /// Le jour à venir où ce thème est déjà prévu, à part `sauf`.
   DateTime? themePrevu(String x, {DateTime? sauf}) {
     final now = ymd(DateTime.now());
     final jours = [
       for (final k in ((meta['themes'] as Map?) ?? const {}).keys)
-        if ('$k'.compareTo(now) >= 0 && (sauf == null || k != ymd(sauf)) && _poses('$k').contains(x)) '$k'
+        if ('$k'.compareTo(now) >= 0 &&
+            (sauf == null || k != ymd(sauf)) &&
+            !skipped.contains(k) &&
+            _poses('$k').contains(x))
+          '$k'
     ]..sort();
     return jours.isEmpty ? null : dateOf(jours.first);
   }

@@ -1,7 +1,8 @@
 <script>
   // À venir : les jours qui viennent, un par un. On choisit un jour, on voit ce qui revient ce jour-là,
   // et on pose un thème sur chaque tâche. Le « + » ajoute au jour choisi une tâche qui n'y vient pas d'habitude,
-  // ou une tâche du To do. Le matin venu, tout est dans Today. Même section que lib/avenir.dart.
+  // ou une tâche du To do ; la croix en retire une de ce jour-là seulement. Le matin venu, tout est dans Today.
+  // Même section que lib/avenir.dart.
   import Icone from './Icone.svelte';
   import Pastille from './Pastille.svelte';
   import Plus from './Plus.svelte';
@@ -9,13 +10,15 @@
   import Task from './Task.svelte';
   import VideoReglages from './VideoReglages.svelte';
   import { fromPublier } from './video.js';
-  import { app, saveUi, ymd, addDays, dateOf, repeats, plannedOn, prepared, putOn, kidsWeek, weekName, PRIO, prioOf, runs, isOpen } from './store.svelte.js';
+  import { app, saveUi, ymd, addDays, dateOf, repeats, plannedOn, prepared, putOn, dropDay, backOn, skippedOn, deadlineOf, kidsWeek, weekName, PRIO, prioOf, isOpen } from './store.svelte.js';
   import { dailyTitle } from './idees.js';
   import { themeSay } from './themes.js';
   import { daysAhead } from './calendrier.js';
 
+  let { said = () => {} } = $props();
   const LETTERS = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
   const long = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const short = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
   const cap = (x) => x[0].toUpperCase() + x.slice(1);
   const tomorrow = $derived(addDays(new Date(app.now), 1));
   let picked = $state('');
@@ -38,7 +41,18 @@
   let adding = $state(false);
   function add(t) {
     adding = false;
+    if (skippedOn(t, day)) {
+      // Retirée de ce jour, elle y revient comme elle était.
+      backOn(t, day);
+      if (plannedOn(day).includes(t)) return;
+    }
     repeats(t) ? (theming = t.id) : putOn(t, day);
+  }
+  // De ce jour-là seulement. La ligne s'en va : on dit où elle est, avec de quoi revenir en arrière.
+  function drop(t) {
+    const where = repeats(t) ? (key === ymd(tomorrow) ? 'Pas demain' : `Pas le ${short.format(day)}`)
+      : deadlineOf(t) === key ? 'Sans date limite' : 'To do';
+    said(`${where} : ${t.title}`, dropDay(t, day));
   }
 </script>
 
@@ -71,9 +85,7 @@
           <span class="names"><b>{dailyTitle(t, day, app.doc.tasks)}</b>{#if theme}<small>{theme}</small>{/if}</span>
           {#if repeats(t)}<span class="bulb" class:set={theme} title={theme ? 'Changer le thème' : 'Choisir le thème'}><Icone k="lightbulb" /></span>{/if}
         </button>
-        {#if !repeats(t) && t.pickedOn === key}
-          <button class="x" onclick={() => putOn(t, null)} title="Retirer de ce jour" aria-label="Retirer {t.title} de ce jour">✕</button>
-        {/if}
+        <button class="x" onclick={() => drop(t)} title="Retirer de ce jour" aria-label="Retirer {t.title} de ce jour">✕</button>
       </div>
       {#if editing === t.id && !repeats(t)}
         <div class="fiche">
@@ -90,7 +102,7 @@
   <div class="panel" role="dialog" aria-label="Ajouter à ce jour">
     <header><h3>{cap(long.format(day))}</h3><button class="x" onclick={() => (adding = false)} aria-label="Fermer">✕</button></header>
     <div class="list">
-      {#each [['Récurrentes', rest.filter(repeats)], ['To do', rest.filter((t) => !repeats(t))]] as [name, l] (name)}
+      {#each [['Retirées de ce jour', rest.filter((t) => repeats(t) && skippedOn(t, day))], ['Récurrentes', rest.filter((t) => repeats(t) && !skippedOn(t, day))], ['To do', rest.filter((t) => !repeats(t))]] as [name, l] (name)}
         {#if l.length}<h4>{name}</h4>{/if}
         {#each l as t (t.id)}
           <button class="line pick" onclick={() => add(t)}>

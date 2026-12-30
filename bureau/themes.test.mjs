@@ -90,6 +90,28 @@ test('un jour à venir : ce qui revient, ce qui y est posé, ce qui échoit', ()
   S.putOn(b, null);
   assert.equal(S.prepared(dans(3)), false);
 });
+test('retirer un seul jour à venir : elle revient au suivant, et son thème n’est pas perdu', () => {
+  const [t] = pose(micro()), d = dans(3);
+  S.planThemes(t, d, ['La peur']);
+  const undo = S.dropDay(t, d);
+  assert.deepEqual([S.plannedOn(d).length, S.plannedOn(dans(4)).length, S.prepared(d), S.themeDay(t, 'La peur')], [0, 1, false, null]);
+  undo();
+  assert.deepEqual([S.plannedOn(d).length, S.themeSay(t, d), 'sauf' in t.meta], [1, 'La peur', false]);
+  S.dropDay(t, d); // remise après coup : un thème repris ailleurs entre-temps ne revient pas
+  S.planThemes(t, dans(5), ['La peur']);
+  S.backOn(t, d);
+  assert.deepEqual([S.plannedOn(d).length, S.themeSay(t, d), S.themeSay(t, dans(5))], [1, '', 'La peur']);
+});
+test('retirer une tâche posée, ou à échéance ce jour-là : elle retourne dans To do', () => {
+  const d = dans(3), day = S.ymd(d), late = S.ymd(dans(9));
+  const seule = (title, avant) => ({ id: 'r' + ident++, title, status: 'todo', priority: 2, rank: ident, createdAt: 0, pickedOn: day, meta: { avant } });
+  const [a, b] = pose(seule('Virement', day), seule('Autre', late));
+  const undo = S.dropDay(a, d);
+  S.dropDay(b, d);
+  assert.deepEqual([S.plannedOn(d).length, a.meta.avant, b.meta.avant], [0, undefined, late]);
+  undo();
+  assert.deepEqual([S.plannedOn(d).length, a.pickedOn, a.meta.avant], [1, day, day]);
+});
 test('pas aujourd’hui : elle saute ce jour, revient demain, et ne compte pas comme ratée', () => {
   const [t] = pose(tache('Maxime'));
   const noms = (d) => S.todayTasks(d).map((x) => x.title);

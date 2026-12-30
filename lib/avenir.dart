@@ -1,7 +1,7 @@
 // À venir : les jours qui viennent, un par un. On choisit un jour, on voit ce qui revient ce jour-là,
 // et on pose un thème sur chaque tâche : « lundi, le micro-trottoir sur ce sujet ». Le « + » ajoute au
-// jour choisi une tâche qui n'y vient pas d'habitude, ou une tâche du To do. Le matin venu, tout est dans
-// Today, avec son thème. Même section au bureau (bureau/src/lib/Avenir.svelte).
+// jour choisi une tâche qui n'y vient pas d'habitude, ou une tâche du To do ; la croix en retire une de ce
+// jour-là seulement. Le matin venu, tout est dans Today, avec son thème. Même section au bureau (bureau/src/lib/Avenir.svelte).
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -226,28 +226,41 @@ class _AvenirState extends State<Avenir> {
               padding: const EdgeInsets.all(8),
               child: Icon(theme ? Icons.lightbulb_rounded : Icons.lightbulb_outline_rounded,
                   size: 21, color: theme ? _ampoule : p.sub),
-            )
-          else if (t.pickedOn == ymd(d))
-            IconButton(
-              tooltip: 'Retirer de ce jour',
-              onPressed: () => store.poserLe(t, null),
-              visualDensity: VisualDensity.compact,
-              icon: Icon(Icons.close_rounded, size: 20, color: p.sub),
             ),
+          IconButton(
+            tooltip: 'Retirer de ce jour',
+            onPressed: () => _retirer(t, d),
+            visualDensity: VisualDensity.compact,
+            icon: Icon(Icons.close_rounded, size: 20, color: p.sub),
+          ),
         ]),
       ),
     );
+  }
+
+  /// De ce jour-là seulement. La ligne s'en va : on dit où elle est, avec de quoi revenir en arrière.
+  void _retirer(Task t, DateTime d) {
+    HapticFeedback.mediumImpact();
+    final ou = t.repeats
+        ? (ymd(d) == ymd(demain()) ? 'Pas demain' : 'Pas le ${d.day} ${shortMonths[d.month - 1]}')
+        : (t.deadline == ymd(d) ? 'Sans date limite' : 'To do');
+    sayUndo(ScaffoldMessenger.of(context), '$ou : ${t.title}', store.retirerDu(t, d));
   }
 
   Future<void> _ajouter(BuildContext context) async {
     final d = day;
     final t = await sheet<Task>(context, AjoutJour(d));
     if (t == null || !context.mounted) return;
+    if (t.skippedOn(d)) {
+      // Retirée de ce jour, elle y revient comme elle était.
+      store.remettreLe(t, d);
+      if (store.prevuLe(d).contains(t)) return;
+    }
     t.repeats ? await openTheme(context, t, d) : store.poserLe(t, d);
   }
 }
 
-/// Le « + » d'un jour : ce qui n'y vient pas d'habitude, puis le To do.
+/// Le « + » d'un jour : ce qui en a été retiré, ce qui n'y vient pas d'habitude, puis le To do.
 class AjoutJour extends StatelessWidget {
   final DateTime day;
   const AjoutJour(this.day, {super.key});
@@ -293,7 +306,8 @@ class AjoutJour extends StatelessWidget {
         Padding(
             padding: const EdgeInsets.symmetric(vertical: 14),
             child: Text('Tout est déjà dans ce jour.', style: TextStyle(fontSize: 14.5, color: p.sub))),
-      groupe('Récurrentes', reste.where((t) => t.repeats)),
+      groupe('Retirées de ce jour', reste.where((t) => t.repeats && t.skippedOn(day))),
+      groupe('Récurrentes', reste.where((t) => t.repeats && !t.skippedOn(day))),
       groupe('To do', reste.where((t) => !t.repeats)),
     ]);
   }
@@ -315,7 +329,7 @@ class _ThemeSheetState extends State<ThemeSheet> {
   bool get plusieurs => t.faceCam;
   late final proposes = t.themesProposes(widget.day);
   late final choix = t.themesPoses(widget.day).toSet();
-  late final avant = choix.toSet();
+  late final avant = t.prepareeLe(widget.day) ? choix.toSet() : <String>{};
 
   @override
   void dispose() {

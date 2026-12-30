@@ -39,11 +39,14 @@ export function suggestionsOn(t, d) {
   const l = suggestions(t), first = themesOn(t, d);
   return [...l.filter((i) => first.includes(i.texte)), ...l.filter((i) => !first.includes(i.texte))];
 }
+/** Prévue ce jour-là avec un thème, et pas retirée depuis. Retirée, elle garde son thème : il revient avec
+    elle si elle y est remise, et il peut servir un autre jour d'ici là. */
+export const themePlanned = (t, d) => !t.meta?.sauf?.includes(ymd(d)) && themesSet(t, d).length > 0;
 /** Le jour à venir où ce thème est déjà prévu, à part `except`. */
 export function themeDay(t, x, except = null) {
   const now = ymd(new Date());
   const [day] = Object.keys(t.meta?.themes ?? {})
-    .filter((k) => k >= now && (!except || k !== ymd(except)) && setOn(t, k).includes(x)).sort();
+    .filter((k) => k >= now && (!except || k !== ymd(except)) && !t.meta.sauf?.includes(k) && setOn(t, k).includes(x)).sort();
   return day ? dateOf(day) : null;
 }
 /** Ce qu'on peut choisir pour ce jour-là : ce qui est déjà posé, puis ses idées. Une tâche sans idées

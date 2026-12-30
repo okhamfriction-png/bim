@@ -135,6 +135,37 @@ void main() {
     expect(store.prepare(d), isFalse);
   });
 
+  test('retirer un seul jour à venir : elle revient au suivant, et son thème n’est pas perdu', () {
+    final d = dans(3);
+    final t = micro();
+    store.add(t);
+    t.prevoir(d, ['La peur']);
+    final undo = store.retirerDu(t, d);
+    expect((store.prevuLe(d).length, store.prevuLe(dans(4)).length, store.prepare(d)), (0, 1, false));
+    expect(t.themePrevu('La peur'), isNull); // libre pour un autre jour
+    undo();
+    expect((store.prevuLe(d).single, t.themeDit(d), t.meta.containsKey('sauf')), (t, 'La peur', false));
+    // Remise après coup : comme avant. Un thème repris ailleurs entre-temps ne revient pas.
+    store.retirerDu(t, d);
+    t.prevoir(dans(5), ['La peur']);
+    store.remettreLe(t, d);
+    expect((store.prevuLe(d).single, t.themeDit(d), t.themeDit(dans(5))), (t, '', 'La peur'));
+  });
+
+  test('retirer une tâche posée, ou à échéance ce jour-là : elle retourne dans To do', () {
+    final d = dans(3), jour = ymd(d);
+    final t = Task(title: 'Virement', meta: {'avant': jour}), autre = Task(title: 'Autre', meta: {'avant': ymd(dans(9))});
+    store.add(t);
+    store.add(autre);
+    store.poserLe(t, d);
+    store.poserLe(autre, d);
+    final undo = store.retirerDu(t, d);
+    store.retirerDu(autre, d);
+    expect((store.prevuLe(d).length, t.deadline, autre.deadline), (0, '', ymd(dans(9))));
+    undo();
+    expect((store.prevuLe(d).single, t.pickedOn, t.deadline), (t, jour, jour));
+  });
+
   Future<void> monter(WidgetTester tester, Widget w) async {
     tester.view.physicalSize = const Size(1170, 3000);
     tester.view.devicePixelRatio = 3;
@@ -142,6 +173,10 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: w))));
     await tester.pumpAndSettle();
   }
+
+  Finder croix(String nom) => find.descendant(
+      of: find.ancestor(of: find.text(nom), matching: find.byType(InkWell)).first,
+      matching: find.byTooltip('Retirer de ce jour'));
 
   testWidgets('À venir : une idée pour demain, d’un appui, puis on la retire', (tester) async {
     final t = micro();
@@ -203,10 +238,40 @@ void main() {
     await tester.tap(find.text('Enregistrer'));
     await tester.pumpAndSettle();
     expect(find.text('Défi impro'), findsOneWidget);
-    await tester.tap(find.byTooltip('Retirer de ce jour'));
+    await tester.tap(croix('Appeler la salle'));
     await tester.pumpAndSettle();
     expect(s.pickedOn, isNull);
     await tester.pump(const Duration(seconds: 3)); // la synchro, après deux secondes
+  });
+
+  testWidgets('la croix : tout se retire d’un jour, s’annule, et se remet par le +', (tester) async {
+    final d = dans(1);
+    final t = micro(), e = Task(title: 'Échéance', meta: {'avant': ymd(d)});
+    t.prevoir(d, ['La peur']);
+    store.add(t);
+    store.add(e);
+    await monter(tester, const Avenir());
+    await tester.tap(croix('Micro-trottoir'));
+    await tester.pumpAndSettle();
+    expect(find.text('Micro-trottoir'), findsNothing);
+    expect(find.text('Pas demain : Micro-trottoir'), findsOneWidget);
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    expect(find.text('La peur'), findsOneWidget);
+    await tester.tap(croix('Micro-trottoir'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Ajouter à ce jour'));
+    await tester.pumpAndSettle();
+    expect(find.text('Retirées de ce jour'), findsOneWidget);
+    await tester.tap(find.text('Micro-trottoir'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ThemeSheet), findsNothing); // sans rien redemander
+    expect(find.text('La peur'), findsOneWidget);
+    await tester.tap(croix('Échéance'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sans date limite : Échéance'), findsOneWidget);
+    expect(e.deadline, '');
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('le jour venu : le thème se lit sur la ligne, et passe devant en cochant', (tester) async {

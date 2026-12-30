@@ -712,7 +712,7 @@ def cmd_theme(a):
     if not a.key:
         jours = sorted((k, t["title"], x) for t in read().get("tasks", []) if revient(t)
                        for k, l in ((t["meta"].get("themes") or {}).items()) for x in l
-                       if k >= datetime.date.today().isoformat())
+                       if k >= datetime.date.today().isoformat() and k not in (t["meta"].get("sauf") or []))
         print("\n".join(f"{k}  {titre} : {x}" for k, titre, x in jours) or "Rien de préparé.")
         return
     try:

@@ -7,15 +7,15 @@
   import Icone from './Icone.svelte';
   import { planThemes } from './store.svelte.js';
   import { faceCam, cleanIdea, sameIdea, ideaTitle, ideaLine } from './idees.js';
-  import { themeChoices, themesSet, themeDay, themesAreIdeas } from './themes.js';
+  import { themeChoices, themesSet, themeDay, themesAreIdeas, themePlanned } from './themes.js';
   let { t, day, close } = $props();
   const long = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const short = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
   const cap = (x) => x[0].toUpperCase() + x.slice(1);
   const several = $derived(faceCam(t));
   let choices = $state.raw(untrack(() => themeChoices(t, day)));
-  const before = untrack(() => themesSet(t, day));
-  let chosen = $state(untrack(() => [...before]));
+  const before = untrack(() => (themePlanned(t, day) ? themesSet(t, day) : []));
+  let chosen = $state(untrack(() => themesSet(t, day)));
   let line = $state('');
   // Déjà tournée ; une idée devenue une vidéo de Publier, elle, peut encore se prévoir.
   const twin = $derived(themesAreIdeas(t) ? sameIdea(t, line) : null);

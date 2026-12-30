@@ -218,7 +218,7 @@
   {@const pool = b.key === 'today' ? today : later}
   {@const key = b.key + 'Prios'}
   {@const caption = b.key === 'today' ? 'Filtrer Today' : 'Filtrer par priorité'}
-  {#if b.key === 'todo'}<Avenir />{/if}
+  {#if b.key === 'todo'}<Avenir {said} />{/if}
   <section class="card" class:loose={filtering === b.key}>
     <div class="top">
       <button class="name" onclick={() => fold(b.key)} aria-expanded={!folded(b.key)} title={folded(b.key) ? 'Ouvrir' : 'Refermer'}>
