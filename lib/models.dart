@@ -449,12 +449,19 @@ class Task {
   List<String> get skipped => [for (final d in (meta['sauf'] as List?) ?? const []) '$d'];
   bool skippedOn(DateTime d) => skipped.contains(ymd(d));
 
+  /// Les jours où il l'a mise en plus (aaaa-mm-jj), hors de ses jours habituels.
+  List<String> get ajoutee => [for (final d in (meta['aussi'] as List?) ?? const []) '$d'];
+  void ajouterLe(DateTime d) {
+    final vieux = ymd(DateTime(d.year, d.month, d.day - 60));
+    meta['aussi'] = {for (final j in ajoutee) if (j.compareTo(vieux) >= 0) j, ymd(d)}.toList()..sort();
+  }
+
   /// Est-elle attendue ce jour-là ? `kids` dit si la semaine est une semaine avec les
   /// enfants : certaines tâches s'arrêtent alors le vendredi, d'autres ne viennent pas du tout.
-  /// Un thème choisi pour ce jour-là la fait venir, même hors de ses jours (themes.dart).
+  /// Un thème choisi pour ce jour-là (themes.dart), ou ce jour ajouté, la fait venir même hors de ses jours.
   bool dueOn(DateTime d, {bool kids = false}) {
     if (skippedOn(d) && !doneDay(d)) return false;
-    if (repeats && themesPoses(d).isNotEmpty) return true;
+    if (repeats && (ajoutee.contains(ymd(d)) || themesPoses(d).isNotEmpty)) return true;
     switch (repeat) {
       case 'jours':
         return (kids && splitsOnKids ? repeatKidDays : repeatDays).contains(d.weekday);

@@ -13,6 +13,7 @@ import 'package:bim/heures.dart';
 import 'package:bim/models.dart';
 import 'package:bim/prevoir.dart';
 import 'package:bim/store.dart';
+import 'package:bim/themes.dart';
 import 'package:bim/tout.dart';
 
 void main() {
@@ -176,9 +177,54 @@ void main() {
     expect(find.byType(ThemeSheet), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Le courage');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Enregistrer'));
+    await tester.tap(find.text('10 h'));
     await tester.pumpAndSettle();
-    expect('${t.meta['themes']}', contains('Le courage'));
+    await tester.tap(find.text('Mettre à 10 h'));
+    await tester.pumpAndSettle();
+    final jour = finAvenir(now);
+    expect((t.themeDit(jour), t.heureLe(jour), t.heure), ('Le courage', 600, null));
+    // Elle vient ce jour-là d'elle-même : la prévoir ne la retire pas d'aujourd'hui.
+    expect(t.skipped, isEmpty);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('d\'aujourd\'hui à demain : l\'heure et le thème dans la même fiche, puis annuler', (tester) async {
+    final demain = plus(1);
+    final t = add('Révisions IT', meta: {
+      'repete': 'jours', 'jours': [now.weekday], 'depuis': ymd(plus(-3)),
+      'heures': {today: 660}, 'themes': {today: ['Angular', 'Les services']},
+    });
+    final avant = '${t.meta}';
+    await show(tester, t);
+    await tester.tap(find.byTooltip('Passer à demain'));
+    await tester.pumpAndSettle();
+    // La même heure, si elle est libre ; ses thèmes la suivent.
+    expect(find.text('Mettre à 11 h'), findsOneWidget);
+    expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isTrue);
+    await tester.tap(find.text('Les services'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mettre à 11 h'));
+    await tester.pumpAndSettle();
+    expect((t.themeDit(demain), t.heureLe(demain), t.themeDit(now)), ('Angular', 660, ''));
+    expect((store.prevuLe(demain).contains(t), t.dueOn(now)), (true, false));
+    expect(find.text('${shortDay(demain)}, 11 h : Révisions IT'), findsOneWidget);
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    expect('${t.meta}', avant);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('une tâche simple de Today passe à demain avec son heure', (tester) async {
+    final t = add('Étendre le linge', pickedOn: today, meta: {'heures': {today: 960}});
+    await show(tester, t);
+    await tester.tap(find.byTooltip('Passer à demain'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mettre à 16 h'));
+    await tester.pumpAndSettle();
+    expect([t.pickedOn, t.heures], [ymd(plus(1)), {ymd(plus(1)): 960}]);
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    expect([t.pickedOn, t.heures], [today, {today: 960}]);
     await tester.pump(const Duration(seconds: 5));
   });
 

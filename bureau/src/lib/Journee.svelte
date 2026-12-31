@@ -11,9 +11,9 @@
   import { app, saveUi, hm, repeats, repeatSay, toggleReminder, removeReminder, changeEvent } from './store.svelte.js';
   import { refusals, hush, colorOf } from './google.svelte.js';
   import { lookColor, reminderLook, telUrl } from './types.js';
-  import { etirable, dur, placee, finDe, premiereDe, seCoche } from './heures.js';
+  import { etirable, dur, placee, poser as mise, ditMise, finDe, premiereDe, seCoche } from './heures.js';
   import Nom from './Nom.svelte';
-  import { etirer, journee, placer, cocherLigne } from './journee.js';
+  import { etirer, journee, mettre, cocherLigne } from './journee.js';
   // tache : la ligne d'une tâche, celle du To do, avec son heure devant. ouvrir : la fiche d'un bloc, d'un événement
   // ou d'un rappel. garder : la tâche dont les réglages sont ouverts ne s'en va pas.
   let { tache, garder = null, said, ouvrir, ajouter, idees, historique } = $props();
@@ -62,7 +62,7 @@
   let liste = $state();
   let prise = $state(null), cible = $state(null);
   let ombre = $state({ x: 0, y: 0, w: 0 });
-  let depart = null, attente = 0, defile = 0, doigt = 0, ecart = 0, laisse = false;
+  let depart = null, attente = 0, defile = 0, doigt = 0, ecart = 0, laisse = false, loin = false; // loin : elle a quitté sa place
 
   /** L'heure sous une hauteur d'écran. Un rang qui couvre plusieurs heures se partage entre elles. */
   function heureA(y) {
@@ -78,6 +78,8 @@
     }
     return derniere == null ? null : Math.min(derniere, 23 * 60);
   }
+  /** L'heure qu'elle y prendrait. */
+  const prend = $derived(prise && cible != null && cible !== prise.debut ? mise(toutes, prise, cible).heure : cible);
   /** Le rang visé : le dernier qui commence avant l'heure visée. */
   const vise = $derived(prise && cible != null ? suite.filter((r) => r.h <= cible).at(-1)?.k : null);
 
@@ -116,6 +118,7 @@
     ecart = depart.py - r.top;
     prise = depart.x;
     cible = depart.x.debut;
+    loin = false;
     ombre = { x: r.left, y: doigt - ecart, w: r.width };
     getSelection()?.removeAllRanges();
     defile = setInterval(defiler, 16);
@@ -124,15 +127,16 @@
   function viser() {
     ombre.y = doigt - ecart;
     // Tenue sans bouger, elle garde son heure.
-    if (Math.abs(doigt - depart.py) > 5) cible = heureA(doigt) ?? cible;
+    loin ||= Math.abs(doigt - depart.py) > 5;
+    if (loin) cible = heureA(doigt) ?? cible;
   }
   function bouge(e) {
     if (!depart || e.pointerId !== depart.id) return;
     doigt = e.clientY;
-    const loin = Math.hypot(e.clientX - depart.px, e.clientY - depart.py);
+    const ecarte = Math.hypot(e.clientX - depart.px, e.clientY - depart.py);
     if (!prise) {
-      if (depart.souris && loin > 6) prendre();
-      else if (!depart.souris && loin > 9) lacher(false); // il fait défiler la page
+      if (depart.souris && ecarte > 6) prendre();
+      else if (!depart.souris && ecarte > 9) lacher(false); // il fait défiler la page
       return;
     }
     viser();
@@ -163,10 +167,10 @@
     prise = cible = null;
     laisse = true; // le clic qui suit n'ouvre rien
     setTimeout(() => (laisse = false));
-    if (!garder || h == null || h === x.debut) return;
+    if (!garder || h == null || !loin) return;
     const toujours = (x.tache && repeats(x.tache) && x.debut == null) || !!x.fiche?.repeat;
-    const undo = placer(x, now, h);
-    if (undo) said(`${hm(h)}${toujours ? ', chaque fois' : ''} : ${x.nom}`, undo);
+    const fait = mettre(x, now, h);
+    if (fait) said(ditMise(fait, x.nom, { toujours: toujours && fait.heure === h }), fait.undo);
   }
 </script>
 
@@ -250,7 +254,7 @@
 
 {#if prise}
   <div class="ombre" style="left: {ombre.x}px; top: {ombre.y}px; width: {ombre.w}px" aria-hidden="true">
-    <b>{cible == null ? '…' : hm(cible)}</b><Pastille k={sujet(prise)} c={couleur(prise)} /><span>{prise.nom}</span></div>
+    <b>{prend == null ? '…' : hm(prend)}</b><Pastille k={sujet(prise)} c={couleur(prise)} /><span>{prise.nom}</span></div>
 {/if}
 {#if regle}{#key regle}<Heure x={regle} jour={now} close={() => (regle = null)} {said} />{/key}{/if}
 {#if decale}<Decaler jour={now} close={() => (decale = false)} {said} />{/if}

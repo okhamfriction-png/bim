@@ -1,6 +1,6 @@
 <script>
   // Prévoir un jour : le reste du mois en cours et le mois d'après. Un clic sur un jour y pose la tâche ;
-  // une tâche qui revient y prend un thème. Même calendrier que JourSheet (lib/prevoir.dart).
+  // elle y prend son heure, et son thème si elle revient. Même calendrier que JourSheet (lib/prevoir.dart).
   import { onMount } from 'svelte';
   import Icone from './Icone.svelte';
   import Pastille from './Pastille.svelte';

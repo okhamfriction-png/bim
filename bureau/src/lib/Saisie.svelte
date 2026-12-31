@@ -10,8 +10,8 @@
   import { TYPE_ORDER, TYPES, typeColor } from './types.js';
   import { focusNow } from './focus.js';
   import Heures from './Heures.svelte';
-  import { heureLibre, heuresPrises } from './heures.js';
-  import { journee } from './journee.js';
+  import { aPlacer, ditMise, heureLibre, heuresPrises } from './heures.js';
+  import { journee, mettre } from './journee.js';
 
   let { into = '', doneOn = null, heure = null, close, rappel = null, said = () => {}, edit = () => {} } = $props(); // heure : l'heure libre où il a cliqué
   let text = $state('');
@@ -84,9 +84,11 @@
       return close();
     }
     const t = addTask(title, opts);
+    // Ce qui était à cette heure-là passe après elle.
+    const mise = today ? mettre(aPlacer(t, new Date(app.now)), new Date(app.now), at) : null;
     close();
     if (all) edit(t);
-    else said(`${today ? hm(at) : `To do · ${PRIO[prio]}`} : ${title}`);
+    else said(mise ? ditMise(mise, title) : `${today ? hm(at) : `To do · ${PRIO[prio]}`} : ${title}`);
   }
 </script>
 

@@ -179,7 +179,7 @@ void main() {
       of: find.ancestor(of: find.text(nom), matching: find.byType(InkWell)).first,
       matching: find.byTooltip('Retirer de ce jour'));
 
-  testWidgets('À venir : une idée pour demain, d’un appui, puis on la retire', (tester) async {
+  testWidgets('À venir : une idée et une heure pour demain, puis on retire l’idée', (tester) async {
     final t = micro();
     store.add(t);
     await monter(tester, const Avenir());
@@ -187,14 +187,20 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('La peur'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('10 h'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mettre à 10 h'));
+    await tester.pumpAndSettle();
     expect(find.byType(ThemeSheet), findsNothing);
-    expect(t.themesOn(dans(1)), ['La peur']);
+    expect((t.themesOn(dans(1)).single, t.heureLe(dans(1))), ('La peur', 600));
     expect(find.text('La peur'), findsOneWidget); // sous le nom de la tâche
     await tester.tap(find.text('Micro-trottoir'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Retirer le thème'));
+    await tester.tap(find.descendant(of: find.byType(ThemeSheet), matching: find.text('La peur')));
     await tester.pumpAndSettle();
-    expect(t.themesOn(dans(1)), isEmpty);
+    await tester.tap(find.text('Mettre à 10 h'));
+    await tester.pumpAndSettle();
+    expect((t.themesOn(dans(1)).length, t.heureLe(dans(1))), (0, 600));
     await tester.pump(const Duration(seconds: 3)); // la synchro, après deux secondes
   });
 
@@ -209,7 +215,7 @@ void main() {
     await tester.tap(find.text('A'));
     await tester.enterText(find.byType(TextField), 'nouvelle');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Enregistrer'));
+    await tester.tap(find.textContaining('Mettre à'));
     await tester.pumpAndSettle();
     expect(t.themesOn(dans(1)), ['A', 'Nouvelle']);
     expect(find.text('A · Nouvelle'), findsOneWidget);
@@ -237,11 +243,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Défi impro'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'Le pigeon');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Enregistrer'));
+    // Sans thème aussi, elle vient ce jour-là.
+    await tester.tap(find.textContaining('Mettre à'));
     await tester.pumpAndSettle();
     expect(find.text('Défi impro'), findsOneWidget);
+    expect((t.ajoutee.single, t.heureLe(d), store.prepare(d)), (ymd(d), 600, true));
     await tester.tap(croix('Appeler la salle'));
     await tester.pumpAndSettle();
     expect(s.pickedOn, isNull);

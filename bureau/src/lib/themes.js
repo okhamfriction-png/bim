@@ -3,7 +3,8 @@
 //
 // `meta.themes` : jour (aaaa-mm-jj) → [les thèmes de ce jour-là]. Le thème d'une tâche à idées est une
 //                 de ses idées : écrit ici, il entre dans sa liste ; fait, il est archivé comme les autres.
-// Un thème posé un jour où la tâche ne vient pas d'habitude la fait venir ce jour-là.
+// Un thème posé un jour où la tâche ne vient pas d'habitude la fait venir ce jour-là ; sans thème, c'est `meta.aussi` :
+// [les jours ajoutés], le contraire de `meta.sauf`.
 import { ymd, dateOf, addDays, doneDay } from './store.svelte.js';
 import { ideas, suggestions, appendIdea, sameIdea, cleanIdea, ideaTitle } from './idees.js';
 
@@ -31,7 +32,7 @@ export function themesOn(t, d) {
     n'est pas finie. */
 export const themeGoesOn = (t, d) => (t.meta?.finIdeeJour ?? 0) > (d.getDay() || 7) && themesOn(t, d).length > 0;
 /** L'idée qui porte ce texte, avec son résumé ; sinon le texte tel quel. */
-const ideaOf = (t, x) => ideas(t).find((i) => i.texte === x) ?? { texte: x };
+export const ideaOf = (t, x) => ideas(t).find((i) => i.texte === x) ?? { texte: x };
 /** Le thème tel qu'il se lit sous le nom de la tâche. */
 export const themeSay = (t, d) => themesOn(t, d).map((x) => ideaTitle(ideaOf(t, x))).join(' · ');
 /** Ses idées, celles prévues ce jour-là d'abord. */
@@ -39,9 +40,9 @@ export function suggestionsOn(t, d) {
   const l = suggestions(t), first = themesOn(t, d);
   return [...l.filter((i) => first.includes(i.texte)), ...l.filter((i) => !first.includes(i.texte))];
 }
-/** Prévue ce jour-là avec un thème, et pas retirée depuis. Retirée, elle garde son thème : il revient avec
+/** Prévue ce jour-là avec un thème, ou hors de ses jours, et pas retirée depuis. Retirée, elle garde son thème : il revient avec
     elle si elle y est remise, et il peut servir un autre jour d'ici là. */
-export const themePlanned = (t, d) => !t.meta?.sauf?.includes(ymd(d)) && themesSet(t, d).length > 0;
+export const themePlanned = (t, d) => !t.meta?.sauf?.includes(ymd(d)) && (themesSet(t, d).length > 0 || !!t.meta?.aussi?.includes(ymd(d)));
 /** Le jour à venir où ce thème est déjà prévu, à part `except`. */
 export function themeDay(t, x, except = null) {
   const now = ymd(new Date());

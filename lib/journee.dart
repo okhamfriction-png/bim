@@ -40,9 +40,10 @@ class _JourneeState extends State<Journee> {
   final cles = <String, GlobalKey>{};
   List<(String, int)> rangs = const [];
 
-  // La ligne tenue du doigt.
+  // La ligne tenue du doigt ; l'heure qu'il vise, et celle qu'elle y prendrait (heures.dart, `poser`).
   Ligne? prise;
-  int? cible;
+  int? cible, prend;
+  bool bouge = false;
   double depart = 0, ecart = 0; // là où il l'a prise ; du doigt au haut de la ligne
   double doigt = 0;
   OverlayEntry? ombre;
@@ -112,10 +113,11 @@ class _JourneeState extends State<Journee> {
     ecart = doigt - b.localToGlobal(Offset.zero).dy;
     setState(() {
       prise = x;
-      cible = x.debut;
+      cible = prend = x.debut;
+      bouge = false;
     });
     final cote = b.localToGlobal(Offset.zero).dx, large = b.size.width;
-    ombre = OverlayEntry(builder: (_) => _Ombre(x, cible, top: doigt - ecart, left: cote, width: large));
+    ombre = OverlayEntry(builder: (_) => _Ombre(x, prend, top: doigt - ecart, left: cote, width: large));
     Overlay.of(context).insert(ombre!);
     defile = Timer.periodic(const Duration(milliseconds: 16), (_) => _defiler());
   }
@@ -128,11 +130,13 @@ class _JourneeState extends State<Journee> {
 
   void _viser() {
     // Tenue sans bouger, elle garde son heure.
-    if ((doigt - depart).abs() < 8 && cible == prise?.debut) return;
+    if ((doigt - depart).abs() < 8 && !bouge) return;
+    bouge = true;
     final h = heureA(doigt);
     if (h != cible && h != null) {
       HapticFeedback.selectionClick();
       setState(() => cible = h);
+      prend = poser(store.journee(), prise!, h).heure;
     }
     ombre?.markNeedsBuild();
   }
@@ -160,12 +164,12 @@ class _JourneeState extends State<Journee> {
     final x = prise, h = cible;
     if (x == null) return;
     setState(() => prise = cible = null);
-    if (!garder || h == null || h == x.debut) return;
+    if (!garder || h == null || !bouge) return;
     HapticFeedback.mediumImpact();
     final toujours = x.tache?.repeats == true && x.debut == null || '${x.fiche?['repeat'] ?? ''}'.isNotEmpty;
-    final undo = store.placer(x, DateTime.now(), h);
-    if (undo != null) {
-      sayUndo(ScaffoldMessenger.of(context), '${hm(h)}${toujours ? ', chaque fois' : ''} : ${x.nom}', undo);
+    final m = store.mettre(x, DateTime.now(), h);
+    if (m != null) {
+      sayUndo(ScaffoldMessenger.of(context), ditMise(m, x.nom, toujours: toujours && m.heure == h), m.undo);
     }
   }
 

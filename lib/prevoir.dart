@@ -1,6 +1,7 @@
 // Ce qu'on fait d'une tâche ouverte, en icônes : la mettre dans Today, lui prévoir un jour, la modifier.
 // « Prévoir » ouvre un petit calendrier, d'aujourd'hui à la fin du mois d'après : un appui sur un jour
-// l'y pose, et elle entre d'elle-même dans Today ce matin-là. Une tâche qui revient y prend un thème.
+// l'y pose à une heure, et elle entre d'elle-même dans Today ce matin-là. Une tâche qui revient y prend aussi un
+// thème. « Passer à demain » fait la même chose en un geste.
 // Même chose au bureau (Gestes.svelte et Prevoir.svelte, bureau/src/lib).
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -75,6 +76,12 @@ class JourPose extends StatelessWidget {
 /// Peut-on lui choisir un jour ? Un appel ou une échéance du jour sont dans Today d'office.
 bool seDeplace(Task t) => !t.call && !Store.pressing(t);
 
+/// Est-elle encore à faire aujourd'hui ? Alors elle peut passer à demain.
+bool resteAujourdhui(Task t) {
+  final n = DateTime.now();
+  return t.repeats ? t.dueOn(n, kids: store.kidsOn(n)) && !store.isDone(t, n) : t.pickedToday && seDeplace(t);
+}
+
 /// Les gestes d'une tâche ouverte, en icônes. Pleine, l'icône dit que c'est déjà le cas.
 class Gestes extends StatelessWidget {
   final Task task;
@@ -84,20 +91,18 @@ class Gestes extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     final t = task;
-    return Row(mainAxisSize: MainAxisSize.min, children: [
+    return Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
       if (!t.repeats && seDeplace(t))
         RoundAct(Icons.wb_sunny_rounded, t.pickedToday ? 'Remettre dans To do' : 'Mettre dans Today',
             p.accent, () => mettreDansToday(context, t),
             fill: t.pickedToday ? p.accent : null, size: 42),
-      if (t.repeats || seDeplace(t)) ...[
-        const SizedBox(width: 8),
+      if (resteAujourdhui(t))
+        RoundAct(Icons.arrow_forward_rounded, 'Passer à demain', const Color(0xFF0EA5E9),
+            () => passerADemain(context, t), size: 42),
+      if (t.repeats || seDeplace(t))
         RoundAct(Icons.calendar_month_rounded, 'Prévoir un jour', violetAvenir, () => prevoirJour(context, t),
             fill: t.jourPose.isEmpty ? null : violetAvenir, size: 42),
-      ],
-      if (onEdit != null) ...[
-        const SizedBox(width: 8),
-        RoundAct(Icons.edit_rounded, 'Modifier la tâche', p.sub, onEdit!, size: 42),
-      ],
+      if (onEdit != null) RoundAct(Icons.edit_rounded, 'Modifier la tâche', p.sub, onEdit!, size: 42),
     ]);
   }
 }
@@ -111,8 +116,25 @@ Future<void> mettreDansToday(BuildContext context, Task t) async {
     store.poserLe(t, null);
     return sayUndo(says, 'To do : ${t.title}', () => _remettre(t, avant));
   }
-  if (!await poserAvecHeure(context, t, n)) return;
-  sayUndo(says, '${hm(t.heureLe(n)!)} : ${t.title}', () => _remettre(t, avant));
+  final m = await poserAvecHeure(context, t, n);
+  if (m != null) sayUndo(says, ditMise(m, t.title), m.undo);
+}
+
+/// De Today à demain, avec son heure et son thème.
+Future<void> passerADemain(BuildContext context, Task t) {
+  HapticFeedback.selectionClick();
+  final n = DateTime.now();
+  return mettreUnJour(Navigator.of(context, rootNavigator: true).context, ScaffoldMessenger.of(context), t,
+      DateTime(n.year, n.month, n.day + 1), quitte: true);
+}
+
+/// La met un jour choisi : son heure, et son thème si elle revient.
+Future<void> mettreUnJour(BuildContext context, ScaffoldMessengerState says, Task t, DateTime d,
+    {bool quitte = false}) async {
+  final m = await (t.repeats ? ouvrirPrevoir(context, t, d, quitte: quitte) : poserAvecHeure(context, t, d));
+  if (m == null) return;
+  final auj = ymd(d) == ymd(DateTime.now());
+  sayUndo(says, ditMise(m, t.title, quand: auj ? '' : '${shortDay(d)}, '), m.undo);
 }
 
 /// Où elle était : son jour, et l'heure de ce jour-là.
@@ -128,20 +150,12 @@ Future<void> prevoirJour(BuildContext context, Task t) async {
   final ecran = Navigator.of(context, rootNavigator: true).context;
   final jour = await sheet<String>(context, JourSheet(t));
   if (jour == null) return;
-  if (t.repeats) {
-    if (ecran.mounted) await openTheme(ecran, t, dateOf(jour));
-    return;
-  }
-  final avant = _place(t);
   if (jour.isEmpty) {
+    final avant = _place(t);
     store.poserLe(t, null);
-  } else if (!ecran.mounted || !await poserAvecHeure(ecran, t, dateOf(jour))) {
-    return;
+    return sayUndo(says, 'To do : ${t.title}', () => _remettre(t, avant));
   }
-  final ou = jour.isEmpty
-      ? 'To do'
-      : '${t.pickedToday ? '' : '${shortDay(dateOf(jour))}, '}${hm(t.heureLe(dateOf(jour))!)}';
-  sayUndo(says, '$ou : ${t.title}', () => _remettre(t, avant));
+  if (ecran.mounted) await mettreUnJour(ecran, says, t, dateOf(jour));
 }
 
 /// Le calendrier : le reste du mois en cours, et le mois d'après. Rend le jour choisi (aaaa-mm-jj),

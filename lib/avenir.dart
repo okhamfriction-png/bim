@@ -80,6 +80,13 @@ Future<void> openTheme(BuildContext context, Task t, DateTime d) {
   return sheet<void>(context, ThemeSheet(t, d), fixe: true);
 }
 
+/// Met une tâche qui revient un jour donné : son heure et son thème, dans la même fiche. `quitte` : elle quitte
+/// Today pour ce jour-là ; à lui de le changer. Null s'il a refermé sans choisir.
+Future<Mise?> ouvrirPrevoir(BuildContext context, Task t, DateTime d, {bool quitte = false}) {
+  HapticFeedback.selectionClick();
+  return sheet<Mise>(context, ThemeSheet(t, d, avecHeure: true, quitte: quitte), fixe: true);
+}
+
 class Avenir extends StatefulWidget {
   const Avenir({super.key});
   @override
@@ -204,12 +211,12 @@ class _AvenirState extends State<Avenir> {
     );
   }
 
-  /// Une tâche de ce jour-là. Un appui choisit son thème ; une tâche simple ouvre sa fiche.
+  /// Une tâche de ce jour-là. Un appui choisit son heure et son thème ; une tâche simple ouvre sa fiche.
   Widget _ligne(Pal p, Ligne x) {
     final d = day, t = x.tache!;
     final theme = t.repeats && t.themesOn(d).isNotEmpty;
     return InkWell(
-      onTap: () => t.repeats ? openTheme(context, t, d) : openTask(context, t),
+      onTap: () => t.repeats ? mettreUnJour(context, ScaffoldMessenger.of(context), t, d) : openTask(context, t),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(4, 3, 8, 3),
         child: Row(children: [
@@ -286,7 +293,7 @@ class _AvenirState extends State<Avenir> {
       store.remettreLe(t, d);
       if (store.prevuLe(d).contains(t)) return;
     }
-    t.repeats ? await openTheme(context, t, d) : await poserAvecHeure(context, t, d);
+    await mettreUnJour(context, ScaffoldMessenger.of(context), t, d);
   }
 }
 
@@ -345,10 +352,12 @@ class AjoutJour extends StatelessWidget {
 
 /// Le thème d'une tâche pour un jour : une de ses idées, ou un sujet écrit ici. Un appui sur une idée
 /// la choisit et referme ; les vidéos qui se tournent à la file se cochent à plusieurs.
+/// `avecHeure` : le jour est à venir, son heure se choisit au-dessus et un bouton valide les deux.
 class ThemeSheet extends StatefulWidget {
   final Task task;
   final DateTime day;
-  const ThemeSheet(this.task, this.day, {super.key});
+  final bool avecHeure, quitte;
+  const ThemeSheet(this.task, this.day, {this.avecHeure = false, this.quitte = false, super.key});
   @override
   State<ThemeSheet> createState() => _ThemeSheetState();
 }
@@ -356,9 +365,22 @@ class ThemeSheet extends StatefulWidget {
 class _ThemeSheetState extends State<ThemeSheet> {
   final champ = TextEditingController();
   Task get t => widget.task;
-  bool get plusieurs => t.faceCam;
-  late final proposes = t.themesProposes(widget.day);
-  late final choix = t.themesPoses(widget.day).toSet();
+  late final aujourdhui = DateTime.now();
+  // Encore à faire aujourd'hui : elle peut quitter Today pour ce jour-là.
+  late final part = widget.avecHeure && ymd(widget.day) != ymd(aujourdhui) && resteAujourdhui(t);
+  // D'office quand il la déplace, ou qu'elle ne vient pas ce jour-là d'elle-même.
+  late bool quitte = part && (widget.quitte || !t.dueOn(widget.day, kids: store.kidsOn(widget.day)));
+  // Le thème d'aujourd'hui part avec elle, à côté de ceux qu'elle avait déjà ce jour-là.
+  late final emporte = part && quitte ? t.themesPoses(aujourdhui) : const <String>[];
+  late final choix = {...t.themesPoses(widget.day), ...emporte};
+  late final proposes = [
+    for (final x in emporte) if (!t.themesPoses(widget.day).contains(x)) t.ideeDe(x),
+    for (final i in t.themesProposes(widget.day)) if (!emporte.contains(i['texte']) || t.themesPoses(widget.day).contains(i['texte'])) i,
+  ];
+  late final plusieurs = t.faceCam || (widget.avecHeure && choix.length > 1);
+  late final jour = store.journee(widget.day);
+  late int heure = heureProposee(jour, store.journee(), t, widget.day);
+  Ligne get ligne => jour.where((x) => x.tache == t).firstOrNull ?? aPlacer(t, widget.day);
   late final avant = t.prepareeLe(widget.day) ? choix.toSet() : <String>{};
 
   @override
@@ -375,7 +397,15 @@ class _ThemeSheetState extends State<ThemeSheet> {
 
   String get ecrit => dejaFaite ? '' : ideePropre(champ.text);
 
-  void poser(Iterable<String> l) {
+  /// Son heure et son thème, d'un coup.
+  void valider() {
+    HapticFeedback.mediumImpact();
+    final l = plusieurs || ecrit.isEmpty ? {...choix, if (ecrit.isNotEmpty) ecrit} : {ecrit};
+    Navigator.pop(context,
+        store.prevoirA(t, widget.day, heure, themes: l, quitte: quitte ? aujourdhui : null));
+  }
+
+  void choisir(Iterable<String> l) {
     HapticFeedback.selectionClick();
     store.prevoir(t, widget.day, l);
     Navigator.pop(context);
@@ -411,16 +441,20 @@ class _ThemeSheetState extends State<ThemeSheet> {
             tooltip: 'Fermer', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
       ]),
       const SizedBox(height: 10),
+      if (widget.avecHeure) ...[
+        HeureStrip(heure, (h) => setState(() => heure = h), prises: heuresPrises(jour, sauf: ligne.cle)),
+        const SizedBox(height: 12),
+      ],
       TextField(
         controller: champ,
-        autofocus: proposes.isEmpty,
+        autofocus: proposes.isEmpty && !widget.avecHeure,
         minLines: 1,
         maxLines: 3,
         keyboardType: TextInputType.text,
         textInputAction: TextInputAction.done,
         textCapitalization: TextCapitalization.sentences,
         onChanged: (_) => setState(() {}),
-        onSubmitted: (_) => plusieurs ? ajouter() : (ecrit.isEmpty ? null : poser([ecrit])),
+        onSubmitted: (_) => plusieurs ? ajouter() : (ecrit.isEmpty || widget.avecHeure ? null : choisir([ecrit])),
         decoration: InputDecoration(
           hintText: 'Thème',
           errorText: dejaFaite ? 'Cette idée est déjà faite' : null,
@@ -439,25 +473,38 @@ class _ThemeSheetState extends State<ThemeSheet> {
           child: Column(children: [for (final i in proposes) _idee(p, i)]),
         ),
       ),
+      if (part)
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          value: quitte,
+          onChanged: (v) => setState(() => quitte = v),
+          title: Text('Retirer d\'aujourd\'hui',
+              style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: p.ink)),
+        ),
       const SizedBox(height: 8),
-      if (plusieurs)
+      if (widget.avecHeure)
+        FilledButton(
+            onPressed: dejaFaite ? null : valider,
+            child: Text('Mettre à ${hm(poser(jour, ligne, heure).heure)}'))
+      else if (plusieurs)
         FilledButton(
           onPressed: ecrit.isEmpty && choix.length == avant.length && choix.containsAll(avant)
               ? null
-              : () => poser([...choix, if (ecrit.isNotEmpty) ecrit]),
+              : () => choisir([...choix, if (ecrit.isNotEmpty) ecrit]),
           child: const Text('Enregistrer'),
         )
       else if (ecrit.isNotEmpty)
-        FilledButton(onPressed: () => poser([ecrit]), child: const Text('Enregistrer'))
+        FilledButton(onPressed: () => choisir([ecrit]), child: const Text('Enregistrer'))
       else if (avant.isNotEmpty)
-        TextButton(onPressed: () => poser(const []), child: const Text('Retirer le thème')),
+        TextButton(onPressed: () => choisir(const []), child: const Text('Retirer le thème')),
     ]);
   }
 
   Widget _idee(Pal p, Map<String, dynamic> i) {
     final x = '${i['texte']}';
     final on = choix.contains(x);
-    final ailleurs = t.themePrevu(x, sauf: widget.day);
+    final ailleurs = quitte && emporte.contains(x) ? null : t.themePrevu(x, sauf: widget.day);
     return ListTile(
       key: ValueKey(x),
       contentPadding: EdgeInsets.zero,
@@ -476,7 +523,17 @@ class _ThemeSheetState extends State<ThemeSheet> {
           ? null
           : Text(shortDay(ailleurs),
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: p.sub)),
-      onTap: () => plusieurs ? setState(() => on ? choix.remove(x) : choix.add(x)) : poser([x]),
+      onTap: () {
+        if (!plusieurs && !widget.avecHeure) return choisir([x]);
+        setState(() {
+          if (on) {
+            choix.remove(x);
+          } else {
+            if (!plusieurs) choix.clear();
+            choix.add(x);
+          }
+        });
+      },
     );
   }
 }

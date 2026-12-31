@@ -162,6 +162,55 @@ void main() {
     expect(heureLibre(l, jour, DateTime(2027, 3, 1, 9, 20)), 9 * 60);
   });
 
+  group('poser une ligne : jamais deux à la même heure', () {
+    // « 14:00 Défi 75 » : une journée écrite d'un trait.
+    List<Ligne> jour(List<(int, String, int)> l) => compose(
+        [for (final (h, nom, long) in l) Task(id: nom, title: nom, domain: 'Mission', meta: {'heures': {'2027-03-02': h}, 'duree': long})]);
+    Ligne de(List<Ligne> l, String nom) => l.firstWhere((x) => x.nom == nom);
+    List<Object> pose(List<Ligne> l, String nom, int h, [int? duree]) {
+      final p = poser(l, de(l, nom), h, duree: duree);
+      return [p.heure, {for (final e in p.suite.entries) e.key.substring(2): e.value}];
+    }
+
+    test('celle qui était là passe après, et un trou absorbe le reste', () {
+      final l = jour([(600, 'Relance', 60), (840, 'Ben', 60), (900, 'Appels', 30), (1020, 'Lecture', 60)]);
+      expect(pose(l, 'Relance', 840, 75), [840, {'Ben': 915, 'Appels': 975}]);
+      expect(pose(l, 'Relance', 780), [780, <String, int>{}]);
+      expect(pose(l, 'Relance', 600), [600, <String, int>{}]);
+    });
+
+    test('déjà à la même heure : reposer l\'une pousse l\'autre', () {
+      final l = jour([(840, 'Ben', 60), (840, 'Défi', 75)]);
+      expect(pose(l, 'Défi', 840), [840, {'Ben': 915}]);
+      expect(pose(l, 'Ben', 840), [840, {'Défi': 900}]);
+    });
+
+    test('au milieu d\'une ligne commencée avant : juste derrière elle', () {
+      final l = jour([(600, 'Relance', 60), (720, 'Trame', 120), (840, 'Ben', 60)]);
+      expect(pose(l, 'Relance', 780), [840, {'Ben': 900}]);
+    });
+
+    test('un rendez-vous ne bouge pas : on passe derrière, et la suite le contourne', () {
+      final l = [
+        ...compose([
+          for (final (h, nom) in [(600, 'Relance'), (780, 'Trame')])
+            Task(id: nom, title: nom, domain: 'Mission', meta: {'heures': {'2027-03-02': h}, 'duree': 60}),
+        ], dates: [date(840, '🩺 Médecin', {'duree': 60})]),
+      ];
+      expect(l.last.fixe, isTrue);
+      expect(pose(l, 'Relance', 870), [900, <String, int>{}]);
+      expect(pose(l, 'Relance', 780), [780, {'Trame': 900}]);
+    });
+
+    test('le réveil se partage, un rappel ne pousse personne, et rien ne passe minuit', () {
+      final l = compose([Task(id: 'Story', title: 'Story', meta: {'heures': {'2027-03-02': 600}, 'duree': 30})],
+          dates: [date(420, '⏰ Réveil', {'duree': 120})]);
+      expect(pose(l, 'Story', 450), [450, <String, int>{}]);
+      final soir = jour([(600, 'A', 120), (1350, 'B', 60), (1410, 'C', 60)]);
+      expect(pose(soir, 'A', 1350), [1350, {'B': 1410, 'C': 1410}]);
+    });
+  });
+
   group('dans l\'appli', () {
     final auj = ymd(DateTime.now());
     setUp(() async {
@@ -180,6 +229,31 @@ void main() {
       store.placer(ligne('Compliment'), DateTime.now(), 660);
       expect((t.heure, t.heures[auj], ligne('Compliment').debut), (600, 660, 660));
       undo();
+      expect((t.heure, t.heures.length), (null, 0));
+    });
+
+    test('mettre une ligne pousse un bloc et une date ce jour-là, et tout revient', () {
+      final t = revient('Défi', meta: {'heure': 540, 'duree': 75});
+      store.add(t);
+      store.schedule.blocks.add(Block(id: 'b', days: [DateTime.now().weekday], start: 915, end: 975, label: 'Musculation'));
+      store.schedule.events.add({'id': 'a', 'date': auj, 'start': 840, 'duree': 60, 'label': 'Ben'});
+      final m = store.mettre(ligne('Défi'), DateTime.now(), 840)!;
+      expect([m.heure, m.suite], [840, [('Ben', 915), ('Musculation', 975)]]);
+      expect((ligne('Défi').debut, ligne('Ben').debut, ligne('Musculation').debut), (840, 915, 975));
+      expect((ligne('Ben').duree, ligne('Musculation').duree, t.heure), (60, 60, 540));
+      expect(store.mettre(ligne('Défi'), DateTime.now(), 840), isNull);
+      m.undo();
+      expect((ligne('Défi').debut, ligne('Ben').debut, ligne('Musculation').debut), (540, 840, 915));
+      expect(t.heures, isEmpty);
+    });
+
+    test('une habitude garde l\'heure choisie ; ce jour-là, elle prend celle où il y a de la place', () {
+      final t = revient('Révisions', meta: {'duree': 60});
+      store.add(t);
+      store.schedule.events.add({'id': 'a', 'date': auj, 'start': 600, 'duree': 120, 'label': 'Tri'});
+      final m = store.mettre(ligne('Révisions'), DateTime.now(), 660, toujours: true)!;
+      expect((t.heure, t.heures[auj], m.heure), (660, 720, 720));
+      m.undo();
       expect((t.heure, t.heures.length), (null, 0));
     });
 

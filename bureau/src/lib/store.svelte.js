@@ -240,8 +240,8 @@ export const skippedOn = (t, d) => skipped(t).includes(ymd(d));
 export function dueOn(t, d) {
   if (!repeats(t)) return false;
   if (skippedOn(t, d) && !doneDay(t, d)) return false;
-  // Un thème choisi pour ce jour-là la fait venir, même hors de ses jours (themes.js).
-  if (themesSet(t, d).length) return true;
+  // Un thème choisi pour ce jour-là (themes.js), ou ce jour ajouté, la fait venir même hors de ses jours.
+  if (t.meta?.aussi?.includes(ymd(d)) || themesSet(t, d).length) return true;
   const from = repeatFrom(t);
   if (d < new Date(from.getFullYear(), from.getMonth(), from.getDate())) return false;
   const mode = repeatOf(t);
@@ -568,6 +568,11 @@ export function plannedOn(d) {
 /** Y a-t-il quelque chose de choisi ce jour-là, au-delà de ce qui revient tout seul ? */
 export const prepared = (d) => app.doc.tasks.some((t) =>
   !t.deleted && (repeats(t) ? themePlanned(t, d) : isOpen(t) && t.pickedOn === ymd(d)));
+/** Est-elle encore à faire aujourd'hui ? Alors elle peut passer à demain. */
+export function leftToday(t) {
+  const now = new Date(app.now);
+  return repeats(t) ? dueOn(t, now) && !isDone(t, now) : pickedToday(t) && !t.call && !pressing(t);
+}
 /** Choisit les thèmes d'une tâche qui revient, pour un jour. */
 export function planThemes(t, d, texts) {
   setThemes(t, d, texts);

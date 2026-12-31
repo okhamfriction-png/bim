@@ -17,7 +17,7 @@
   import { dailyTitle } from './idees.js';
   import { themeSay } from './themes.js';
   import { daysAhead } from './calendrier.js';
-  import { aPlacer, placee } from './heures.js';
+  import { aPlacer, ditMise, placee } from './heures.js';
   import Nom from './Nom.svelte';
   import { journee } from './journee.js';
 
@@ -43,7 +43,7 @@
     app.ui.folded = folded ? l.filter((x) => x !== 'avenir') : [...l, 'avenir'];
     saveUi();
   }
-  let theming = $state(null); // l'id de la tâche dont on choisit le thème
+  let theming = $state(null); // l'id de la tâche dont on choisit l'heure et le thème
   const themed = $derived(app.doc.tasks.find((t) => t.id === theming && !t.deleted));
   let editing = $state(null); // la tâche simple dont la fiche est ouverte
   let adding = $state(false);
@@ -129,7 +129,8 @@
   </div>
 {/if}
 {#if hour}{#key hour}<Heure x={hour.x} pose={hour.pose} jour={day} close={() => (hour = null)} {said} />{/key}{/if}
-{#if themed}{#key theming + key}<Theme t={themed} {day} close={() => (theming = null)} />{/key}{/if}
+{#if themed}{#key theming + key}<Theme t={themed} {day} close={() => (theming = null)}
+  fait={((task, d) => (m) => said(ditMise(m, task.title, { quand: `${cap(short.format(d))}, ` }), m.undo))(themed, day)} />{/key}{/if}
 
 <style>
   .card { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--card); flex: none; padding: 10px 10px 13px 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, .04); }

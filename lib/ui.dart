@@ -8,6 +8,7 @@ import 'idees.dart';
 import 'liaison.dart';
 import 'media_io.dart' if (dart.library.js_interop) 'media_web.dart';
 import 'defi.dart';
+import 'heures.dart' show aPlacer;
 import 'models.dart';
 import 'notes.dart';
 import 'store.dart';
@@ -646,7 +647,7 @@ class _TaskSheetState extends State<TaskSheet> {
     final ls = links.text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
     final isCall = call && domain == 'Mission';
     if (t == null) {
-      store.add(Task(
+      final neuve = Task(
           title: s,
           note: note.text.trim(),
           links: ls,
@@ -661,7 +662,10 @@ class _TaskSheetState extends State<TaskSheet> {
             if (widget.draftHeure != null) 'heures': {ymd(DateTime.now()): widget.draftHeure},
             ..._repeatMeta,
             ..._extraMeta,
-          }));
+          });
+      store.add(neuve);
+      // Ce qui était à cette heure-là passe après elle.
+      if (widget.draftHeure != null) store.mettre(aPlacer(neuve, DateTime.now()), DateTime.now(), widget.draftHeure!);
     } else {
       t
         ..title = s

@@ -4,7 +4,8 @@
 // `meta.themes` : jour (aaaa-mm-jj) → [les thèmes de ce jour-là], un seul le plus souvent, plusieurs
 //                 pour les vidéos qui se tournent à la file. Le thème d'une tâche à idées est une de
 //                 ses idées : écrit ici, il entre dans sa liste ; fait, il est archivé comme les autres.
-// Un thème posé un jour où la tâche ne vient pas d'habitude la fait venir ce jour-là.
+// Un thème posé un jour où la tâche ne vient pas d'habitude la fait venir ce jour-là ; sans thème, c'est
+// `meta.aussi` : [les jours ajoutés], le contraire de `meta.sauf`.
 // Mêmes règles au bureau (bureau/src/lib/themes.js) et dans la commande (`bim theme`).
 import 'file_idees.dart';
 import 'jours.dart';
@@ -87,9 +88,10 @@ extension Themes on Task {
     return l.values.toList();
   }
 
-  /// Prévue ce jour-là avec un thème, et pas retirée depuis. Retirée, elle garde son thème : il revient
+  /// Prévue ce jour-là avec un thème, ou hors de ses jours, et pas retirée depuis. Retirée, elle garde son thème : il revient
   /// avec elle si elle y est remise, et il peut servir un autre jour d'ici là.
-  bool prepareeLe(DateTime d) => !skippedOn(d) && themesPoses(d).isNotEmpty;
+  bool prepareeLe(DateTime d) =>
+      !skippedOn(d) && (themesPoses(d).isNotEmpty || ajoutee.contains(ymd(d)));
 
   /// Le jour à venir où ce thème est déjà prévu, à part `sauf`.
   DateTime? themePrevu(String x, {DateTime? sauf}) {

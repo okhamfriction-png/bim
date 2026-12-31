@@ -294,20 +294,62 @@ export function retraits(l) {
 }
 
 export const etirable = x => placee(x) && !x.faite && !x.fixe && x.duree > 0 && ['tache','date','bloc'].includes(x.sorte);
-export function cascade(lignes, x, minutes) {
-  if (!etirable(x) || minutes < 15 || x.debut + minutes > 1440) return null;
-  const heures = new Map();
-  if (minutes <= x.duree) return heures;
-  const fixes = lignes.filter(y => placee(y) && !y.faite && y.fixe && y.duree > 0);
-  let fin = x.debut + minutes;
-  if (fixes.some(y => y.debut < fin && finDe(y) > finDe(x))) return null;
-  for (const y of lignes.slice(lignes.findIndex(y => y.cle === x.cle) + 1)) {
-    if (!etirable(y)) continue;
+
+// ---- Jamais deux lignes à la même heure ----
+/** Le réveil se fait avec ce qui l'accompagne : lui seul partage son heure. */
+const pousse = (x) => etirable(x) && x.sujet !== 'reveil';
+const rendezVousDe = (l) => l.filter((y) => placee(y) && !y.faite && y.fixe && y.duree > 0);
+/** Ce qui commençait à partir de `h` et se trouve encore là avant `fin` passe après, l'un derrière l'autre ; un trou
+ *  absorbe le décalage, un rendez-vous se contourne. Rend les nouvelles heures, et où tout finit. */
+function suivre(l, x, h, debut, fin) {
+  const fixes = rendezVousDe(l), heures = new Map();
+  for (const y of l) {
+    if (y.cle === x.cle || !pousse(y) || y.debut < h || finDe(y) <= debut) continue;
     if (y.debut >= fin) break;
     for (const f of fixes) if (fin < finDe(f) && fin + y.duree > f.debut) fin = finDe(f);
     heures.set(y.cle, fin);
     fin += y.duree;
-    if (fin > 1440) return null;
   }
-  return heures;
+  return [heures, fin];
+}
+/** Poser `x` à `h` : ce qui s'y trouve passe après, et la suite glisse tant qu'il le faut. Si quelque chose est déjà
+ *  commencé à cette heure-là, ou si c'est un rendez-vous, `x` vient juste derrière. Rend l'heure qu'elle prend vraiment,
+ *  et celles des lignes qu'elle pousse. Un rappel n'occupe rien : il ne pousse personne. */
+export function poser(l, x, h, duree = x.duree) {
+  if (!duree || !['tache', 'bloc', 'date'].includes(x.sorte)) return { heure: h, suite: new Map() };
+  const avant = [...rendezVousDe(l), ...l.filter((y) => pousse(y) && !y.libre && y.debut < h)].filter((y) => y.cle !== x.cle);
+  let n = h;
+  for (const _ of avant) for (const y of avant) if (y.debut <= n && n < finDe(y)) n = finDe(y);
+  const tard = 23 * 60 + 30;
+  n = Math.min(n, Math.max(h, tard));
+  const [suite] = suivre(l, x, h, n, n + duree);
+  return { heure: n, suite: new Map([...suite].map(([k, v]) => [k, Math.min(v, tard)])) };
+}
+/** Allonger une ligne : seul ce qui déborde pousse la suite. null si le geste empiète sur un rendez-vous ou fait
+ *  déborder la journée. */
+export function cascade(lignes, x, minutes) {
+  if (!etirable(x) || minutes < 15 || x.debut + minutes > 1440) return null;
+  if (minutes <= x.duree) return new Map();
+  const fin = x.debut + minutes;
+  if (rendezVousDe(lignes).some((y) => y.debut < fin && finDe(y) > finDe(x))) return null;
+  const [heures, bout] = suivre(lignes, x, x.debut, x.debut, fin);
+  return bout > 1440 ? null : heures;
+}
+/** L'heure à proposer : celle qu'elle a déjà ce jour-là, sinon celle d'aujourd'hui si la place est libre, sinon la
+ *  prochaine de libre. */
+export function heureProposee(la, auj, t, d, now) {
+  const dans = (l) => l.find((x) => x.cle === `t:${t.id}` && placee(x))?.debut;
+  const deja = dans(la), ici = dans(auj);
+  if (deja != null) return deja;
+  if (ici != null) {
+    const p = poser(la, aPlacer(t, d), ici);
+    if (p.heure === ici && !p.suite.size) return ici;
+  }
+  return heureLibre(la, d, now);
+}
+/** « 14 h : Défi social · Ben à 15 h 15 » : où va la ligne, et ce qu'elle a poussé. `quand` : son jour. */
+export function ditMise({ heure, suite }, nom, { quand = '', toujours = false } = {}) {
+  const court = (s) => sansEmoji(s).split(' · ')[0].trim();
+  const reste = !suite.length ? '' : suite.length === 1 ? ` · ${court(suite[0][0])} à ${hm(suite[0][1])}` : ' · la suite se décale';
+  return `${quand}${hm(heure)}${toujours ? ', chaque fois' : ''} : ${reste ? court(nom) : nom}${reste}`;
 }

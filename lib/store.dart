@@ -35,6 +35,9 @@ const healthNames = {
   't': 'Téléphone',
 };
 
+/// Une ligne mise à une heure : celle qu'elle a prise, les lignes poussées et la leur, et de quoi tout remettre.
+typedef Mise = ({int heure, List<(String, int)> suite, VoidCallback undo});
+
 class Store extends ChangeNotifier {
   List<Task> tasks = [];
   Schedule schedule = Schedule();
@@ -695,8 +698,9 @@ class Store extends ChangeNotifier {
     };
   }
 
-  /// Combien de temps elle prend, et si elle compte dans les huit heures de travail.
-  void reglerDuree(Task t, int duree, bool travail, [DateTime? jour]) {
+  /// Combien de temps elle prend, et si elle compte dans les huit heures de travail. Rend de quoi revenir.
+  VoidCallback reglerDuree(Task t, int duree, bool travail, [DateTime? jour]) {
+    final retour = _retourMeta(t);
     final dates = t.meta['durees'] as Map?;
     if (jour != null && dates != null && dates.containsKey(ymd(jour))) {
       dates[ymd(jour)] = duree;
@@ -707,14 +711,93 @@ class Store extends ChangeNotifier {
     t.meta.remove('travail');
     if (t.travail != travail) t.meta['travail'] = travail;
     touch(t);
+    return retour;
+  }
+
+  /// Ce que la tâche porte maintenant, à remettre tel quel.
+  VoidCallback _retourMeta(Task t) {
+    final avant = jsonEncode(t.meta);
+    return () {
+      t.meta = jsonDecode(avant) as Map<String, dynamic>;
+      touch(t);
+    };
   }
 
   /// La même chose pour une date de l'agenda.
-  void reglerDate(Map<String, dynamic> e, {required int duree, required bool travail}) {
+  VoidCallback reglerDate(Map<String, dynamic> e, {required int duree, required bool travail}) {
+    final id = e['id'], avant = (e['duree'], e['travail']);
     e['duree'] = duree;
     e['travail'] = travail;
     e['at'] = nowMs();
     _saveSchedule();
+    return () {
+      final x = schedule.events.where((x) => x['id'] == id).firstOrNull;
+      if (x == null) return;
+      avant.$1 == null ? x.remove('duree') : x['duree'] = avant.$1;
+      avant.$2 == null ? x.remove('travail') : x['travail'] = avant.$2;
+      x['at'] = nowMs();
+      _saveSchedule();
+    };
+  }
+
+  /// Met une ligne à une heure ; ce qui s'y trouvait passe après (`poser`, heures.dart). `toujours` : son
+  /// habitude, si elle revient ; d'office quand elle n'avait pas encore d'heure. L'habitude garde l'heure
+  /// choisie, ce jour-là prend celle où il y a de la place. Null si rien n'a bougé.
+  Mise? mettre(Ligne x, DateTime d, int heure, {bool? toujours}) {
+    final t = x.tache;
+    final habitude = t?.repeats == true && (toujours ?? x.debut == null);
+    final retours = <VoidCallback?>[
+      if (t == null)
+        placer(x, d, heure)
+      else if (habitude || heure != x.debut)
+        poserHeure(t, d, heure, toujours: habitude),
+    ];
+    // Relue une fois à sa place : une tâche qui entre dans le jour y prend la ligne d'agenda qui la nomme.
+    final l = journee(d), ici = l.where((y) => y.cle == x.cle).firstOrNull;
+    var suite = <(String, int)>[];
+    if (ici != null && ici.placee) {
+      final p = poser(l, ici, heure);
+      suite = [for (final y in l) if (p.suite[y.cle] case final h?) (y.nom, h)];
+      heure = p.heure;
+      if (heure != ici.debut) retours.add(t != null ? poserHeure(t, d, heure) : placer(ici, d, heure));
+      retours.addAll([for (final y in l) if (p.suite[y.cle] case final h?) placer(y, d, h)]);
+    }
+    if (retours.every((f) => f == null)) return null;
+    return (
+      heure: heure,
+      suite: suite,
+      undo: () {
+        for (final f in retours.reversed) {
+          f?.call();
+        }
+      }
+    );
+  }
+
+  /// Met une tâche qui revient un jour précis, avec son heure et son thème, même hors de ses jours. `quitte` :
+  /// le jour d'où elle part, si elle change de jour ; elle y reviendra la fois d'après.
+  Mise prevoirA(Task t, DateTime d, int heure, {Iterable<String> themes = const [], DateTime? quitte}) {
+    final retour = _retourMeta(t);
+    if (quitte != null) {
+      final jour = ymd(quitte), long = (t.meta['durees'] as Map?)?[jour];
+      t.prevoir(quitte, const []);
+      t.meta['sauf'] = {...t.skipped, jour}.toList()..sort();
+      _oublierHeure(t, jour);
+      if (long != null) t.meta['durees'] = {...t.meta['durees'] as Map, ymd(d): long}..remove(jour);
+    }
+    if (t.skippedOn(d)) remettreLe(t, d);
+    t.prevoir(d, themes);
+    if (!t.dueOn(d, kids: kidsOn(d))) t.ajouterLe(d);
+    touch(t);
+    final m = mettre(aPlacer(t, d), d, heure, toujours: false);
+    return (
+      heure: m?.heure ?? heure,
+      suite: m?.suite ?? const [],
+      undo: () {
+        m?.undo();
+        retour();
+      }
+    );
   }
 
   /// Une ligne de la journée change d'heure, ce jour-là. Un événement Google et un repère ne se
@@ -765,7 +848,7 @@ class Store extends ChangeNotifier {
     }
   }
 
-  /// La journée commence plus tard (ou plus tôt) : tout ce qui reste glisse. Rend de quoi revenir.
+  /// Allonge ou raccourcit une ligne ; ce qui déborde pousse la suite. Null si ça ne tient pas.
   VoidCallback? etirer(Ligne x, DateTime d, int minutes) {
     final lignes = journee(d);
     final ligne = lignes.where((y) => y.cle == x.cle).firstOrNull;
@@ -809,6 +892,7 @@ class Store extends ChangeNotifier {
     };
   }
 
+  /// La journée commence plus tard (ou plus tôt) : tout ce qui reste glisse. Rend de quoi revenir.
   VoidCallback decalerA(DateTime d, int debut) {
     final l = journee(d), heures = decaler(l, debut);
     final retours = [for (final x in l) if (heures[x.cle] != null) placer(x, d, heures[x.cle]!)];

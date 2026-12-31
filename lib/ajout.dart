@@ -143,6 +143,8 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
       },
     );
     past ? store.addDone(t, widget.doneOn!, n) : store.add(t);
+    // Ce qui était à cette heure-là passe après elle.
+    final mise = today && !repeats ? store.mettre(aPlacer(t, DateTime.now()), DateTime.now(), heure) : null;
     // Depuis le récap ou l'historique, la ligne apparaît sous les yeux : rien à annoncer.
     if (repeats || widget.into == 'p' || past) return Navigator.pop(context);
     final says = ScaffoldMessenger.of(context);
@@ -151,7 +153,10 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
           duration: const Duration(seconds: 3),
-          content: Text('${today ? hm(heure) : 'To do · ${prioNames[prio]}'} : $title',
+          content: Text(
+              mise != null
+                  ? ditMise(mise, title)
+                  : '${today ? hm(heure) : 'To do · ${prioNames[prio]}'} : $title',
               maxLines: 1, overflow: TextOverflow.ellipsis)));
   }
 

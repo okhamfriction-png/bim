@@ -179,6 +179,75 @@ test('entre deux appareils, le dernier déplacement gagne ; une date jamais touc
   assert.deepEqual([s.events.map((e) => e.start), s.moves[0].toStart], [[660, 720], 900]);
 });
 
+const ecrite = (l) => compose(l.map(([h, nom, duree]) => simple(nom, { id: nom, domain: 'Mission', meta: { heures: { '2027-03-02': h }, duree } })));
+const mise = (l, nom, h, duree) => {
+  const p = S.poser(l, l.find((x) => x.nom === nom), h, duree);
+  return [p.heure, Object.fromEntries([...p.suite].map(([k, v]) => [k.slice(2), v]))];
+};
+test('poser une ligne : celle qui était là passe après, et un trou absorbe le reste', () => {
+  const l = ecrite([[600, 'Relance', 60], [840, 'Ben', 60], [900, 'Appels', 30], [1020, 'Lecture', 60]]);
+  assert.deepEqual(mise(l, 'Relance', 840, 75), [840, { Ben: 915, Appels: 975 }]);
+  assert.deepEqual(mise(l, 'Relance', 780), [780, {}]);
+  assert.deepEqual(mise(l, 'Relance', 600), [600, {}]);
+});
+test('déjà à la même heure : reposer l’une pousse l’autre', () => {
+  const l = ecrite([[840, 'Ben', 60], [840, 'Défi', 75]]);
+  assert.deepEqual(mise(l, 'Défi', 840), [840, { Ben: 915 }]);
+  assert.deepEqual(mise(l, 'Ben', 840), [840, { Défi: 900 }]);
+});
+test('au milieu d’une ligne commencée avant : juste derrière elle', () => {
+  const l = ecrite([[600, 'Relance', 60], [720, 'Trame', 120], [840, 'Ben', 60]]);
+  assert.deepEqual(mise(l, 'Relance', 780), [840, { Ben: 900 }]);
+});
+test('un rendez-vous ne bouge pas : on passe derrière, et la suite le contourne', () => {
+  const l = compose([[600, 'Relance'], [780, 'Trame']].map(([h, nom]) => simple(nom, { id: nom, domain: 'Mission', meta: { heures: { '2027-03-02': h }, duree: 60 } })),
+    { dates: [{ ...date(840, '🩺 Médecin'), duree: 60 }] });
+  assert.equal(l.at(-1).fixe, true);
+  assert.deepEqual(mise(l, 'Relance', 870), [900, {}]);
+  assert.deepEqual(mise(l, 'Relance', 780), [780, { Trame: 900 }]);
+});
+test('le réveil se partage, et rien ne passe minuit', () => {
+  const l = compose([simple('Story', { id: 'Story', meta: { heures: { '2027-03-02': 600 }, duree: 30 } })], { dates: [{ ...date(420, '⏰ Réveil'), duree: 120 }] });
+  assert.deepEqual(mise(l, 'Story', 450), [450, {}]);
+  assert.deepEqual(mise(ecrite([[600, 'A', 120], [1350, 'B', 60], [1410, 'C', 60]]), 'A', 1350), [1350, { B: 1410, C: 1410 }]);
+});
+test('mettre une ligne pousse un bloc et une date ce jour-là, et tout revient', () => {
+  pose([revient('Défi', { heure: 540, duree: 75 })], { since: 0, events: [{ ...event('a', 840, 'Ben'), duree: 60 }],
+    blocks: [{ id: 'b', week: '*', days: [now.getDay() || 7], start: 915, end: 975, label: 'Musculation' }] });
+  const m = S.mettre(de('Défi'), now, 840);
+  assert.deepEqual([m.heure, m.suite], [840, [['Ben', 915], ['Musculation', 975]]]);
+  assert.deepEqual(['Défi', 'Ben', 'Musculation'].map((n) => [de(n).debut, de(n).duree]), [[840, 75], [915, 60], [975, 60]]);
+  assert.equal(S.mettre(de('Défi'), now, 840), null);
+  m.undo();
+  assert.deepEqual([de('Défi').debut, de('Ben').debut, de('Musculation').debut, S.app.doc.tasks[0].meta.heures], [540, 840, 915, undefined]);
+});
+test('une habitude garde l’heure choisie ; ce jour-là, elle prend celle où il y a de la place', () => {
+  pose([revient('Révisions', { duree: 60 })], { events: [{ ...event('a', 600, 'Tri'), duree: 120 }] });
+  const m = S.mettre(de('Révisions'), now, 660, true), t = S.app.doc.tasks[0];
+  assert.deepEqual([t.meta.heure, t.meta.heures[auj], m.heure], [660, 720, 720]);
+  m.undo();
+  assert.deepEqual([t.meta.heure, t.meta.heures], [undefined, undefined]);
+});
+test('d’aujourd’hui à demain : l’heure et le thème suivent, même hors de ses jours, et tout revient', () => {
+  const demain = S.addDays(now, 1), cle = S.ymd(demain);
+  pose([revient('Révisions IT', { jours: [now.getDay() || 7], heures: { [auj]: 660 }, themes: { [auj]: ['Angular'] }, durees: { [auj]: 90 } })]);
+  const x = S.app.doc.tasks[0], avant = JSON.stringify(x.meta);
+  assert.equal(S.heureProposee(S.journee(demain), S.journee(now), x, demain, now), 660);
+  const m = S.prevoirA(x, demain, 660, ['Angular'], now);
+  assert.deepEqual([x.meta.heures, x.meta.themes, x.meta.sauf, x.meta.durees], [{ [cle]: 660 }, { [cle]: ['Angular'] }, [auj], { [cle]: 90 }]);
+  assert.deepEqual([S.dueOn(x, now), S.plannedOn(demain).length], [false, 1]);
+  m.undo();
+  assert.equal(JSON.stringify(x.meta), avant);
+  // Sans thème aussi, elle vient ce jour-là.
+  S.prevoirA(x, demain, 600);
+  assert.deepEqual([x.meta.aussi, S.dueOn(x, demain), S.dueOn(x, now)], [[cle], true, true]);
+});
+test('ce qui a été poussé se dit en une ligne', () => {
+  assert.equal(S.ditMise({ heure: 840, suite: [['Ben', 915]] }, '🎯 Défi social · Vlog'), '14 h : Défi social · Ben à 15 h 15');
+  assert.equal(S.ditMise({ heure: 840, suite: [] }, 'Ben', { quand: 'Ven. 1 janv., ' }), 'Ven. 1 janv., 14 h : Ben');
+  assert.equal(S.ditMise({ heure: 840, suite: [['A', 1], ['B', 2]] }, 'Ben'), '14 h : Ben · la suite se décale');
+});
+
 test('étirer aujourd’hui pousse la chaîne, absorbe le trou et permet d’annuler', () => {
   pose([revient('A',{heure:540}),revient('B',{heure:600}),revient('C',{heure:660}),revient('D',{heure:840})]);
   const undo = S.etirer(de('A'),now,120);

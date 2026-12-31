@@ -1,21 +1,37 @@
 <script>
   // Le thème d'une tâche pour un jour : une de ses idées, ou un sujet écrit ici. Un clic sur une idée la
-  // choisit et referme ; les vidéos qui se tournent à la file se cochent à plusieurs. Même fenêtre que
-  // ThemeSheet (lib/avenir.dart).
+  // choisit et referme ; les vidéos qui se tournent à la file se cochent à plusieurs. `fait(mise)` : le jour est à
+  // venir, son heure se choisit au-dessus et un bouton valide les deux ; `quitte` : elle quitte Today pour ce
+  // jour-là, à lui de le changer. Même fenêtre que ThemeSheet (lib/avenir.dart).
   import { onMount, untrack } from 'svelte';
   import Pastille from './Pastille.svelte';
   import Icone from './Icone.svelte';
-  import { planThemes } from './store.svelte.js';
+  import Heures from './Heures.svelte';
+  import { app, planThemes, leftToday, dueOn, ymd, hm } from './store.svelte.js';
+  import { aPlacer, heureProposee, heuresPrises, poser } from './heures.js';
+  import { journee, prevoirA } from './journee.js';
   import { faceCam, cleanIdea, sameIdea, ideaTitle, ideaLine } from './idees.js';
-  import { themeChoices, themesSet, themeDay, themesAreIdeas, themePlanned } from './themes.js';
-  let { t, day, close } = $props();
+  import { themeChoices, themesSet, themeDay, themesAreIdeas, themePlanned, ideaOf } from './themes.js';
+  let { t, day, close, fait = null, quitte = false } = $props();
   const long = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const short = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
   const cap = (x) => x[0].toUpperCase() + x.slice(1);
-  const several = $derived(faceCam(t));
-  let choices = $state.raw(untrack(() => themeChoices(t, day)));
-  const before = untrack(() => (themePlanned(t, day) ? themesSet(t, day) : []));
-  let chosen = $state(untrack(() => themesSet(t, day)));
+  const now = untrack(() => new Date(app.now));
+  // Encore à faire aujourd'hui : elle peut quitter Today pour ce jour-là. D'office quand il la déplace, ou qu'elle ne
+  // vient pas ce jour-là d'elle-même.
+  const part = untrack(() => !!fait && ymd(day) !== ymd(now) && leftToday(t));
+  let leaving = $state(untrack(() => part && (quitte || !dueOn(t, day))));
+  // Le thème d'aujourd'hui part avec elle, à côté de ceux qu'elle avait déjà ce jour-là.
+  const la = untrack(() => themesSet(t, day));
+  const carried = untrack(() => (leaving ? themesSet(t, now).filter((x) => !la.includes(x)) : []));
+  let choices = $state.raw(untrack(() => [...carried.map((x) => ideaOf(t, x)), ...themeChoices(t, day).filter((i) => !carried.includes(i.texte))]));
+  const before = untrack(() => (themePlanned(t, day) ? la : []));
+  let chosen = $state([...la, ...carried]);
+  const several = untrack(() => faceCam(t) || (!!fait && chosen.length > 1));
+  // Son heure ce jour-là ; une ligne déjà placée la garde.
+  const lines = untrack(() => (fait ? journee(day) : []));
+  const own = untrack(() => lines.find((x) => x.tache === t) ?? aPlacer(t, day));
+  let at = $state(untrack(() => (fait ? heureProposee(lines, journee(now), t, day, now) : 0)));
   let line = $state('');
   // Déjà tournée ; une idée devenue une vidéo de Publier, elle, peut encore se prévoir.
   const twin = $derived(themesAreIdeas(t) ? sameIdea(t, line) : null);
@@ -23,7 +39,16 @@
   const written = $derived(known ? '' : cleanIdea(line));
   const same = $derived(!written && chosen.length === before.length && chosen.every((x) => before.includes(x)));
   let dialog, field;
-  onMount(() => { dialog.showModal(); if (!choices.length) field.focus(); });
+  onMount(() => { dialog.showModal(); if (!choices.length && !fait) field.focus(); });
+  /** Son heure et son thème, d'un coup. */
+  function validate() {
+    const l = several || !written ? [...new Set([...chosen, ...(written ? [written] : [])])] : [written];
+    const dire = fait; // lu avant de refermer : il dit de quelle tâche et de quel jour on parle
+    const mise = prevoirA(t, day, at, l, leaving ? now : null);
+    close();
+    dire(mise);
+  }
+  const pick = (x) => (several ? flip(x) : fait ? (chosen = chosen.includes(x) ? [] : [x]) : save([x]));
   function save(l) {
     planThemes(t, day, l);
     close();
@@ -44,7 +69,8 @@
     <h2>{t.title}<small>{cap(long.format(day))}</small></h2>
     <button class="x" aria-label="Fermer" onclick={close}>✕</button>
   </header>
-  <form onsubmit={(e) => { e.preventDefault(); several ? another() : written && save([written]); }}>
+  {#if fait}<Heures bind:value={at} prises={heuresPrises(lines, own.cle)} />{/if}
+  <form onsubmit={(e) => { e.preventDefault(); several ? another() : written && !fait && save([written]); }}>
     <Icone k="lightbulb" c="#e9a217" />
     <input aria-label="Thème" bind:this={field} bind:value={line} placeholder="Thème" autocapitalize="sentences" />
     {#if several && written}<button title="Ajouter un autre thème" aria-label="Ajouter un autre thème"><Icone k="add" /></button>{/if}
@@ -53,9 +79,9 @@
   <ul>
     {#each choices as i (i.texte)}
       {@const on = chosen.includes(i.texte)}
-      {@const other = themeDay(t, i.texte, day)}
+      {@const other = leaving && carried.includes(i.texte) ? null : themeDay(t, i.texte, day)}
       <li>
-        <button class="idea" class:on class:square={several} aria-pressed={on} onclick={() => (several ? flip(i.texte) : save([i.texte]))}>
+        <button class="idea" class:on class:square={several} aria-pressed={on} onclick={() => pick(i.texte)}>
           <i class="mark" aria-hidden="true"></i>
           <span>{ideaTitle(i)}{#if ideaLine(i)}<small>{ideaLine(i)}</small>{/if}</span>
           {#if other}<em>{cap(short.format(other))}</em>{/if}
@@ -63,7 +89,12 @@
       </li>
     {/each}
   </ul>
-  {#if several}
+  {#if fait}
+    <footer class="both">
+      {#if part}<label><span>Retirer d'aujourd'hui</span><input type="checkbox" role="switch" bind:checked={leaving} /></label>{/if}
+      <button class="btn primary ok" disabled={known} onclick={validate}>Mettre à {hm(poser(lines, own, at).heure)}</button>
+    </footer>
+  {:else if several}
     <footer><button class="action" disabled={same} onclick={() => save([...chosen, ...(written ? [written] : [])])}>Enregistrer</button></footer>
   {:else if written}
     <footer><button class="action" onclick={() => save([written])}>Enregistrer</button></footer>
@@ -99,4 +130,8 @@
   .on .mark { border-color: #8b5cf6; background: #8b5cf6; box-shadow: inset 0 0 0 3px var(--card); }
   footer { position: sticky; bottom: 0; display: flex; justify-content: flex-end; padding: 10px 0 0; background: var(--card); }
   .action { background: var(--ink); color: var(--card); }
+  .both { flex-direction: column; gap: 10px; }
+  .both label { display: flex; align-items: center; justify-content: space-between; font-weight: 700; cursor: pointer; }
+  .both label input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); cursor: pointer; }
+  .both .ok { padding: 11px; font-size: 15px; font-weight: 800; border-color: transparent; background: var(--accent); color: var(--on-accent); }
 </style>

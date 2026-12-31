@@ -2,10 +2,11 @@
 // l'agenda. Le calcul est dans heures.js. Comme lib/store.dart (« La journée, heure par heure »).
 import {
   app, ymd, addDays, dateOf, repeats, isDone, skippedOn, todayTasks, plannedOn, stays, remindersNow, remindersOn, dayItems,
-  touch, addLine, remove, moveBlock, changeEvent, putOn,
+  dueOn, touch, addLine, remove, moveBlock, changeEvent, putOn,
 } from './store.svelte.js';
 import { googleOn } from './google.svelte.js';
-import { cascade, composerJour, decaler, compteCommeTravail, heuresDe } from './heures.js';
+import { aPlacer, cascade, composerJour, decaler, compteCommeTravail, heuresDe, placee, poser } from './heures.js';
+import { setThemes } from './themes.js';
 
 /** Tout ce que porte un jour : ses tâches à leur heure, et ce que l'agenda y ajoute. `garder` : l'id d'une tâche qui
  *  reste montrée même retirée du jour, ses réglages sont ouverts. */
@@ -53,8 +54,17 @@ export function poserLe(t, d, heure) {
     if (avant[1]) { t.meta = { ...t.meta, heures: avant[1] }; touch(t); }
   };
 }
-/** Combien de temps elle prend, et si elle compte dans les huit heures de travail. */
+/** Ce que la tâche porte maintenant, à remettre tel quel. */
+function retourMeta(t) {
+  const avant = JSON.stringify(t.meta ?? {});
+  return () => {
+    t.meta = JSON.parse(avant);
+    touch(t);
+  };
+}
+/** Combien de temps elle prend, et si elle compte dans les huit heures de travail. Rend de quoi revenir en arrière. */
 export function reglerDuree(t, duree, travail, d) {
+  const retour = retourMeta(t);
   const { travail: _, ...meta } = t.meta ?? {};
   t.meta = meta.durees?.[ymd(d)] != null
     ? { ...meta, durees: { ...meta.durees, [ymd(d)]: duree } }
@@ -62,9 +72,14 @@ export function reglerDuree(t, duree, travail, d) {
   // Ce qu'elle serait d'elle-même ne s'écrit pas.
   if (compteCommeTravail(t) !== travail) t.meta = { ...t.meta, travail };
   touch(t);
+  return retour;
 }
 /** La même chose pour une date de l'agenda. */
-export const reglerDate = (e, duree, travail) => changeEvent(e.id, { duree, travail });
+export function reglerDate(e, duree, travail) {
+  const { id, duree: d0, travail: t0 } = e;
+  changeEvent(id, { duree, travail });
+  return () => changeEvent(id, { duree: d0, travail: t0 });
+}
 
 /** Une ligne de la journée change d'heure, ce jour-là. Un événement Google et un repère ne se déplacent pas d'ici.
  *  Une tâche qui revient et n'avait pas d'heure la garde pour les fois suivantes. Rend de quoi revenir en arrière. */
@@ -90,6 +105,56 @@ export function placer(l, d, heure) {
   return null;
 }
 
+/** Met une ligne à une heure ; ce qui s'y trouvait passe après (`poser`, heures.js). `toujours` : son habitude, si elle
+ *  revient ; d'office quand elle n'avait pas encore d'heure. L'habitude garde l'heure choisie, ce jour-là prend celle où
+ *  il y a de la place. Rend { heure, suite: [[nom, heure]…], undo }, ou null si rien n'a bougé. */
+export function mettre(x, d, heure, toujours = null) {
+  const t = x.tache, habitude = !!t && repeats(t) && (toujours ?? x.debut == null);
+  const retours = [!t ? placer(x, d, heure) : habitude || heure !== x.debut ? poserHeure(t, d, heure, habitude) : null];
+  // Relue une fois à sa place : une tâche qui entre dans le jour y prend la ligne d'agenda qui la nomme.
+  const l = journee(d), ici = l.find((y) => y.cle === x.cle);
+  let suite = [];
+  if (ici && placee(ici)) {
+    const p = poser(l, ici, heure), poussees = l.filter((y) => p.suite.has(y.cle));
+    heure = p.heure;
+    suite = poussees.map((y) => [y.nom, p.suite.get(y.cle)]);
+    if (heure !== ici.debut) retours.push(t ? poserHeure(t, d, heure) : placer(ici, d, heure));
+    retours.push(...poussees.map((y) => placer(y, d, p.suite.get(y.cle))));
+  }
+  if (!retours.some(Boolean)) return null;
+  return { heure, suite, undo: () => retours.reverse().forEach((r) => r?.()) };
+}
+/** Pose une tâche simple un jour, à une heure, en poussant ce qui s'y trouve. Même retour que `mettre`. */
+export function mettreLe(t, d, heure) {
+  const retour = poserLe(t, d, heure), m = mettre(aPlacer(t, d), d, heure);
+  return { heure, suite: [], ...m, undo: () => { m?.undo(); retour(); } };
+}
+/** Met une tâche qui revient un jour précis, avec son heure et son thème, même hors de ses jours. `quitte` : le jour d'où
+ *  elle part, si elle change de jour ; elle y reviendra la fois d'après. Même retour que `mettre`. */
+export function prevoirA(t, d, heure, themes = [], quitte = null) {
+  const retour = retourMeta(t), jour = ymd(d);
+  const sauf = new Set(t.meta?.sauf ?? []);
+  if (quitte) {
+    const la = ymd(quitte);
+    setThemes(t, quitte, []);
+    sauf.add(la);
+    const { heures: { [la]: _, ...heures } = {}, durees: { [la]: long, ...durees } = {}, ...meta } = t.meta;
+    if (long != null) durees[jour] = long;
+    t.meta = { ...meta, ...(Object.keys(heures).length ? { heures } : {}), ...(Object.keys(durees).length ? { durees } : {}) };
+  }
+  sauf.delete(jour);
+  const { sauf: _, ...meta } = t.meta;
+  t.meta = sauf.size ? { ...meta, sauf: [...sauf].sort() } : meta;
+  setThemes(t, d, themes);
+  if (!dueOn(t, d)) {
+    const vieux = ymd(addDays(new Date(app.now), -60));
+    t.meta = { ...t.meta, aussi: [...new Set([...(t.meta.aussi ?? []).filter((k) => k >= vieux), jour])].sort() };
+  }
+  touch(t);
+  const m = mettre(aPlacer(t, d), d, heure, false);
+  return { heure, suite: [], ...m, undo: () => { m?.undo(); retour(); } };
+}
+
 /** La journée commence plus tard (ou plus tôt) : tout ce qui reste glisse. Rend de quoi revenir. */
 export function decalerA(d, debut) {
   const l = journee(d), heures = decaler(l, debut);
@@ -112,6 +177,7 @@ export function cocherLigne(l) {
   return () => remove(t);
 }
 
+/** Allonge ou raccourcit une ligne ; ce qui déborde pousse la suite. null si ça ne tient pas. */
 export function etirer(x, d, minutes) {
   const lignes = journee(d);
   const actuel = lignes.find(y => y.cle === x.cle);

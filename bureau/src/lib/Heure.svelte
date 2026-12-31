@@ -6,13 +6,14 @@
   import Pastille from './Pastille.svelte';
   import Heures from './Heures.svelte';
   import { app, ymd, hm, repeats } from './store.svelte.js';
-  import { heureLibre, heuresPrises, placee, dur, JOURNEE_PLEINE } from './heures.js';
-  import { journee, poserHeure, poserLe, placer, reglerDuree, reglerDate } from './journee.js';
-  let { x, jour, pose = false, close, said = () => {}, fait = null } = $props(); // fait : après l'avoir posée, à la place du message
+  import { heureLibre, heureProposee, heuresPrises, placee, dur, poser, ditMise, JOURNEE_PLEINE } from './heures.js';
+  import { journee, mettre, mettreLe, reglerDuree, reglerDate } from './journee.js';
+  let { x, jour, pose = false, close, said = () => {}, fait = null } = $props(); // fait(mise) : après l'avoir posée, à la place du message
   // Tout est lu à l'ouverture : la ligne bouge avec ce qu'on choisit.
   const l = untrack(() => x), d = untrack(() => jour);
   const la = untrack(() => journee(d));
-  let heure = $state(placee(l) ? l.debut : heureLibre(la, d, new Date(app.now)));
+  const now = untrack(() => new Date(app.now));
+  let heure = $state(placee(l) ? l.debut : l.tache ? heureProposee(la, journee(now), l.tache, d, now) : heureLibre(la, d, now));
   let duree = $state(l.duree);
   let travail = $state(l.travail);
   const revient = !!l.tache && repeats(l.tache);
@@ -28,16 +29,14 @@
   function valider(e) {
     e.preventDefault();
     const change = l.sorte !== 'rappel' && (duree !== l.duree || travail !== l.travail);
-    if (change && l.tache) reglerDuree(l.tache, duree, travail, d);
-    if (change && l.sorte === 'date') reglerDate(l.fiche, duree, travail);
+    const dire = fait; // lu avant de refermer : il dit de quelle tâche et de quel jour on parle
+    const retour = !change ? null : l.tache ? reglerDuree(l.tache, duree, travail, d) : reglerDate(l.fiche, duree, travail);
     close();
-    if (pose) {
-      const undo = poserLe(l.tache, d, heure);
-      return fait ? fait(undo) : said(`${auj ? hm(heure) : `${cap(short.format(d))}, ${hm(heure)}`} : ${l.nom}`, undo);
-    }
-    if (heure === l.debut && !toujours) return;
-    const undo = l.tache ? poserHeure(l.tache, d, heure, toujours) : placer(l, d, heure);
-    if (undo) said(`${hm(heure)}${toujours ? ', chaque fois' : ''} : ${l.nom}`, undo);
+    const m = pose ? mettreLe(l.tache, d, heure) : mettre(l, d, heure, toujours);
+    if (!m) return;
+    const undo = () => { m.undo(); retour?.(); };
+    if (dire) return dire({ ...m, undo });
+    said(ditMise(m, l.nom, { quand: pose && !auj ? `${cap(short.format(d))}, ` : '', toujours: !pose && toujours && m.heure === heure }), undo);
   }
 </script>
 
@@ -59,7 +58,7 @@
         <button type="button" class:on={toujours} onclick={() => (toujours = true)}>Chaque fois</button>
       </div>
     {/if}
-    <button class="btn primary ok">Mettre à {hm(heure)}</button>
+    <button class="btn primary ok">Mettre à {hm(poser(la, l, heure, duree).heure)}</button>
   </form>
 </dialog>
 

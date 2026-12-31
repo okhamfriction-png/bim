@@ -13,6 +13,7 @@ import 'models.dart';
 import 'store.dart';
 import 'tout.dart';
 import 'ui.dart';
+import 'widget.dart' show sansEmoji;
 
 const vertFait = Color(0xFF22C55E);
 const _ambre = Color(0xFFF59E0B);
@@ -380,7 +381,11 @@ class HeureSheet extends StatefulWidget {
 class _HeureSheetState extends State<HeureSheet> {
   late final jour = store.journee(widget.jour);
   Ligne get x => widget.ligne;
-  late int heure = x.placee ? x.debut! : heureLibre(jour, widget.jour);
+  late int heure = x.placee
+      ? x.debut!
+      : x.tache == null
+          ? heureLibre(jour, widget.jour)
+          : heureProposee(jour, store.journee(), x.tache!, widget.jour);
   late int duree = x.duree;
   late bool travail = x.travail;
   // Sans heure à elle, ce qu'il choisit devient son habitude.
@@ -436,14 +441,10 @@ class _HeureSheetState extends State<HeureSheet> {
       FilledButton(
           onPressed: () => Navigator.pop<Reglage>(
               context, (heure: heure, duree: duree, travail: travail, toujours: toujours)),
-          child: Text('Mettre à ${hm(heure)}')),
+          child: Text('Mettre à ${hm(poser(jour, x, heure, duree: duree).heure)}')),
     ]);
   }
 }
-
-/// Une tâche qui n'est pas encore dans la journée, prête à y prendre son heure.
-Ligne aPlacer(Task t, DateTime jour) => Ligne(Sorte.tache, 't:${t.id}', t.title, t.heureLe(jour), t.duree ?? (t.call ? 30 : 60),
-    tache: t, travail: t.travail);
 
 /// Règle l'heure d'une ligne. Dit ce qui a changé, avec de quoi revenir en arrière.
 Future<void> reglerHeure(BuildContext context, Ligne x, DateTime jour) async {
@@ -451,25 +452,48 @@ Future<void> reglerHeure(BuildContext context, Ligne x, DateTime jour) async {
   final says = ScaffoldMessenger.of(context);
   final r = await sheet<Reglage>(context, HeureSheet(x, jour));
   if (r == null) return;
-  final t = x.tache;
-  if (t != null && (r.duree != x.duree || r.travail != x.travail)) store.reglerDuree(t, r.duree, r.travail, jour);
-  if (x.sorte == Sorte.date && (r.duree != x.duree || r.travail != x.travail)) {
-    store.reglerDate(x.fiche!, duree: r.duree, travail: r.travail);
+  VoidCallback? retour;
+  if (r.duree != x.duree || r.travail != x.travail) {
+    if (x.tache != null) retour = store.reglerDuree(x.tache!, r.duree, r.travail, jour);
+    if (x.sorte == Sorte.date) retour = store.reglerDate(x.fiche!, duree: r.duree, travail: r.travail);
   }
-  if (r.heure == x.debut && !r.toujours) return;
-  final undo = t != null
-      ? store.poserHeure(t, jour, r.heure, toujours: r.toujours)
-      : store.placer(x, jour, r.heure);
-  if (undo != null) sayUndo(says, '${hm(r.heure)}${r.toujours ? ', chaque fois' : ''} : ${x.nom}', undo);
+  final m = store.mettre(x, jour, r.heure, toujours: r.toujours);
+  if (m == null) return;
+  sayUndo(says, ditMise(m, x.nom, toujours: r.toujours && m.heure == r.heure), () {
+    m.undo();
+    retour?.call();
+  });
 }
 
-/// Pose une tâche simple un jour, à l'heure qu'il choisit. Faux s'il a refermé sans choisir.
-Future<bool> poserAvecHeure(BuildContext context, Task t, DateTime jour) async {
+/// « 14 h : Défi social · Ben à 15 h 15 » : où va la ligne, et ce qu'elle a poussé. `quand` : son jour.
+String ditMise(Mise m, String nom, {String quand = '', bool toujours = false}) {
+  final suite = switch (m.suite) {
+    [] => '',
+    [final y] => ' · ${sansPoint(sansEmoji(y.$1))} à ${hm(y.$2)}',
+    _ => ' · la suite se décale',
+  };
+  return '$quand${hm(m.heure)}${toujours ? ', chaque fois' : ''} : ${suite.isEmpty ? nom : sansPoint(sansEmoji(nom))}$suite';
+}
+
+/// Pose une tâche simple un jour, à l'heure qu'il choisit ; null s'il a refermé sans choisir.
+Future<Mise?> poserAvecHeure(BuildContext context, Task t, DateTime jour) async {
   final r = await sheet<Reglage>(context, HeureSheet(aPlacer(t, jour), jour));
-  if (r == null) return false;
-  if (r.duree != (t.duree ?? (t.call ? 30 : 60)) || r.travail != t.travail) store.reglerDuree(t, r.duree, r.travail, jour);
+  if (r == null) return null;
+  final (jourAvant, heureAvant) = (t.pickedOn, t.heures[t.pickedOn]);
+  final retour = r.duree != (t.duree ?? (t.call ? 30 : 60)) || r.travail != t.travail
+      ? store.reglerDuree(t, r.duree, r.travail, jour)
+      : null;
   store.poserLe(t, jour, heure: r.heure);
-  return true;
+  final m = store.mettre(aPlacer(t, jour), jour, r.heure);
+  return (
+    heure: m?.heure ?? r.heure,
+    suite: m?.suite ?? const [],
+    undo: () {
+      m?.undo();
+      store.poserLe(t, jourAvant == null ? null : dateOf(jourAvant), heure: heureAvant);
+      retour?.call();
+    }
+  );
 }
 
 // ---- Décaler ----

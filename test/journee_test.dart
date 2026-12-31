@@ -106,11 +106,36 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     await g.up();
     await tester.pumpAndSettle();
-    expect((a.heures[today], a.heure, b.heures.length), (20 * 60, 18 * 60, 0));
-    expect(find.text('20 h : Montage'), findsOneWidget);
+    // Celle qui était là passe après, ce jour-là seulement.
+    expect((a.heures[today], a.heure, b.heures[today], b.heure), (20 * 60, 18 * 60, 21 * 60, 20 * 60));
+    expect(find.text('20 h : Montage · Trame à 21 h'), findsOneWidget);
     await tester.tap(find.text('Annuler'));
     await tester.pumpAndSettle();
-    expect(a.heures, isEmpty);
+    expect((a.heures.length, b.heures.length), (0, 0));
+  });
+
+  ecran('visée au milieu d\'une ligne déjà commencée, l\'étiquette dit l\'heure qu\'elle prendra', (tester) async {
+    final a = revient('Montage', 18 * 60), b = revient('Trame', 20 * 60, duree: 120);
+    await montrer(tester, [a, b]);
+    final g = await tester.startGesture(tester.getCenter(ligne('Montage')));
+    await tester.pump(const Duration(milliseconds: 700));
+    await g.moveTo(tester.getBottomLeft(ligne('Trame')) + const Offset(100, -6));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('22 h'), findsWidgets);
+    await g.up();
+    await tester.pumpAndSettle();
+    expect((a.heures[today], b.heures.length), (22 * 60, 0));
+    expect(find.text('22 h : Montage'), findsOneWidget);
+  });
+
+  ecran('deux lignes déjà à la même heure : reposer l\'une suffit', (tester) async {
+    final a = revient('Montage', 20 * 60), b = revient('Trame', 20 * 60);
+    await montrer(tester, [a, b]);
+    await tester.tap(find.text('20 h').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mettre à 20 h'));
+    await tester.pumpAndSettle();
+    expect([for (final x in store.journee()) x.debut]..sort(), [20 * 60, 21 * 60]);
   });
 
   ecran('sans heure, elle attend en tête, et ne compte pas encore', (tester) async {

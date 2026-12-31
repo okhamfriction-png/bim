@@ -416,24 +416,81 @@ List<(Ligne, int)> retraits(List<Ligne> l) {
 bool etirable(Ligne x) => x.placee && !x.faite && !x.fixe && x.duree > 0 &&
     const {Sorte.tache, Sorte.date, Sorte.bloc}.contains(x.sorte);
 
-/// Seul le débordement pousse les lignes suivantes. Un trou absorbe le décalage.
+// ---- Jamais deux lignes à la même heure ----
+
+/// Le réveil se fait avec ce qui l'accompagne : lui seul partage son heure.
+bool _pousse(Ligne x) => etirable(x) && x.sujet != 'reveil';
+
+/// La première heure, à partir de [h], où [minutes] tiennent sans toucher à un rendez-vous.
+int _contourner(List<Ligne> fixes, int h, int minutes) {
+  for (final f in fixes) {
+    if (h < f.fin && h + minutes > f.debut!) h = f.fin;
+  }
+  return h;
+}
+
+List<Ligne> _rendezVousDe(List<Ligne> l) => [for (final y in l) if (y.placee && !y.faite && y.fixe && y.duree > 0) y];
+
+/// Ce qui commençait à partir de [h] et se trouve encore là avant [fin] passe après, l'un derrière l'autre ;
+/// un trou absorbe le décalage, un rendez-vous se contourne. Rend les nouvelles heures, et où tout finit.
+(Map<String, int>, int) _suivre(List<Ligne> l, Ligne x, int h, int debut, int fin) {
+  final fixes = _rendezVousDe(l), heures = <String, int>{};
+  for (final y in l) {
+    if (y.cle == x.cle || !_pousse(y) || y.debut! < h || y.fin <= debut) continue;
+    if (y.debut! >= fin) break;
+    heures[y.cle] = fin = _contourner(fixes, fin, y.duree);
+    fin += y.duree;
+  }
+  return (heures, fin);
+}
+
+/// Poser [x] à [h] : ce qui s'y trouve passe après, et la suite glisse tant qu'il le faut. Si quelque chose est
+/// déjà commencé à cette heure-là, ou si c'est un rendez-vous, [x] vient juste derrière. Rend l'heure qu'elle
+/// prend vraiment, et celles des lignes qu'elle pousse. Un rappel n'occupe rien : il ne pousse personne.
+({int heure, Map<String, int> suite}) poser(List<Ligne> l, Ligne x, int h, {int? duree}) {
+  final long = duree ?? x.duree;
+  if (long == 0 || !const {Sorte.tache, Sorte.bloc, Sorte.date}.contains(x.sorte)) return (heure: h, suite: const {});
+  final avant = [
+    ..._rendezVousDe(l),
+    for (final y in l) if (_pousse(y) && !y.libre && y.debut! < h) y,
+  ];
+  var n = h;
+  for (var i = 0; i < avant.length; i++) {
+    for (final y in avant) {
+      if (y.cle != x.cle && y.debut! <= n && n < y.fin) n = y.fin;
+    }
+  }
+  const tard = 23 * 60 + 30;
+  n = min(n, max(h, tard));
+  final (suite, _) = _suivre(l, x, h, n, n + long);
+  return (heure: n, suite: suite.map((k, v) => MapEntry(k, min(v, tard))));
+}
+
+/// Allonger une ligne : seul ce qui déborde pousse la suite.
 /// null si le geste empiète sur un rendez-vous ou fait déborder la journée.
 Map<String, int>? cascade(List<Ligne> lignes, Ligne x, int minutes) {
   if (!etirable(x) || minutes < 15 || x.debut! + minutes > 1440) return null;
-  final heures = <String, int>{};
-  if (minutes <= x.duree) return heures;
-  final fixes = lignes.where((y) => y.placee && !y.faite && y.fixe && y.duree > 0);
-  var fin = x.debut! + minutes;
-  if (fixes.any((y) => y.debut! < fin && y.fin > x.fin)) return null;
-  for (final y in lignes.skipWhile((y) => y.cle != x.cle).skip(1)) {
-    if (!etirable(y)) continue;
-    if (y.debut! >= fin) break;
-    for (final f in fixes) {
-      if (fin < f.fin && fin + y.duree > f.debut!) fin = f.fin;
-    }
-    heures[y.cle] = fin;
-    fin += y.duree;
-    if (fin > 1440) return null;
+  if (minutes <= x.duree) return {};
+  final fin = x.debut! + minutes;
+  if (_rendezVousDe(lignes).any((y) => y.debut! < fin && y.fin > x.fin)) return null;
+  final (heures, bout) = _suivre(lignes, x, x.debut!, x.debut!, fin);
+  return bout > 1440 ? null : heures;
+}
+
+/// Une tâche qui n'est pas encore dans ce jour, prête à y prendre son heure.
+Ligne aPlacer(Task t, DateTime jour) => Ligne(
+    Sorte.tache, 't:${t.id}', t.title, t.heureLe(jour), t.duree ?? (t.call ? 30 : 60),
+    tache: t, travail: t.travail);
+
+/// L'heure à proposer : celle qu'elle a déjà ce jour-là, sinon celle d'aujourd'hui si la place est libre, sinon
+/// la prochaine de libre.
+int heureProposee(List<Ligne> la, List<Ligne> auj, Task t, DateTime jour) {
+  int? dans(List<Ligne> l) => l.where((x) => x.cle == 't:${t.id}' && x.placee).firstOrNull?.debut;
+  final deja = dans(la), ici = dans(auj);
+  if (deja != null) return deja;
+  if (ici != null) {
+    final p = poser(la, aPlacer(t, jour), ici);
+    if (p.heure == ici && p.suite.isEmpty) return ici;
   }
-  return heures;
+  return heureLibre(la, jour);
 }
