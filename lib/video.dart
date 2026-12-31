@@ -28,7 +28,8 @@ class VideoLine extends StatefulWidget {
   final Task task;
   final bool showPrio;
   final Widget? avant; // son heure, dans la journée
-  const VideoLine(this.task, {this.showPrio = false, this.avant, super.key});
+  final int duree; // le temps qu'elle y prend, en minutes
+  const VideoLine(this.task, {this.showPrio = false, this.avant, this.duree = 0, super.key});
   @override
   State<VideoLine> createState() => _VideoLineState();
 }
@@ -86,11 +87,13 @@ class _VideoLineState extends State<VideoLine> {
             const SizedBox(width: 11),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(t.title,
-                    maxLines: open ? 3 : 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontSize: 14, height: 1.25, fontWeight: FontWeight.w600, color: p.ink)),
+                NomEtDuree(
+                    Text(t.title,
+                        maxLines: open ? 3 : 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 14, height: 1.25, fontWeight: FontWeight.w600, color: p.ink)),
+                    widget.duree),
                 if (!open && next != null)
                   Text(next.title,
                       maxLines: 1,

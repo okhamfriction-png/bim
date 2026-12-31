@@ -6,6 +6,7 @@
   import { PUBLIER, videoOf, nextStep } from './video.js';
   import { taskColor } from './types.js';
   import Pastille from './Pastille.svelte';
+  import Nom from './Nom.svelte';
   import Icone from './Icone.svelte';
   import Corbeille from './Corbeille.svelte';
   import VideoReglages from './VideoReglages.svelte';
@@ -15,7 +16,7 @@
     const [nom,...reste] = x.split('\n');
     return titres.has(nom.trim()) ? [nom.trim(),reste.join('\n')] : ['',x];
   }));
-  let { t, open, flip, said, avant = null } = $props(); // avant : son heure, dans la journée
+  let { t, open, flip, said, avant = null, duree = 0 } = $props(); // avant, duree : son heure et sa durée, dans la journée
   let script = $state(false);
   // Posée un jour à venir, elle attend dans To do : son jour se lit sur sa ligne.
   const short = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -35,7 +36,7 @@
     title="{done} étape{done > 1 ? 's' : ''} sur {steps.length} · Ouvrir Publier" aria-label="Ouvrir Publier"><i></i></a>
   <button class="line" onclick={flip} aria-expanded={open}>
     <Pastille {t} />
-    <span class="names"><b class:full={open}>{t.title}</b>{#if !open && next}<small>{next.title}</small>{/if}</span>
+    <span class="names"><Nom {duree} full={open}>{t.title}</Nom>{#if !open && next}<small>{next.title}</small>{/if}</span>
     {#if t.pickedOn > ymd(new Date(app.now))}<span class="when">{cap(short.format(dateOf(t.pickedOn)))}</span>{/if}
     {#if !open && !avant}<span class="p" class:p0={prioOf(t) === 0} style="--c: var(--p{prioOf(t)})">{PRIO[prioOf(t)]}</span>{/if}
   </button>
@@ -103,8 +104,6 @@
   .line { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; border: none; font: inherit;
           color: inherit; text-align: left; cursor: pointer; padding: 5px 0; }
   .names { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .names b { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .names b.full { white-space: normal; }
   .names small { font-size: 12.5px; line-height: 1.3; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .p { font-size: 12px; font-weight: 900; padding: 2px 8px; border-radius: 6px; flex: none;
        color: color-mix(in srgb, var(--c) 55%, var(--ink)); background: color-mix(in srgb, var(--c) 18%, transparent); }

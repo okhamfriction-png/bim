@@ -307,7 +307,7 @@ class _JourneeState extends State<Journee> {
                       : null,
               border: enCours ? Border(left: BorderSide(color: c, width: 4)) : null),
           child: x.tache != null
-              ? TaskLine(x.tache!, key: ValueKey(x.tache!.id), avant: heure, onDone: () {})
+              ? TaskLine(x.tache!, key: ValueKey(x.tache!.id), avant: heure, duree: x.placee ? x.duree : 0, onDone: () {})
               : LigneAgenda(x, avant: heure),
         ),
       ),
@@ -353,7 +353,6 @@ class _Heure extends StatelessWidget {
                               height: 1.2,
                               fontWeight: FontWeight.w900,
                               color: passe && !enCours ? p.sub : p.ink)),
-                      if (x.duree > 0) Text(_court(x.fin % 1440), maxLines: 1, softWrap: false, style: petit),
                     ],
                 }),
           ),
@@ -483,10 +482,12 @@ class LigneAgenda extends StatelessWidget {
           const SizedBox(width: 11),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(x.nom,
-                  maxLines: rappel ? 2 : 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 14, height: 1.25, fontWeight: FontWeight.w600, color: p.ink)),
+              NomEtDuree(
+                  Text(x.nom,
+                      maxLines: rappel ? 2 : 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 14, height: 1.25, fontWeight: FontWeight.w600, color: p.ink)),
+                  x.placee ? x.duree : 0),
               if (x.detail.isNotEmpty)
                 Text(x.detail,
                     maxLines: 1,

@@ -18,6 +18,7 @@
   import { themeSay } from './themes.js';
   import { daysAhead } from './calendrier.js';
   import { aPlacer, placee } from './heures.js';
+  import Nom from './Nom.svelte';
   import { journee } from './journee.js';
 
   let { said = () => {}, ouvrir = null } = $props(); // ouvrir : la fiche d'un bloc ou d'un événement
@@ -94,7 +95,7 @@
           aria-label={placee(x) ? `${hm(x.debut)}, changer l'heure` : "Choisir l'heure"}>{#if placee(x)}{hm(x.debut).replace(/ h (?=\d)/, 'h')}{:else}<Icone k="more_time" c="#f59e0b" />{/if}</button>
         <button class="line" onclick={() => (repeats(t) ? (theming = t.id) : (editing = editing === t.id ? null : t.id))}>
           <Pastille {t} />
-          <span class="names"><b>{dailyTitle(t, day, app.doc.tasks)}</b>{#if theme}<small>{theme}</small>{/if}</span>
+          <span class="names"><Nom duree={placee(x) ? x.duree : 0}>{dailyTitle(t, day, app.doc.tasks)}</Nom>{#if theme}<small>{theme}</small>{/if}</span>
           {#if repeats(t)}<span class="bulb" class:set={theme} title={theme ? 'Changer le thème' : 'Choisir le thème'}><Icone k="lightbulb" /></span>{/if}
         </button>
         <button class="x" onclick={() => drop(t)} title="Retirer de ce jour" aria-label="Retirer {t.title} de ce jour">✕</button>

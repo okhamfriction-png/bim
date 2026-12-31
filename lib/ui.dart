@@ -83,6 +83,30 @@ String dur(int minutes) {
   return m == 0 ? '${minutes ~/ 60} h' : '${minutes ~/ 60} h ${m.toString().padLeft(2, '0')}';
 }
 
+/// Le nom d'une ligne de la journée et, à côté, le temps qu'elle prend, en italique. Un nom long se coupe, pas la durée.
+class NomEtDuree extends StatelessWidget {
+  final Widget nom;
+  final int duree; // en minutes ; 0 : rien à dire
+  const NomEtDuree(this.nom, this.duree, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    if (duree <= 0) return nom;
+    return Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+      Flexible(child: nom),
+      const SizedBox(width: 7),
+      Text(dur(duree),
+          maxLines: 1,
+          softWrap: false,
+          style: TextStyle(
+              fontSize: 12.5,
+              height: 1.25,
+              fontStyle: FontStyle.italic,
+              fontWeight: FontWeight.w500,
+              color: Pal.of(context).sub)),
+    ]);
+  }
+}
+
 class Pill extends StatelessWidget {
   final String text;
   final Color color;

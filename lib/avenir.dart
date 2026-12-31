@@ -237,10 +237,12 @@ class _AvenirState extends State<Avenir> {
           const SizedBox(width: 11),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(titreDuJour(t, d, store.tasks),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 14, height: 1.25, fontWeight: FontWeight.w600, color: p.ink)),
+              NomEtDuree(
+                  Text(titreDuJour(t, d, store.tasks),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 14, height: 1.25, fontWeight: FontWeight.w600, color: p.ink)),
+                  x.placee ? x.duree : 0),
               if (t.repeats) ThemeLine(t, d),
             ]),
           ),

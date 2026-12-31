@@ -978,7 +978,9 @@ class TaskLine extends StatefulWidget {
   final VoidCallback onDone;
   final bool showPrio; // son étiquette de priorité au bout de la ligne
   final Widget? avant; // son heure, dans la journée
-  const TaskLine(this.task, {required this.onDone, this.showPrio = false, this.avant, super.key});
+  final int duree; // le temps qu'elle y prend, en minutes
+  const TaskLine(this.task,
+      {required this.onDone, this.showPrio = false, this.avant, this.duree = 0, super.key});
   @override
   State<TaskLine> createState() => _TaskLineState();
 }
@@ -991,7 +993,7 @@ class _TaskLineState extends State<TaskLine> {
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     final t = widget.task;
-    if (t.fromPublier) return VideoLine(t, showPrio: widget.showPrio, avant: widget.avant);
+    if (t.fromPublier) return VideoLine(t, showPrio: widget.showPrio, avant: widget.avant, duree: widget.duree);
     final k = typeOf(t);
     final (icon, c) = taskLook(t);
     final done = store.isDone(t);
@@ -1053,15 +1055,17 @@ class _TaskLineState extends State<TaskLine> {
             const SizedBox(width: 11),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(titreDuJour(t, now, store.tasks),
-                    maxLines: open ? 3 : 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontSize: 14,
-                        height: 1.25,
-                        fontWeight: FontWeight.w600,
-                        decoration: done ? TextDecoration.lineThrough : null,
-                        color: done ? p.sub : p.ink)),
+                NomEtDuree(
+                    Text(titreDuJour(t, now, store.tasks),
+                        maxLines: open ? 3 : 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 14,
+                            height: 1.25,
+                            fontWeight: FontWeight.w600,
+                            decoration: done ? TextDecoration.lineThrough : null,
+                            color: done ? p.sub : p.ink)),
+                    widget.duree),
                 if (t.repeats) ThemeLine(t, now),
               ]),
             ),

@@ -32,6 +32,7 @@
   import Sante7 from './Sante7.svelte';
   import Bloc from './Bloc.svelte';
   import Plus from './Plus.svelte';
+  import Nom from './Nom.svelte';
   import Corbeille from './Corbeille.svelte';
   import Rappel from './Rappel.svelte';
   import Saisie from './Saisie.svelte';
@@ -167,7 +168,7 @@
   <!-- Les séries d'au moins sept jours, en évidence -->
   <Rangs />
   <!-- 1. Today : la journée, heure par heure -->
-  {#snippet tache(t, avant)}{@render row(t, 'today', avant)}{/snippet}
+  {#snippet tache(t, avant, duree)}{@render row(t, 'today', avant, duree)}{/snippet}
   <Journee {tache} {garder} {said} {ouvrir} ajouter={(h) => { heure = h; adding = 'today'; }} idees={() => (library = true)} historique={() => (past = true)} />
 
   <Avenir {said} {ouvrir} />
@@ -224,9 +225,9 @@
   </section>
 
   {/each}
-  {#snippet row(t, box, avant = null)}
+  {#snippet row(t, box, avant = null, duree = 0)}
     {#if fromPublier(t)}
-      <Video {t} {said} {avant} open={open === t.id} flip={() => (open = open === t.id ? null : t.id)} />
+      <Video {t} {said} {avant} {duree} open={open === t.id} flip={() => (open = open === t.id ? null : t.id)} />
     {:else}
       {@const k = typeOf(t)}
       {@const look = lookOf(t)}
@@ -238,7 +239,7 @@
           aria-label={fini ? 'Rouvrir' : 'Terminer'}>{fini ? '●' : '○'}</button>
         <button class="line" onclick={() => (open = open === t.id ? null : t.id)}>
           <Pastille {t} />
-          <span class="lbl">{dailyTitle(t, now, app.doc.tasks)}{#if repeats(t) && themeSay(t, now)}<small class="theme">{themeSay(t, now)}</small>{/if}</span>
+          <span class="lbl"><Nom {duree} {fini}>{dailyTitle(t, now, app.doc.tasks)}</Nom>{#if repeats(t) && themeSay(t, now)}<small class="theme">{themeSay(t, now)}</small>{/if}</span>
           <!-- Posée un jour à venir, elle attend ici : son jour se lit sur sa ligne. -->
           {#if !repeats(t) && t.pickedOn > ymd(now)}<span class="when">{shortDay(t.pickedOn)}</span>{/if}
           {#if runs(t)}
@@ -406,7 +407,7 @@
            font-size: 20px; line-height: 1; cursor: pointer; flex: none; }
   .line { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; border: none;
           font: inherit; color: inherit; text-align: left; cursor: pointer; padding: 5px 0; }
-  .task.fini .lbl { text-decoration: line-through; color: var(--sub); }
+  .task.fini .lbl { color: var(--sub); }
   .body { padding: 2px 14px 12px 60px; border-top: 1px solid var(--line); }
   .body h4 { margin: 10px 0 2px; font-size: 11px; letter-spacing: .6px; text-transform: uppercase; color: var(--sub); }
   .link { display: block; font-size: 13px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; }

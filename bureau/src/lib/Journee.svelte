@@ -12,6 +12,7 @@
   import { refusals, hush, colorOf } from './google.svelte.js';
   import { lookColor, reminderLook, telUrl } from './types.js';
   import { placee, finDe, premiereDe, seCoche } from './heures.js';
+  import Nom from './Nom.svelte';
   import { journee, placer, cocherLigne } from './journee.js';
   // tache : la ligne d'une tâche, celle du To do, avec son heure devant. ouvrir : la fiche d'un bloc, d'un événement
   // ou d'un rappel. garder : la tâche dont les réglages sont ouverts ne s'en va pas.
@@ -156,7 +157,7 @@
     {#if x.debut === null}<span class="ou"><Icone k="more_time" /></span>
     {:else if x.debut === -1}<small>Journée</small>
     {:else if x.debut === -2}<small class="red">Retard</small>
-    {:else}<b class:passe={finDe(x) <= m && x.debut < m}>{h2(x.debut)}</b>{#if x.duree}<small>{h2(finDe(x) % 1440)}</small>{/if}{/if}
+    {:else}<b class:passe={finDe(x) <= m && x.debut < m}>{h2(x.debut)}</b>{/if}
   </button>
 {/snippet}
 
@@ -165,14 +166,14 @@
     data-debut={placee(x) ? x.debut : null} style="--c: {couleur(x)}" onpointerdown={(e) => appui(e, x)} role="presentation">
     {#if x.tache}
       {#snippet avant()}{@render heure(x)}{/snippet}
-      {@render tache(x.tache, avant)}
+      {@render tache(x.tache, avant, placee(x) ? x.duree : 0)}
     {:else}
       <div class="ligne">
         {@render heure(x)}
         {#if seCoche(x)}<button class="check" onclick={() => cocher(x)} title="Fait" aria-label="Fait : {x.nom}">○</button>{:else}<span class="check"></span>{/if}
         <button class="qui" onclick={() => (x.sorte === 'rappel' ? ouvrir(x) : regler(x))}>
           <Pastille k={sujet(x)} c={couleur(x)} />
-          <span class="noms"><b>{x.nom}</b>{#if x.detail}<small>{x.detail}</small>{/if}</span>
+          <span class="noms"><Nom duree={placee(x) ? x.duree : 0}>{x.nom}</Nom>{#if x.detail}<small>{x.detail}</small>{/if}</span>
         </button>
         {#if x.fiche?.tel}<a class="tel" href={telUrl(x.fiche.tel)} title="Appeler {x.fiche.tel}"><Icone k="call" /></a>{/if}
         {#if x.fiche?.repeat}<span class="rep" title={repeatSay(x.fiche)}><Icone k="autorenew" /></span>{/if}
@@ -250,7 +251,6 @@
   .check { width: 28px; height: 28px; border-radius: 50%; color: var(--c); font-size: 20px; line-height: 1; flex: none; }
   .qui { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 5px 0; text-align: left; }
   .noms { min-width: 0; display: flex; flex-direction: column; }
-  .noms b { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .noms small { font-size: 12.5px; line-height: 1.3; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tel { text-decoration: none; font-size: 15px; }
   .rep { color: var(--sub); }

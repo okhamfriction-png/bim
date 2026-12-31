@@ -3,6 +3,7 @@
 import 'package:bim/avenir.dart';
 import 'package:bim/heures.dart';
 import 'package:bim/huit.dart';
+import 'package:bim/journee.dart';
 import 'package:bim/models.dart';
 import 'package:bim/store.dart';
 import 'package:bim/tout.dart';
@@ -56,6 +57,16 @@ void main() {
   /// La ligne de Today (« À venir » montre les mêmes tâches demain).
   Finder ligne(String nom) => find.text(nom).first;
 
+  ecran('une ligne dit son heure de début, et sa durée en italique près du nom, jamais son heure de fin', (tester) async {
+    await montrer(tester, [revient('Montage', 9 * 60, duree: 90), revient('Sans heure', null)]);
+    Finder dans(String mot) => find.descendant(of: find.byType(TaskLine), matching: find.text(mot));
+    expect(dans('9 h'), findsOneWidget);
+    expect(dans('1 h 30'), findsOneWidget);
+    expect(tester.widget<Text>(dans('1 h 30')).style!.fontStyle, FontStyle.italic);
+    expect(dans('10h30'), findsNothing);
+    expect(dans('1 h'), findsNothing, reason: 'sans heure, elle ne promet pas de durée');
+  });
+
   ecran('un appui long prend une tâche et la pose à une autre heure', (tester) async {
     final a = revient('Montage', 18 * 60), b = revient('Trame', 20 * 60);
     await montrer(tester, [a, b]);
@@ -98,7 +109,7 @@ void main() {
     ]);
     expect(find.text('Lecture'), findsOneWidget);
     expect(find.text('coucher à 22 h'), findsOneWidget);
-    await tester.tap(find.descendant(of: find.ancestor(of: find.text('Lecture'), matching: find.byType(Row)).first, matching: find.byType(IconButton)));
+    await tester.tap(find.descendant(of: find.ancestor(of: find.text('Lecture'), matching: find.byType(LigneAgenda)), matching: find.byType(IconButton)));
     await tester.pumpAndSettle();
     expect(find.text('Lecture'), findsNothing);
     await tester.tap(find.text('Annuler'));
