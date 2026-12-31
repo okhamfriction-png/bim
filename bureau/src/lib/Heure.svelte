@@ -28,7 +28,7 @@
   function valider(e) {
     e.preventDefault();
     const change = l.sorte !== 'rappel' && (duree !== l.duree || travail !== l.travail);
-    if (change && l.tache) reglerDuree(l.tache, duree, travail);
+    if (change && l.tache) reglerDuree(l.tache, duree, travail, d);
     if (change && l.sorte === 'date') reglerDate(l.fiche, duree, travail);
     close();
     if (pose) {

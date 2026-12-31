@@ -236,7 +236,7 @@ List<Ligne> composerJour(
 
   Ligne tache(Task t, bool faite) {
     final dit = dites[t.id];
-    final long = t.duree ?? dit?.duree ?? (t.call ? 30 : 60);
+    final long = ((t.meta['durees'] as Map?)?[jour] as num?)?.toInt() ?? t.duree ?? dit?.duree ?? (t.call ? 30 : 60);
     var debut = t.heureLe(d) ?? dit?.debut;
     // Faite sans avoir eu d'heure : celle où elle a été cochée.
     if (debut == null && faite && !t.repeats && t.doneAt != null) {
@@ -411,4 +411,29 @@ List<(Ligne, int)> retraits(List<Ligne> l) {
     out.add((x, n));
   }
   return out;
+}
+
+bool etirable(Ligne x) => x.placee && !x.faite && !x.fixe && x.duree > 0 &&
+    const {Sorte.tache, Sorte.date, Sorte.bloc}.contains(x.sorte);
+
+/// Seul le débordement pousse les lignes suivantes. Un trou absorbe le décalage.
+/// null si le geste empiète sur un rendez-vous ou fait déborder la journée.
+Map<String, int>? cascade(List<Ligne> lignes, Ligne x, int minutes) {
+  if (!etirable(x) || minutes < 15 || x.debut! + minutes > 1440) return null;
+  final heures = <String, int>{};
+  if (minutes <= x.duree) return heures;
+  final fixes = lignes.where((y) => y.placee && !y.faite && y.fixe && y.duree > 0);
+  var fin = x.debut! + minutes;
+  if (fixes.any((y) => y.debut! < fin && y.fin > x.fin)) return null;
+  for (final y in lignes.skipWhile((y) => y.cle != x.cle).skip(1)) {
+    if (!etirable(y)) continue;
+    if (y.debut! >= fin) break;
+    for (final f in fixes) {
+      if (fin < f.fin && fin + y.duree > f.debut!) fin = f.fin;
+    }
+    heures[y.cle] = fin;
+    fin += y.duree;
+    if (fin > 1440) return null;
+  }
+  return heures;
 }

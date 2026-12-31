@@ -13,7 +13,7 @@
   // venir, To do (à faire à terme), des boîtes qui se referment, puis la santé. On ajoute par le « + » en haut à
   // droite de chaque bloc. Même ordre et mêmes couleurs que sur le téléphone (lib/tout.dart).
   import {
-    app, saveUi, ymd, dateOf, PRIO, prioOf, setPrio, todayTasks, stays, isDone, toggleDone, repeats, repeatLabel,
+    app, saveUi, ymd, dateOf, PRIO, prioOf, setPrio, todayTasks, dansTodo, isDone, toggleDone, repeats, repeatLabel,
     toggleSub, subDoneOn, subsDoneOn, counts, countSay, setCount, countGoal, countOn, runs, deadlineLabel,
     daysLeft, dueOn, doneDay, record, addDays, mondayOf, textsFrom, hasScript,
   } from './store.svelte.js';
@@ -144,7 +144,7 @@
   // n'y est plus : c'est dans l'historique.
   // La tâche dont les réglages sont ouverts reste là : lui retirer aujourd'hui ne referme pas sa fiche.
   const garder = $derived(open === editing ? editing : null);
-  const later = $derived(todayTasks(now, garder).filter((t) => stays(t) && !t.meta?.apercuIdees));
+  const later = $derived(todayTasks(now, garder).filter((t) => dansTodo(t) && !t.meta?.apercuIdees));
   const picked = $derived(later.filter(t => app.ui.todoPrios.includes(prioOf(t))));
   const boxes = $derived([
     { key: 'todo', name: 'To do', icon: 'task_alt', color: '#3b82f6', tasks: picked,

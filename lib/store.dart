@@ -558,6 +558,9 @@ class Store extends ChangeNotifier {
   /// Today ou To do ? Today : ce qui revient ce jour-là, un appel, ce qui arrive à échéance, et
   /// ce qu'il a mis lui-même dans sa journée. To do : tout le reste, à faire à terme. Une tâche
   /// mise dans la journée et pas faite retourne d'elle-même dans To do le lendemain.
+  static bool dansTodo(Task t, DateTime d) => t.open && !t.repeats && !t.call &&
+      (t.pickedOn ?? '').compareTo(ymd(d)) < 0 && !(t.runs && t.daysLeft(d) <= 0);
+
   static bool stays(Task t) => !t.repeats && !t.call && !t.pickedToday && !pressing(t);
 
   /// Le prochain jour où une tâche qui revient est attendue, aujourd'hui compris si elle n'est
@@ -693,8 +696,13 @@ class Store extends ChangeNotifier {
   }
 
   /// Combien de temps elle prend, et si elle compte dans les huit heures de travail.
-  void reglerDuree(Task t, int duree, bool travail) {
-    t.meta['duree'] = duree;
+  void reglerDuree(Task t, int duree, bool travail, [DateTime? jour]) {
+    final dates = t.meta['durees'] as Map?;
+    if (jour != null && dates != null && dates.containsKey(ymd(jour))) {
+      dates[ymd(jour)] = duree;
+    } else {
+      t.meta['duree'] = duree;
+    }
     // Ce qu'elle serait d'elle-même ne s'écrit pas.
     t.meta.remove('travail');
     if (t.travail != travail) t.meta['travail'] = travail;
@@ -758,6 +766,49 @@ class Store extends ChangeNotifier {
   }
 
   /// La journée commence plus tard (ou plus tôt) : tout ce qui reste glisse. Rend de quoi revenir.
+  VoidCallback? etirer(Ligne x, DateTime d, int minutes) {
+    final lignes = journee(d);
+    final ligne = lignes.where((y) => y.cle == x.cle).firstOrNull;
+    if (ligne == null || ligne.debut != x.debut || ligne.duree != x.duree || minutes == x.duree) return null;
+    final heures = cascade(lignes, ligne, minutes);
+    if (heures == null) return null;
+    final t = ligne.tache, o = ligne.bloc;
+    late VoidCallback retour;
+    if (t != null) {
+      final avant = t.meta['durees'] as Map?;
+      t.meta['durees'] = <String, dynamic>{...?avant?.cast<String, dynamic>(), ymd(d): minutes};
+      touch(t);
+      retour = () {
+        avant == null ? t.meta.remove('durees') : t.meta['durees'] = avant;
+        touch(t);
+      };
+    } else if (o != null) {
+      void appliquer(int duree) {
+        schedule.moves.removeWhere((m) => m['key'] == o.key);
+        schedule.moves.add({'key': o.key, 'toDate': o.date, 'toStart': o.start, 'duree': duree, 'at': nowMs()});
+        _saveSchedule();
+      }
+      appliquer(minutes);
+      retour = () => appliquer(o.end - o.start);
+    } else {
+      final e = ligne.fiche!, avant = e['duree'];
+      void appliquer(int? duree) {
+        final cible = schedule.events.where((v) => v['id'] == e['id']).firstOrNull;
+        if (cible == null) return;
+        duree == null ? cible.remove('duree') : cible['duree'] = duree;
+        cible['at'] = nowMs();
+        _saveSchedule();
+      }
+      appliquer(minutes);
+      retour = () => appliquer(avant as int?);
+    }
+    final annuler = [for (final y in lignes) if (heures.containsKey(y.cle)) placer(y,d,heures[y.cle]!)];
+    return () {
+      for (final f in annuler.reversed) { f?.call(); }
+      retour();
+    };
+  }
+
   VoidCallback decalerA(DateTime d, int debut) {
     final l = journee(d), heures = decaler(l, debut);
     final retours = [for (final x in l) if (heures[x.cle] != null) placer(x, d, heures[x.cle]!)];
@@ -1258,7 +1309,7 @@ class Store extends ChangeNotifier {
     final now = DateTime.now();
     // Le To do, dont le widget ne garde que les priorités choisies dans ses réglages.
     final todo = [
-      for (final t in todayTasks()) if (stays(t) && t.meta['apercuIdees'] != true) t
+      for (final t in todayTasks()) if (Store.dansTodo(t, DateTime.now()) && t.meta['apercuIdees'] != true) t
     ].take(40).toList();
     final noms = nomsWidget(todo, now, tasks);
     /// L'étape en cours d'une vidéo, ou le compte du jour : « 1/15 », « 2/4 ».

@@ -611,7 +611,7 @@ class _ToDo extends StatelessWidget {
         const fold = 'plie-todo'; // présent : la boîte est refermée
         final open = !store.openSections.contains(fold);
         final later = [
-          for (final t in store.todayTasks()) if (Store.stays(t) && t.meta['apercuIdees'] != true) t
+          for (final t in store.todayTasks()) if (Store.dansTodo(t, DateTime.now()) && t.meta['apercuIdees'] != true) t
         ];
         final shown = [for (final t in later) if (store.shownPrios.contains(t.prio)) t];
         // Rien à montrer, mais des tâches cachées par le filtre : on le dit.

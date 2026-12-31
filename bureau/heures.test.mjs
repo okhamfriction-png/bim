@@ -178,3 +178,24 @@ test('entre deux appareils, le dernier déplacement gagne ; une date jamais touc
   const { schedule: s } = S.merge(la);
   assert.deepEqual([s.events.map((e) => e.start), s.moves[0].toStart], [[660, 720], 900]);
 });
+
+test('étirer aujourd’hui pousse la chaîne, absorbe le trou et permet d’annuler', () => {
+  pose([revient('A',{heure:540}),revient('B',{heure:600}),revient('C',{heure:660}),revient('D',{heure:840})]);
+  const undo = S.etirer(de('A'),now,120);
+  assert.deepEqual([de('A').duree,de('B').debut,de('C').debut,de('D').debut],[120,660,720,840]);
+  assert.equal(S.app.doc.tasks[0].meta.duree,undefined);
+  undo();
+  assert.deepEqual([de('A').duree,de('B').debut,de('C').debut],[60,600,660]);
+});
+test('une tâche réservée disparaît jusqu’au lendemain, une tâche terminée ne revient pas', () => {
+  const t = simple('Dossier');
+  const avant=S.app.now;
+  try {
+    t.pickedOn=auj;
+    assert.equal(S.dansTodo(t),false);
+    S.app.now = new Date(now.getFullYear(),now.getMonth(),now.getDate()+1).getTime();
+    assert.equal(S.dansTodo(t),true);
+    t.status='done';
+    assert.equal(S.dansTodo(t),false);
+  } finally { S.app.now=avant; }
+});

@@ -594,6 +594,7 @@ export const pickedToday = (t) => t.pickedOn === ymd(new Date(app.now));
 /** Today ou To do ? Today : ce qui revient ce jour-là, un appel, ce qui arrive à échéance, et ce
  *  qu'il a mis lui-même dans sa journée. To do : tout le reste, à faire à terme. Une tâche mise
  *  dans la journée et pas faite retourne d'elle-même dans To do le lendemain. */
+export const dansTodo = t => isOpen(t) && stays(t) && (!t.pickedOn || t.pickedOn < ymd(new Date(app.now)));
 export const stays = (t) => !repeats(t) && !t.call && !pickedToday(t) && !pressing(t);
 
 /** Le prochain jour où une tâche qui revient est attendue, aujourd'hui compris si elle n'est pas

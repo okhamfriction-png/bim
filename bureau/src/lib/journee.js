@@ -5,7 +5,7 @@ import {
   touch, addLine, remove, moveBlock, changeEvent, putOn,
 } from './store.svelte.js';
 import { googleOn } from './google.svelte.js';
-import { composerJour, decaler, compteCommeTravail, heuresDe } from './heures.js';
+import { cascade, composerJour, decaler, compteCommeTravail, heuresDe } from './heures.js';
 
 /** Tout ce que porte un jour : ses tâches à leur heure, et ce que l'agenda y ajoute. `garder` : l'id d'une tâche qui
  *  reste montrée même retirée du jour, ses réglages sont ouverts. */
@@ -54,9 +54,11 @@ export function poserLe(t, d, heure) {
   };
 }
 /** Combien de temps elle prend, et si elle compte dans les huit heures de travail. */
-export function reglerDuree(t, duree, travail) {
+export function reglerDuree(t, duree, travail, d) {
   const { travail: _, ...meta } = t.meta ?? {};
-  t.meta = { ...meta, duree };
+  t.meta = meta.durees?.[ymd(d)] != null
+    ? { ...meta, durees: { ...meta.durees, [ymd(d)]: duree } }
+    : { ...meta, duree };
   // Ce qu'elle serait d'elle-même ne s'écrit pas.
   if (compteCommeTravail(t) !== travail) t.meta = { ...t.meta, travail };
   touch(t);
@@ -108,4 +110,33 @@ export function cocherLigne(l) {
   t.doneAt = Date.now();
   touch(t);
   return () => remove(t);
+}
+
+export function etirer(x, d, minutes) {
+  const lignes = journee(d);
+  const actuel = lignes.find(y => y.cle === x.cle);
+  if (!actuel || actuel.debut !== x.debut || actuel.duree !== x.duree || x.duree === minutes) return null;
+  const heures = cascade(lignes, actuel, minutes);
+  if (!heures) return null;
+  let retour;
+  if (actuel.tache) {
+    const t = actuel.tache, avant = t.meta?.durees;
+    t.meta = {...t.meta, durees: {...avant, [ymd(d)]: minutes}};
+    touch(t);
+    retour = () => {
+      const {durees, ...reste} = t.meta;
+      t.meta = avant ? {...reste, durees: avant} : reste;
+      touch(t);
+    };
+  } else if (actuel.bloc) {
+    const {id, orig, start, end} = actuel.bloc;
+    moveBlock(id, orig, ymd(d), start, minutes);
+    retour = () => moveBlock(id, orig, ymd(d), start, end - start);
+  } else {
+    const {id, duree} = actuel.fiche;
+    changeEvent(id, {duree: minutes});
+    retour = () => changeEvent(id, {duree});
+  }
+  const annuler = lignes.filter(y => heures.has(y.cle)).map(y => placer(y,d,heures.get(y.cle)));
+  return () => { annuler.reverse().forEach(fn => fn?.()); retour(); };
 }

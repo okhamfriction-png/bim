@@ -11,9 +11,9 @@
   import { app, saveUi, hm, repeats, repeatSay, toggleReminder, removeReminder, changeEvent } from './store.svelte.js';
   import { refusals, hush, colorOf } from './google.svelte.js';
   import { lookColor, reminderLook, telUrl } from './types.js';
-  import { placee, finDe, premiereDe, seCoche } from './heures.js';
+  import { etirable, dur, placee, finDe, premiereDe, seCoche } from './heures.js';
   import Nom from './Nom.svelte';
-  import { journee, placer, cocherLigne } from './journee.js';
+  import { etirer, journee, placer, cocherLigne } from './journee.js';
   // tache : la ligne d'une tâche, celle du To do, avec son heure devant. ouvrir : la fiche d'un bloc, d'un événement
   // ou d'un rappel. garder : la tâche dont les réglages sont ouverts ne s'en va pas.
   let { tache, garder = null, said, ouvrir, ajouter, idees, historique } = $props();
@@ -26,7 +26,7 @@
   const reste = $derived(toutes.filter((x) => !x.faite));
   const placees = $derived(reste.filter(placee));
   // Les heures où il n'y a rien, d'ici à ce soir : de quoi voir où poser une tâche.
-  const libres = $derived(Array.from({ length: 24 }, (_, h) => h).filter((h) => h >= Math.max(now.getHours(), 7) && h <= DERNIER_LIBRE
+  const libres = $derived(!prise ? [] : Array.from({ length: 24 }, (_, h) => h).filter((h) => h >= Math.max(now.getHours(), 7) && h <= DERNIER_LIBRE
     && !toutes.some((x) => placee(x) && !(x.faite && x.debut >= h * 60)
       && (Math.floor(x.debut / 60) === h || (x.debut < (h + 1) * 60 && finDe(x) > h * 60)))));
   const suite = $derived([...placees.map((x) => ({ h: x.debut, x, k: x.cle })), ...libres.map((h) => ({ h: h * 60, x: null, k: `libre-${h}` }))]
@@ -81,6 +81,29 @@
   /** Le rang visé : le dernier qui commence avant l'heure visée. */
   const vise = $derived(prise && cible != null ? suite.filter((r) => r.h <= cible).at(-1)?.k : null);
 
+  let taille = $state(null);
+  function saisir(e,x) {
+    e.stopPropagation();
+    if (prise || e.button || !e.isPrimary) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    taille = {x, y:e.clientY, id:e.pointerId, minutes:x.duree};
+  }
+  function allonger(e) {
+    if (taille?.id === e.pointerId)
+      taille.minutes = Math.max(15, taille.x.duree + 15 * Math.round((e.clientY - taille.y)/14));
+  }
+  function appliquer(x,n) {
+    if (n === x.duree) return;
+    const undo = etirer(x,now,n);
+    if (undo) said(x.nom + ' · ' + dur(n),undo);
+    else said('Durée impossible. Vérifie les rendez-vous et la fin de journée.');
+  }
+  function poser(e) {
+    if (taille?.id !== e.pointerId) return;
+    const {x,minutes} = taille;
+    taille = null;
+    appliquer(x,minutes);
+  }
   function appui(e, x) {
     if (e.button || !e.isPrimary || e.target.closest('input, a, .body') || ['google', 'repere'].includes(x.sorte) || x.debut === -1 || x.debut === -2) return;
     const el = e.currentTarget;
@@ -148,10 +171,11 @@
 </script>
 
 <svelte:window onpointermove={bouge} onpointerup={(e) => depart?.id === e.pointerId && lacher()} onpointercancel={(e) => depart?.id === e.pointerId && lacher(false)}
-  onkeydown={(e) => e.key === 'Escape' && prise && lacher(false)}
+  onkeydown={(e) => {if(e.key === 'Escape'){taille = null; if(prise) lacher(false);}}}
   onclickcapture={(e) => laisse && (e.preventDefault(), e.stopPropagation())} />
 
 {#snippet heure(x)}
+  <div class="cadran">
   <button class="h" onclick={() => regler(x)} title={placee(x) ? "Changer l'heure" : x.debut === null ? "Choisir l'heure" : null}
     aria-label={placee(x) ? `${hm(x.debut)}, changer l'heure` : "Choisir l'heure"}>
     {#if x.debut === null}<span class="ou"><Icone k="more_time" /></span>
@@ -159,6 +183,16 @@
     {:else if x.debut === -2}<small class="red">Retard</small>
     {:else}<b class:passe={finDe(x) <= m && x.debut < m}>{h2(x.debut)}</b>{/if}
   </button>
+  {#if etirable(x)}
+    <button class="tirer" title="Glisser pour ajuster la durée" aria-label={'Durée de ' + x.nom}
+      onpointerdown={(e)=>saisir(e,x)} onpointermove={allonger} onpointerup={poser}
+      onlostpointercapture={()=>taille=null} onpointercancel={()=>taille=null}
+      onclick={(e)=>{e.stopPropagation(); if(!e.detail) regler(x);}}
+      onkeydown={(e)=>{if(['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault(); appliquer(x,Math.max(15,x.duree+(e.key==='ArrowDown'?15:-15)));}}}>
+      {taille?.x.cle===x.cle ? dur(taille.minutes) : '═'}
+    </button>
+  {/if}
+  </div>
 {/snippet}
 
 {#snippet uneLigne(x)}
@@ -222,6 +256,10 @@
 {#if decale}<Decaler jour={now} close={() => (decale = false)} {said} />{/if}
 
 <style>
+  .cadran { flex:none; width:56px; }
+  .tirer { display:block; width:100%; min-height:32px; touch-action:none; user-select:none; cursor:ns-resize; font-weight:800; font-size:13px; color:var(--sub); border-radius:8px; }
+  .tirer:hover,.tirer:active { background:var(--soft); color:var(--accent); }
+
   .card { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--card); flex: none; padding: 10px 10px 13px 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, .04); }
   .glisse { cursor: grabbing; user-select: none; }
   .glisse * { cursor: grabbing; }

@@ -146,7 +146,7 @@ export function composerJour(d, { agenda, restent, faites = [], retirees = [], g
 
   const tache = (t, faite) => {
     const dit = dites.get(t.id);
-    const long = dureeDe(t) ?? dit?.duree ?? (t.call ? 30 : 60);
+    const long = t.meta?.durees?.[jour] ?? dureeDe(t) ?? dit?.duree ?? (t.call ? 30 : 60);
     let debut = heureLe(t, d) ?? dit?.debut ?? null;
     // Faite sans avoir eu d'heure : celle où elle a été cochée.
     if (debut == null && faite && !repeats(t) && t.doneAt) {
@@ -291,4 +291,23 @@ export function retraits(l) {
     out.push([x, n]);
   }
   return out;
+}
+
+export const etirable = x => placee(x) && !x.faite && !x.fixe && x.duree > 0 && ['tache','date','bloc'].includes(x.sorte);
+export function cascade(lignes, x, minutes) {
+  if (!etirable(x) || minutes < 15 || x.debut + minutes > 1440) return null;
+  const heures = new Map();
+  if (minutes <= x.duree) return heures;
+  const fixes = lignes.filter(y => placee(y) && !y.faite && y.fixe && y.duree > 0);
+  let fin = x.debut + minutes;
+  if (fixes.some(y => y.debut < fin && finDe(y) > finDe(x))) return null;
+  for (const y of lignes.slice(lignes.findIndex(y => y.cle === x.cle) + 1)) {
+    if (!etirable(y)) continue;
+    if (y.debut >= fin) break;
+    for (const f of fixes) if (fin < finDe(f) && fin + y.duree > f.debut) fin = finDe(f);
+    heures.set(y.cle, fin);
+    fin += y.duree;
+    if (fin > 1440) return null;
+  }
+  return heures;
 }

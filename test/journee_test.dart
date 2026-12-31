@@ -57,6 +57,34 @@ void main() {
   /// La ligne de Today (« À venir » montre les mêmes tâches demain).
   Finder ligne(String nom) => find.text(nom).first;
 
+  ecran('poignée de durée, décalage et annulation', (tester) async {
+    final a = revient('A',540), b = revient('B',600);
+    await montrer(tester,[a,b]);
+    expect(find.bySemanticsLabel(RegExp('libre, ajouter une tâche')), findsNothing);
+    await tester.drag(find.byIcon(Icons.drag_handle_rounded).first, const Offset(0,56));
+    await tester.pumpAndSettle();
+    expect(store.journee().first.duree,120);
+    expect(b.heures[today],660);
+    expect(a.duree,60);
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    expect(store.journee().first.duree,60);
+    expect(b.heures,isEmpty);
+  });
+
+  test('To do attend minuit, puis ne reprend que les tâches ouvertes', () {
+    final t = Task(title: 'Dossier', domain: 'Personnel', pickedOn: today);
+    final demain = DateTime(now.year,now.month,now.day+1);
+    expect(Store.dansTodo(t,DateTime(now.year,now.month,now.day,23,59)),isFalse);
+    expect(Store.dansTodo(t,demain),isTrue);
+    t.pickedOn = ymd(demain);
+    expect(Store.dansTodo(t,now),isFalse);
+    t.pickedOn = today;
+    t.status = 'done';
+    expect(Store.dansTodo(t,demain),isFalse);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   ecran('une ligne dit son heure de début, et sa durée en italique près du nom, jamais son heure de fin', (tester) async {
     await montrer(tester, [revient('Montage', 9 * 60, duree: 90), revient('Sans heure', null)]);
     Finder dans(String mot) => find.descendant(of: find.byType(TaskLine), matching: find.text(mot));

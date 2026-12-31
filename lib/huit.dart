@@ -452,7 +452,7 @@ Future<void> reglerHeure(BuildContext context, Ligne x, DateTime jour) async {
   final r = await sheet<Reglage>(context, HeureSheet(x, jour));
   if (r == null) return;
   final t = x.tache;
-  if (t != null && (r.duree != x.duree || r.travail != x.travail)) store.reglerDuree(t, r.duree, r.travail);
+  if (t != null && (r.duree != x.duree || r.travail != x.travail)) store.reglerDuree(t, r.duree, r.travail, jour);
   if (x.sorte == Sorte.date && (r.duree != x.duree || r.travail != x.travail)) {
     store.reglerDate(x.fiche!, duree: r.duree, travail: r.travail);
   }
@@ -467,7 +467,7 @@ Future<void> reglerHeure(BuildContext context, Ligne x, DateTime jour) async {
 Future<bool> poserAvecHeure(BuildContext context, Task t, DateTime jour) async {
   final r = await sheet<Reglage>(context, HeureSheet(aPlacer(t, jour), jour));
   if (r == null) return false;
-  if (r.duree != (t.duree ?? (t.call ? 30 : 60)) || r.travail != t.travail) store.reglerDuree(t, r.duree, r.travail);
+  if (r.duree != (t.duree ?? (t.call ? 30 : 60)) || r.travail != t.travail) store.reglerDuree(t, r.duree, r.travail, jour);
   store.poserLe(t, jour, heure: r.heure);
   return true;
 }

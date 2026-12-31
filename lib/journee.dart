@@ -183,7 +183,7 @@ class _JourneeState extends State<Journee> {
         // Ce qui est coché s'en va : on le retrouve dans l'historique.
         final reste = [for (final x in toutes) if (!x.faite) x];
         final placees = [for (final x in reste) if (x.placee) x];
-        final libres = _libres(toutes, now.hour);
+        final libres = prise == null ? const <int>[] : _libres(toutes, now.hour);
         final suite = <(int, Ligne?)>[
           for (final x in placees) (x.debut!, x),
           for (final h in libres) (h * 60, null),
@@ -288,7 +288,10 @@ class _JourneeState extends State<Journee> {
     final tenue = prise?.cle == x.cle;
     final visee = prise != null && !tenue && x.placee && _vise(x.cle, x.debut!);
     final passe = x.placee && x.fin <= m && x.debut! < m;
-    final heure = _Heure(x, enCours: enCours, passe: passe, onTap: () => reglerLigne(context, x, DateTime.now()));
+    final cadran = _Heure(x, enCours: enCours, passe: passe, onTap: () => reglerLigne(context, x, DateTime.now()));
+    final heure = etirable(x)
+        ? Column(mainAxisSize: MainAxisSize.min, children: [cadran, _Poignee(x)])
+        : cadran;
     return GestureDetector(
       key: cle(x.cle),
       onLongPressStart: (d) => prendre(x, d),
@@ -550,6 +553,69 @@ class _Ombre extends StatelessWidget {
             ]),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _Poignee extends StatefulWidget {
+  final Ligne x;
+  const _Poignee(this.x);
+  @override
+  State<_Poignee> createState() => _PoigneeState();
+}
+
+class _PoigneeState extends State<_Poignee> {
+  double origine = 0;
+  Ligne? prise;
+  int? minutes;
+  DateTime jour = DateTime.now();
+
+  void appliquer(int n) {
+    final x = prise ?? widget.x;
+    if (n == x.duree || ymd(jour) != ymd(DateTime.now())) return;
+    final undo = store.etirer(x, jour, n);
+    final messager = ScaffoldMessenger.of(context);
+    if (undo == null) {
+      messager.showSnackBar(const SnackBar(content: Text('Durée impossible. Vérifie les rendez-vous et la fin de journée.')));
+    } else {
+      sayUndo(messager, '${x.nom} · ${dur(n)}', undo);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final x = widget.x, n = minutes;
+    final couleur = Pal.of(context).accent;
+    return Semantics(
+      label: 'Durée de ${x.nom}', value: dur(n ?? x.duree),
+      increasedValue: dur(x.duree + 15), decreasedValue: dur(max(15, x.duree - 15)),
+      onIncrease: () => appliquer(x.duree + 15),
+      onDecrease: x.duree > 15 ? () => appliquer(max(15,x.duree - 15)) : null,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onLongPress: () {},
+        onVerticalDragDown: (d) => origine = d.globalPosition.dy,
+        onVerticalDragStart: (_) {
+          jour = DateTime.now();
+          setState(() { prise = x; minutes = x.duree; });
+        },
+        onVerticalDragUpdate: (d) {
+          if (prise == null) return;
+          final valeur = max(15, prise!.duree + ((d.globalPosition.dy - origine) / 14).round() * 15);
+          if (valeur != minutes) {
+            HapticFeedback.selectionClick();
+            setState(() => minutes = valeur);
+          }
+        },
+        onVerticalDragEnd: (_) {
+          if (minutes != null) appliquer(minutes!);
+          setState(() { prise = null; minutes = null; });
+        },
+        onVerticalDragCancel: () => setState(() { prise = null; minutes = null; }),
+        child: SizedBox(width: 54, height: 32, child: Center(child: n == null
+            ? Icon(Icons.drag_handle_rounded, size: 22, color: Pal.of(context).sub)
+            : FittedBox(child: Text(dur(n),style: TextStyle(color: couleur, fontWeight: FontWeight.w800))))),
       ),
     );
   }
