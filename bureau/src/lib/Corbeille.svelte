@@ -1,9 +1,11 @@
 <script>
-  // La corbeille, à droite d'une tâche ouverte : pas aujourd'hui, ou plus du tout. Deux gestes plutôt
-  // qu'un : refermer la tâche d'un clic au même endroit ne doit rien supprimer. Comme TaskBin (lib/tout.dart).
+  // La corbeille : à droite d'une tâche ouverte (`t`), ou dans la fiche d'une ligne de la journée (`choix`, journee.js).
+  // Deux gestes plutôt qu'un : un clic au mauvais endroit ne doit rien supprimer. Comme lib/corbeille.dart.
   import Icone from './Icone.svelte';
-  import { repeats, canSkip, skipToday, remove, putBack } from './store.svelte.js';
-  let { t, said = null } = $props();
+  import { app } from './store.svelte.js';
+  import { departsTache } from './journee.js';
+  let { t = null, choix = null, nom = t?.title, avant = null, said = null } = $props(); // avant : refermer la fiche
+  const liste = $derived(choix ?? departsTache(t, new Date(app.now)));
   let menu = $state(), button = $state();
   let at = $state({ top: 0, right: 0 });
   // Au-dessus de tout, calé sous la corbeille : la boîte ne le coupe pas. Échap ou un clic à côté le referme.
@@ -13,25 +15,19 @@
     at = { top: Math.min(r.bottom + 4, innerHeight - 110), right: document.documentElement.clientWidth - r.right };
   }
   // La ligne s'en va avec ce composant : tout est lu avant.
-  function drop() {
-    const task = t, say = said;
+  function partir(c) {
+    const say = said, ferme = avant;
     menu.hidePopover();
-    remove(task);
-    say?.(`Supprimée : ${task.title}`, () => putBack(task));
-  }
-  function skip() {
-    const task = t, say = said;
-    menu.hidePopover();
-    say?.(`Pas aujourd'hui : ${task.title}`, skipToday(task));
+    ferme?.();
+    say?.(c.dit, c.faire());
   }
 </script>
 
 <svelte:window onscrollcapture={() => menu?.matches(':popover-open') && menu.hidePopover()} />
 
-<button bind:this={button} class="bin" onclick={() => menu.togglePopover()} title="Supprimer" aria-label="Supprimer {t.title}"><Icone k="delete" /></button>
+<button type="button" bind:this={button} class="bin" onclick={() => menu.togglePopover()} title="Supprimer" aria-label="Supprimer {nom}"><Icone k="delete" /></button>
 <div bind:this={menu} class="menu" popover="auto" onbeforetoggle={place} style="top: {at.top}px; right: {at.right}px">
-  {#if canSkip(t)}<button onclick={skip}><Icone k="event_busy" /> Pas aujourd'hui</button>{/if}
-  <button class="gone" onclick={drop}><Icone k="delete" /> {repeats(t) ? 'Supprimer pour de bon' : 'Supprimer'}</button>
+  {#each liste as c (c.label)}<button type="button" class:gone={c.rouge} onclick={() => partir(c)}><Icone k={c.icon} /> {c.label}</button>{/each}
 </div>
 
 <style>

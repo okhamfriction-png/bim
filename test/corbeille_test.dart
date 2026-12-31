@@ -1,6 +1,7 @@
 // La corbeille d'une tâche ouverte : pas aujourd'hui, ou plus du tout.
 import 'dart:io';
 
+import 'package:bim/corbeille.dart';
 import 'package:bim/models.dart';
 import 'package:bim/store.dart';
 import 'package:bim/themes.dart';

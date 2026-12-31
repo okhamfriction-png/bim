@@ -2,10 +2,11 @@
 // l'agenda. Le calcul est dans heures.js. Comme lib/store.dart (« La journée, heure par heure »).
 import {
   app, ymd, addDays, dateOf, repeats, isDone, skippedOn, todayTasks, plannedOn, stays, remindersNow, remindersOn, dayItems,
-  dueOn, touch, addLine, remove, moveBlock, changeEvent, putOn,
+  dueOn, touch, addLine, remove, putBack, canSkip, dropDay, deadlineOf, removeReminder, moveBlock, changeEvent, putOn,
 } from './store.svelte.js';
 import { googleOn } from './google.svelte.js';
-import { aPlacer, cascade, composerJour, decaler, compteCommeTravail, heuresDe, placee, poser } from './heures.js';
+import { aPlacer, cascade, composerJour, decaler, compteCommeTravail, heuresDe, nomEtDetail, placee, poser } from './heures.js';
+import { sansAccents } from './types.js';
 import { setThemes } from './themes.js';
 
 /** Tout ce que porte un jour : ses tâches à leur heure, et ce que l'agenda y ajoute. `garder` : l'id d'une tâche qui
@@ -175,6 +176,50 @@ export function cocherLigne(l) {
   t.doneAt = Date.now();
   touch(t);
   return () => remove(t);
+}
+
+// ---- La corbeille ----
+/** Cette date et celles du même nom qui la suivent (« Réveil », jour après jour). */
+export function datesPareilles(e) {
+  const nom = (x) => sansAccents(nomEtDetail(x.label)[0]);
+  return (app.doc.schedule?.events ?? []).filter((x) => x.tag !== true && x.rappel !== true && x.retire !== true && x.date >= e.date && nom(x) === nom(e));
+}
+/** Retire des dates de l'agenda. Elles y restent écrites, marquées : effacées, elles reviendraient d'un autre
+ *  appareil, et ce qui avait son heure chez elles la perdrait. Rend de quoi revenir en arrière. */
+export function retirerDates(l) {
+  const ids = l.map((e) => e.id);
+  ids.forEach((id) => changeEvent(id, { retire: true }));
+  return () => ids.forEach((id) => changeEvent(id, { retire: undefined }));
+}
+const pas = (d) => (ymd(d) === ymd(new Date(app.now)) ? "Pas aujourd'hui" : 'Pas ce jour-là');
+/** Ce qu'on peut faire partir d'une tâche, ce jour-là : [{ icon, label, rouge, dit, faire }]. `faire` rend de quoi
+ *  revenir en arrière. Comme lib/corbeille.dart. */
+export function departsTache(t, d) {
+  const jour = ymd(d);
+  const saute = jour === ymd(new Date(app.now)) ? canSkip(t) : repeats(t) || t.pickedOn === jour || deadlineOf(t) === jour;
+  return [
+    ...(saute ? [{ icon: 'event_busy', label: pas(d), rouge: false, dit: `${pas(d)} : ${t.title}`, faire: () => dropDay(t, d) }] : []),
+    { icon: 'delete', label: repeats(t) ? 'Supprimer pour de bon' : 'Supprimer', rouge: true, dit: `Supprimée : ${t.title}`,
+      faire: () => { remove(t); return () => putBack(t); } },
+  ];
+}
+/** La même chose pour une ligne de la journée. Une date qui en a d'autres du même nom devant elle part seule ou avec
+ *  elles. Un bloc et un événement Google ont leur corbeille dans leur fiche ; ce qui est fait est dans l'historique. */
+export function departsLigne(x, d) {
+  if (x.faite) return [];
+  if (x.sorte === 'tache') return departsTache(x.tache, d);
+  if (x.sorte === 'rappel') {
+    const { id, date, repeat } = x.fiche;
+    return [{ icon: 'delete', label: repeat ? 'Supprimer pour de bon' : 'Supprimer', rouge: true, dit: `Supprimé : ${x.nom}`,
+      faire: () => { removeReminder(x.fiche); return () => changeEvent(id, { deleted: undefined, date }); } }];
+  }
+  if (x.sorte !== 'date') return [];
+  const meme = datesPareilles(x.fiche);
+  return [
+    { icon: 'event_busy', label: pas(d), rouge: false, dit: `${pas(d)} : ${x.nom}`, faire: () => retirerDates([x.fiche]) },
+    ...(meme.length > 1 ? [{ icon: 'delete', label: `Les ${meme.length} « ${x.nom} » à venir`, rouge: true,
+      dit: `${meme.length} « ${x.nom} » retirés`, faire: () => retirerDates(meme) }] : []),
+  ];
 }
 
 /** Allonge ou raccourcit une ligne ; ce qui déborde pousse la suite. null si ça ne tient pas. */

@@ -46,6 +46,50 @@ test('un morceau avec son heure à lui place la tâche, et le reste de la ligne 
   assert.deepEqual(lire(l), ['7:00 Réveil 120', '7:30 📲 Story + prospects 30', '9:00 Point 60']);
   assert.equal(l[0].detail, 'départ 8 h');
 });
+test('retirée, la ligne s’en va ; l’heure écrite pour une autre lui reste, et rien d’autre ne bouge', () => {
+  const dates = [{ ...date(420, '☕ Réveil · 7 h 30 story et prospects · départ 8 h'), retire: true }, date(540, 'Point'),
+    { ...date(660, 'Trame courte'), retire: true }];
+  assert.deepEqual(lire(compose([revient('📲 Story + prospects'), revient('Trame YouTube')], { dates })),
+    ['? Trame YouTube 60', '7:30 📲 Story + prospects 30', '9:00 Point 120']);
+});
+test('la corbeille d’une date : ce jour-là, ou toutes celles du même nom à venir', () => {
+  const reveil = (d, suite) => ({ id: d, date: d, start: 420, label: `☕ Réveil · ${suite}` });
+  compose([], { dates: [reveil('2027-03-01', 'départ 8 h'), reveil('2027-03-02', 'départ 8 h'), reveil('2027-03-03', 'départ 8 h 15'),
+    reveil('2027-03-05', 'départ après la dépose'), { id: 'p', date: '2027-03-02', start: 540, label: 'Point' }] });
+  const noms = () => S.journee(jour).map((x) => x.nom);
+  const partis = () => S.app.doc.schedule.events.filter((e) => e.retire).map((e) => e.id);
+  const [x, point] = S.journee(jour);
+  assert.deepEqual(S.departsLigne(point, jour).map((c) => c.label), ['Pas ce jour-là']);
+  const [un, tous] = S.departsLigne(x, jour);
+  assert.deepEqual([un.label, tous.label], ['Pas ce jour-là', 'Les 3 « Réveil » à venir']);
+  const retour = un.faire();
+  assert.deepEqual([noms(), partis()], [['Point'], ['2027-03-02']]);
+  retour();
+  assert.deepEqual([noms(), partis()], [['Réveil', 'Point'], []]);
+  const tout = tous.faire();
+  assert.deepEqual(partis(), ['2027-03-02', '2027-03-03', '2027-03-05']);
+  // La copie du dépôt, plus ancienne, ne les ramène pas.
+  const depot = JSON.parse(JSON.stringify(S.app.doc));
+  depot.schedule.events.forEach((e) => { delete e.retire; delete e.at; });
+  S.merge(depot);
+  assert.deepEqual(noms(), ['Point']);
+  tout();
+  assert.deepEqual(partis(), []);
+});
+test('la corbeille d’une tâche ou d’un rappel, dans sa fiche ; rien pour ce qui est fait', () => {
+  const t = revient('Maxime'), pose = simple('Virement', { pickedOn: '2027-03-02' });
+  S.app.doc = { version: 2, tasks: [t, pose], schedule: { blocks: [], since: 0,
+    events: [{ id: 'r', date: '2027-03-02', start: 600, label: 'Appeler', rappel: true, done: false }] } };
+  const de = (nom) => S.departsLigne(S.journee(jour).find((x) => x.nom === nom), jour);
+  assert.deepEqual(de('Maxime').map((c) => c.label), ['Pas ce jour-là', 'Supprimer pour de bon']);
+  assert.deepEqual(de('Virement').map((c) => c.label), ['Pas ce jour-là', 'Supprimer']);
+  const noms = () => S.journee(jour).map((x) => x.nom).sort();
+  const retour = de('Appeler')[0].faire();
+  assert.deepEqual(noms(), ['Maxime', 'Virement']);
+  retour();
+  assert.deepEqual(noms(), ['Appeler', 'Maxime', 'Virement']);
+  assert.deepEqual(S.departsLigne({ ...S.journee(jour)[0], faite: true }, jour), []);
+});
 test('le premier mot suffit à une tâche qui revient, pas à une tâche simple', () => {
   const dates = [date(660, '✍️ Trame courte · près de chez toi')];
   assert.deepEqual(lire(compose([revient('✍️ Trame YouTube')], { dates })), ['11:00 ✍️ Trame YouTube 60']);

@@ -127,6 +127,8 @@ export function composerJour(d, { agenda, restent, faites = [], retirees = [], g
         const n = nommee(x.label, t, large);
         if (!n) continue;
         const [place, heure] = n;
+        // Retirée, elle ne garde que l'heure écrite pour une autre : « 7 h 30 story » reste à 7 h 30.
+        if (x.fiche?.retire && heure == null) continue;
         placees.add(t.id);
         if (heure != null) {
           x.heuresPrises = true;
@@ -171,7 +173,7 @@ export function composerJour(d, { agenda, restent, faites = [], retirees = [], g
   return [
     ...restent.map((t) => tache(t, false)),
     ...faites.map((t) => tache(t, true)),
-    ...brut.filter((x) => !x.prises.length).map(agendaDit),
+    ...brut.filter((x) => !x.prises.length && !x.fiche?.retire).map(agendaDit),
     ...google.map(evenement),
     ...agenda.filter((x) => x.type === 'repere').map((x) => ligne('repere', `h:${x.id}`, sansEmoji(x.label), x.start, 0,
       { bloc: x, fixe: true, sujet: guessLook(x.label) ?? 'famille' })),

@@ -190,7 +190,7 @@ List<Ligne> composerJour(
     for (final o in agenda.occs(d))
       _Brut('b:${o.key}', agenda.labelOf(o), o.start, o.moved && o.origDate == jour ? o.block.start : o.start,
           duree: o.end - o.start, bloc: o),
-    for (final e in agenda.eventsOn(d))
+    for (final e in agenda.datesOn(d))
       _Brut('e:${e['id']}', '${e['label']}', (e['start'] as num).toInt(),
           ((e['start0'] ?? e['start']) as num).toInt(), duree: (e['duree'] as num?)?.toInt(), date: e),
   ]..sort((a, b) => a.origine.compareTo(b.origine));
@@ -213,6 +213,8 @@ List<Ligne> composerJour(
         final n = _nommee(x.nom, t, large: large);
         if (n == null) continue;
         final (place, heure) = n;
+        // Retirée, elle ne garde que l'heure écrite pour une autre : « 7 h 30 story » reste à 7 h 30.
+        if (x.retiree && heure == null) continue;
         placees.add(t.id);
         if (heure != null) {
           x.heuresPrises = true;
@@ -277,7 +279,7 @@ List<Ligne> composerJour(
     for (final t in restent) tache(t, false),
     for (final t in faites) tache(t, true),
     for (final x in brut)
-      if (!prises.containsKey(x)) ligne(x),
+      if (!prises.containsKey(x) && !x.retiree) ligne(x),
     for (final e in google) evenement(e),
     for (final b in agenda.hints(d))
       Ligne(Sorte.repere, 'h:${b.id}', sansEmoji(b.label), b.start, 0,
@@ -307,6 +309,7 @@ class _Brut {
   final Occ? bloc;
   final Map<String, dynamic>? date;
   bool heuresPrises = false; // une tâche a pris son « 7 h 30 … »
+  bool get retiree => date?['retire'] == true;
   _Brut(this.cle, this.nom, this.debut, this.origine, {this.duree, this.bloc, this.date});
 }
 

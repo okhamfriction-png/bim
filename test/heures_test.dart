@@ -63,6 +63,16 @@ void main() {
       expect(l.first.detail, 'départ 8 h');
     });
 
+    test('retirée, la ligne s\'en va ; l\'heure écrite pour une autre lui reste, et rien d\'autre ne bouge', () {
+      final dates = [
+        date(420, '☕ Réveil · 7 h 30 story et prospects · départ 8 h', {'retire': true}),
+        date(540, 'Point'),
+        date(660, 'Trame courte', {'retire': true}),
+      ];
+      expect(lire(compose([revient('📲 Story + prospects'), revient('Trame YouTube')], dates: dates)),
+          ['? Trame YouTube 60', '7:30 📲 Story + prospects 30', '9:00 Point 120']);
+    });
+
     test('le premier mot suffit à une tâche qui revient, pas à une tâche simple', () {
       final dates = [date(660, '✍️ Trame courte · près de chez toi')];
       expect(lire(compose([revient('✍️ Trame YouTube')], dates: dates)), ['11:00 ✍️ Trame YouTube 60']);

@@ -126,7 +126,7 @@ class Agendas extends ChangeNotifier {
     final d = ymd(day);
     final ids = {for (final a in all) a['id']};
     final mine = {
-      for (final e in store.schedule.eventsOn(day))
+      for (final e in store.schedule.datesOn(day))
         _same('${e['label']}', e['start'] as num)
     };
     return [

@@ -5,9 +5,10 @@
   import { onMount, untrack } from 'svelte';
   import Pastille from './Pastille.svelte';
   import Heures from './Heures.svelte';
+  import Corbeille from './Corbeille.svelte';
   import { app, ymd, hm, repeats } from './store.svelte.js';
   import { heureLibre, heureProposee, heuresPrises, placee, dur, poser, ditMise, JOURNEE_PLEINE } from './heures.js';
-  import { journee, mettre, mettreLe, reglerDuree, reglerDate } from './journee.js';
+  import { departsLigne, journee, mettre, mettreLe, reglerDuree, reglerDate } from './journee.js';
   let { x, jour, pose = false, close, said = () => {}, fait = null } = $props(); // fait(mise) : après l'avoir posée, à la place du message
   // Tout est lu à l'ouverture : la ligne bouge avec ce qu'on choisit.
   const l = untrack(() => x), d = untrack(() => jour);
@@ -17,6 +18,7 @@
   let duree = $state(l.duree);
   let travail = $state(l.travail);
   const revient = !!l.tache && repeats(l.tache);
+  const departs = untrack(() => (pose ? [] : departsLigne(l, d)));
   // Sans heure à elle, ce qu'il choisit devient son habitude.
   let toujours = $state(revient && l.debut == null);
   const auj = ymd(d) === ymd(new Date(app.now));
@@ -44,6 +46,7 @@
   <form onsubmit={valider}>
     <header><Pastille k={l.sujet} size={34} />
       <div><h2>{l.nom}</h2><small>{auj ? "Aujourd'hui" : cap(long.format(d))}</small></div>
+      {#if departs.length}<Corbeille choix={departs} nom={l.nom} avant={close} {said} />{/if}
       <button type="button" class="x" aria-label="Fermer" onclick={close}>✕</button></header>
     <h3>À quelle heure</h3>
     <Heures bind:value={heure} prises={heuresPrises(la, l.cle)} />

@@ -57,6 +57,42 @@ void main() {
   /// La ligne de Today (« À venir » montre les mêmes tâches demain).
   Finder ligne(String nom) => find.text(nom).first;
 
+  for (final width in [340.0, 411.0]) {
+    ecran('la fiche d\'une date a sa corbeille : aujourd\'hui, ou toutes celles du même nom ($width px)', (tester) async {
+      final demain = ymd(DateTime(now.year, now.month, now.day + 1));
+      await montrer(tester, [revient('Montage', 600)], [
+        {'start': 420, 'label': '☕ Réveil · départ 8 h'},
+        {'id': 'demain', 'date': demain, 'start': 421, 'label': '☕ Réveil · départ 8 h 15'},
+        {'id': 'hier', 'date': '2026-01-02', 'start': 422, 'label': '☕ Réveil · départ 8 h 15'},
+      ]);
+      Future<void> choisir(String quoi) async {
+        await tester.tap(ligne('Réveil'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.descendant(of: find.byType(HeureSheet), matching: find.byTooltip('Supprimer')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(quoi));
+        await tester.pumpAndSettle();
+        expect(find.byType(HeureSheet), findsNothing);
+      }
+
+      List<String> noms(DateTime d) => [for (final x in store.journee(d)) x.nom];
+      Set<Object?> partis() => {for (final e in store.schedule.events) if (e['retire'] == true) e['id']};
+      await choisir('Pas aujourd\'hui');
+      expect(noms(now), ['Montage']);
+      expect(partis(), {'420'});
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+      expect(noms(now), contains('Réveil'));
+      await choisir('Les 2 « Réveil » à venir');
+      expect(partis(), {'420', 'demain'});
+      // La copie du dépôt, plus ancienne, ne les ramène pas.
+      store.mergeSchedule(Schedule(events: [
+        for (final e in store.schedule.events) {...e}..remove('retire')..remove('at'),
+      ]));
+      expect(partis(), {'420', 'demain'});
+    }, width: width);
+  }
+
   ecran('poignée de durée, décalage et annulation', (tester) async {
     final a = revient('A',540), b = revient('B',600);
     await montrer(tester,[a,b]);

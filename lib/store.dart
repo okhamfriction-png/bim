@@ -740,6 +740,36 @@ class Store extends ChangeNotifier {
     };
   }
 
+  /// Cette date et celles du même nom qui la suivent (« Réveil », jour après jour).
+  List<Map<String, dynamic>> datesPareilles(Map<String, dynamic> e) {
+    String nom(Map<String, dynamic> x) => sansAccents(nomEtDetail('${x['label']}').$1);
+    return [
+      for (final x in schedule.events)
+        if (x['tag'] != true &&
+            x['rappel'] != true &&
+            x['retire'] != true &&
+            '${x['date']}'.compareTo('${e['date']}') >= 0 &&
+            nom(x) == nom(e))
+          x
+    ];
+  }
+
+  /// Retire des dates de l'agenda. Elles y restent écrites, marquées : effacées, elles reviendraient d'un autre
+  /// appareil, et ce qui avait son heure chez elles la perdrait. Rend de quoi revenir en arrière.
+  VoidCallback retirerDates(List<Map<String, dynamic>> l) {
+    final ids = {for (final e in l) e['id']};
+    void marquer(bool retire) {
+      for (final x in schedule.events.where((x) => ids.contains(x['id']))) {
+        retire ? x['retire'] = true : x.remove('retire');
+        x['at'] = nowMs();
+      }
+      _saveSchedule();
+    }
+
+    marquer(true);
+    return () => marquer(false);
+  }
+
   /// Met une ligne à une heure ; ce qui s'y trouvait passe après (`poser`, heures.dart). `toujours` : son
   /// habitude, si elle revient ; d'office quand elle n'avait pas encore d'heure. L'habitude garde l'heure
   /// choisie, ce jour-là prend celle où il y a de la place. Null si rien n'a bougé.

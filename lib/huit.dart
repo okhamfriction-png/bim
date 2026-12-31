@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import 'avenir.dart' show shortDay;
 import 'blocs.dart';
+import 'corbeille.dart';
 import 'evenement.dart';
 import 'heures.dart';
 import 'models.dart';
@@ -369,11 +370,13 @@ Set<int> heuresPrises(List<Ligne> l, {String sauf = ''}) => {
 
 typedef Reglage = ({int heure, int duree, bool travail, bool toujours});
 
-/// À quelle heure, combien de temps, et si ça compte dans les huit heures.
+/// À quelle heure, combien de temps, et si ça compte dans les huit heures. `pose` : la tâche n'est pas encore dans
+/// ce jour, elle n'a pas à en partir.
 class HeureSheet extends StatefulWidget {
   final Ligne ligne;
   final DateTime jour;
-  const HeureSheet(this.ligne, this.jour, {super.key});
+  final bool pose;
+  const HeureSheet(this.ligne, this.jour, {this.pose = false, super.key});
   @override
   State<HeureSheet> createState() => _HeureSheetState();
 }
@@ -391,6 +394,7 @@ class _HeureSheetState extends State<HeureSheet> {
   // Sans heure à elle, ce qu'il choisit devient son habitude.
   late bool toujours = x.tache?.repeats == true && x.debut == null;
   bool get rappel => x.sorte == Sorte.rappel;
+  late final departs = widget.pose ? const <Depart>[] : departsLigne(x, widget.jour);
 
   @override
   Widget build(BuildContext context) {
@@ -412,6 +416,7 @@ class _HeureSheetState extends State<HeureSheet> {
             Text(auj ? 'Aujourd\'hui' : longDate(widget.jour), style: TextStyle(fontSize: 13.5, color: p.sub)),
           ]),
         ),
+        if (departs.isNotEmpty) Corbeille(departs, avant: () => Navigator.pop(context)),
         IconButton(tooltip: 'Fermer', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
       ]),
       titre('À quelle heure'),
@@ -477,7 +482,7 @@ String ditMise(Mise m, String nom, {String quand = '', bool toujours = false}) {
 
 /// Pose une tâche simple un jour, à l'heure qu'il choisit ; null s'il a refermé sans choisir.
 Future<Mise?> poserAvecHeure(BuildContext context, Task t, DateTime jour) async {
-  final r = await sheet<Reglage>(context, HeureSheet(aPlacer(t, jour), jour));
+  final r = await sheet<Reglage>(context, HeureSheet(aPlacer(t, jour), jour, pose: true));
   if (r == null) return null;
   final (jourAvant, heureAvant) = (t.pickedOn, t.heures[t.pickedOn]);
   final retour = r.duree != (t.duree ?? (t.call ? 30 : 60)) || r.travail != t.travail

@@ -825,7 +825,12 @@ class Schedule {
       blocks.where((b) => !b.fixed && _on(b, day)).toList()
         ..sort((a, b) => a.start.compareTo(b.start));
 
-  List<Map<String, dynamic>> eventsOn(DateTime day) => events
+  /// Les dates d'un jour ; une date retirée (`retire`) ne se montre plus.
+  List<Map<String, dynamic>> eventsOn(DateTime day) =>
+      datesOn(day).where((e) => e['retire'] != true).toList();
+
+  /// Les mêmes, avec celles qu'il a retirées.
+  List<Map<String, dynamic>> datesOn(DateTime day) => events
       .where((e) => e['date'] == ymd(day) && e['tag'] != true && e['rappel'] != true)
       .toList();
 

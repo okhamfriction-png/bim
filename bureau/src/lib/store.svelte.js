@@ -939,7 +939,8 @@ const on = (b, day) =>
   (b.week === '*' || b.week === weekOf(day)) && (b.days ?? []).includes(((day.getDay() + 6) % 7) + 1);
 
 /** Ce qu'il y a un jour donné : blocs fixes (déplacés ou raccourcis), dates ponctuelles, repères. `cle` les
- *  désigne ; `origine` est l'heure où l'agenda les avait mis, avant qu'il ne les déplace. */
+ *  désigne ; `origine` est l'heure où l'agenda les avait mis, avant qu'il ne les déplace. Une date retirée
+ *  (`fiche.retire`) y est encore : composerJour ne la montre pas. */
 export function dayItems(day) {
   const s = sched();
   const d = ymd(day);
