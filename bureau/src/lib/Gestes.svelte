@@ -16,7 +16,6 @@
   const planned = $derived(!repeats(t) && t.pickedOn > ymd(new Date(app.now)));
   let planning = $state(false);
   let theming = $state(null); // le jour dont on choisit l'heure et le thème
-  let leaving = $state(false); // elle quitte Today pour ce jour-là
   let hour = $state(null); // le jour où elle va, dont on choisit l'heure
   // La ligne change de boîte : on dit où elle est partie, avec de quoi revenir en arrière. Elle s'en va
   // avec ce composant, alors tout est lu avant.
@@ -28,9 +27,9 @@
   /** Dit où elle est partie. Elle s'en va avec ce composant, alors tout est lu en ouvrant. */
   const placed = (task, say, d) => (mise) =>
     say?.(ditMise(mise, task.title, { quand: ymd(d) === ymd(new Date(app.now)) ? '' : `${cap(short.format(d))}, ` }), mise.undo);
-  function choose(d, leave = false) {
+  // Un autre jour, par la flèche ou par le calendrier : encore à faire aujourd'hui, elle quitte Today.
+  function choose(d) {
     planning = false;
-    leaving = leave;
     repeats(t) ? (theming = d) : d ? (hour = d) : out();
   }
 </script>
@@ -42,7 +41,7 @@
       title={on ? 'Remettre dans To do' : 'Mettre dans Today'} aria-label={on ? 'Remettre dans To do' : 'Mettre dans Today'}><Icone k="wb_sunny" /></button>
   {/if}
   {#if leftToday(t)}
-    <button style="--c: #0ea5e9" onclick={() => choose(addDays(new Date(app.now), 1), true)} title="Passer à demain" aria-label="Passer à demain"><Icone k="arrow_forward" /></button>
+    <button style="--c: #0ea5e9" onclick={() => choose(addDays(new Date(app.now), 1))} title="Passer à demain" aria-label="Passer à demain"><Icone k="arrow_forward" /></button>
   {/if}
   {#if repeats(t) || moves}
     <button class:on={planned} style="--c: #8b5cf6; --on: #fff" onclick={() => (planning = true)} title="Prévoir un jour" aria-label="Prévoir un jour"><Icone k="calendar_month" /></button>
@@ -51,7 +50,7 @@
 </div>
 {#if planning}<Prevoir {t} {choose} close={() => (planning = false)} />{/if}
 {#if hour}<Heure x={aPlacer(t, hour)} jour={hour} pose close={() => (hour = null)} fait={placed(t, said, hour)} />{/if}
-{#if theming}<Theme {t} day={theming} quitte={leaving} fait={placed(t, said, theming)} close={() => (theming = null)} />{/if}
+{#if theming}<Theme {t} day={theming} quitte fait={placed(t, said, theming)} close={() => (theming = null)} />{/if}
 
 <style>
   .acts { display: flex; gap: 8px; }

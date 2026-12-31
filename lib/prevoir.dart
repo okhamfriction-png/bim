@@ -142,7 +142,7 @@ Future<void> mettreUnJour(BuildContext context, ScaffoldMessengerState says, Tas
 void _remettre(Task t, (String?, int?) avant) =>
     store.poserLe(t, avant.$1 == null ? null : dateOf(avant.$1!), heure: avant.$2);
 
-/// Choisit un jour dans le calendrier, et y pose la tâche.
+/// Choisit un jour dans le calendrier, et l'y déplace : encore à faire aujourd'hui, elle quitte Today.
 Future<void> prevoirJour(BuildContext context, Task t) async {
   HapticFeedback.selectionClick();
   final says = ScaffoldMessenger.of(context);
@@ -155,7 +155,7 @@ Future<void> prevoirJour(BuildContext context, Task t) async {
     store.poserLe(t, null);
     return sayUndo(says, 'To do : ${t.title}', () => _remettre(t, avant));
   }
-  if (ecran.mounted) await mettreUnJour(ecran, says, t, dateOf(jour));
+  if (ecran.mounted) await mettreUnJour(ecran, says, t, dateOf(jour), quitte: true);
 }
 
 /// Le calendrier : le reste du mois en cours, et le mois d'après. Rend le jour choisi (aaaa-mm-jj),

@@ -175,6 +175,9 @@ void main() {
     await tester.tap(find.byKey(ValueKey(ymd(finAvenir(now)))));
     await tester.pumpAndSettle();
     expect(find.byType(ThemeSheet), findsOneWidget);
+    // Le calendrier déplace. Pour garder aussi celle d'aujourd'hui, il le dit.
+    expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isTrue);
+    await tester.tap(find.byType(SwitchListTile));
     await tester.enterText(find.byType(TextField), 'Le courage');
     await tester.pumpAndSettle();
     await tester.tap(find.text('10 h'));
@@ -183,8 +186,30 @@ void main() {
     await tester.pumpAndSettle();
     final jour = finAvenir(now);
     expect((t.themeDit(jour), t.heureLe(jour), t.heure), ('Le courage', 600, null));
-    // Elle vient ce jour-là d'elle-même : la prévoir ne la retire pas d'aujourd'hui.
-    expect(t.skipped, isEmpty);
+    expect((t.skipped.isEmpty, t.dueOn(now)), (true, true));
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('déplacée par le calendrier, elle quitte Today, même déjà prévue ce jour-là', (tester) async {
+    final jour = plus(1);
+    final t = add('Défi social', meta: {
+      'repete': 'jours', 'jours': [now.weekday], 'depuis': ymd(plus(-3)),
+      'heures': {ymd(jour): 1080}, 'themes': {ymd(jour): ['Compliments']},
+    });
+    final avant = '${t.meta}';
+    await show(tester, t);
+    expect(store.journee().where((x) => x.tache == t), hasLength(1));
+    await tester.tap(find.byTooltip('Prévoir un jour'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey(ymd(jour))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mettre à 18 h'));
+    await tester.pumpAndSettle();
+    expect(store.journee().where((x) => x.tache == t), isEmpty);
+    expect((t.themeDit(jour), t.heureLe(jour), store.prevuLe(jour).contains(t)), ('Compliments', 1080, true));
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    expect('${t.meta}', avant);
     await tester.pump(const Duration(seconds: 5));
   });
 
