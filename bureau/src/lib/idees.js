@@ -6,10 +6,10 @@ export const formats = {
   face: 'Face caméra', youtube: 'YouTube', montage: 'Montage'
 };
 export const ideas = t => t.meta?.idees ?? [];
-export function appendIdea(t, text) {
+export function appendIdea(t, text, genre = null) {
   const texte = text.trim().replace(/\s+/g,' ');
   if (!texte || ideas(t).some(i => i.texte === texte || i.texte === text)) return false;
-  t.meta = {...t.meta, idees: [...ideas(t), {texte, etat:'reserve'}]};
+  t.meta = {...t.meta, idees: [...ideas(t), {texte, etat:'reserve', ...(genre ? {genre} : {})}]};
   return true;
 }
 /** Une idée comme on la garde : sur une ligne, une majuscule au début. */

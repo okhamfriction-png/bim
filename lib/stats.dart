@@ -34,12 +34,13 @@ final families = <String, Family>{
 String familyOf(Task t) {
   final k = lookOf(t);
   if (const {'micro', 'maxime', 'drague', 'montage'}.contains(k)) return k;
-  if (const {'youtube', 'short', 'story', 'face', 'actu', 'video', 'tournage', 'rue'}.contains(k)) {
+  if (const {'youtube', 'short', 'story', 'face', 'actu', 'video', 'vlog', 'tournage', 'rue'}.contains(k)) {
     return 'video';
   }
   if (t.cat == 'Destiny' || const {'repet', 'promo'}.contains(k)) return 'destiny';
   if (t.cat == 'Mission') return 'mission';
   if (k == 'theatre') return t.cat == 'Contenu' ? 'video' : 'destiny'; // l'impro de rue se filme
+  if (k == 'defi' && t.cat == 'Contenu') return 'video';
   if (const {'mission', 'code'}.contains(k)) return 'mission';
   if (t.cat == 'Contenu') {
     if (const {'tri', 'verif', 'ecoute', 'publication'}.contains(k)) return 'montage';

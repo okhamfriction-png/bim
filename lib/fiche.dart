@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'file_idees.dart';
+import 'idees.dart' show SujetIdee;
 import 'models.dart';
 import 'themes.dart';
 
@@ -96,10 +97,7 @@ class Fiche extends StatelessWidget {
     key: ValueKey((task.id, i['texte'])),
     tilePadding: EdgeInsets.zero,
     dense: true,
-    title: Text(
-      sujet(i),
-      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
-    ),
+    title: SujetIdee(i, task, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
     subtitle: sousIdee(context, i),
     children: [plan(i)],
   );

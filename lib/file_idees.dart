@@ -7,12 +7,12 @@ extension IdeesTache on Task {
     for (final item in (meta['idees'] as List? ?? const []).whereType<Map>())
       Map<String, dynamic>.from(item),
   ];
-  bool ajouterIdee(String valeur) {
+  bool ajouterIdee(String valeur, {String? genre}) {
     final texte = valeur.trim().replaceAll(RegExp(r'\s+'), ' ');
     if (texte.isEmpty || idees.any((i) => i['texte'] == texte || i['texte'] == valeur)) return false;
     meta['idees'] = [
       ...idees,
-      {'texte': texte, 'etat': 'reserve'},
+      {'texte': texte, 'etat': 'reserve', 'genre': ?genre},
     ];
     return true;
   }

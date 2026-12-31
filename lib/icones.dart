@@ -36,6 +36,8 @@ const looks = <String, (String, IconData, Color)>{
   'maxime': ('Maxime', Icons.format_quote_rounded, _ambre),
   'actu': ('Actu', Icons.newspaper_rounded, _orange),
   'video': ('Vidéo', Icons.movie_creation_rounded, _violet),
+  'vlog': ('Vlog', Icons.video_camera_back_rounded, _orange),
+  'defi': ('Défi', Icons.track_changes_rounded, _vert),
   // Ce qu'on en fait
   'ecriture': ('Écriture', Icons.edit_rounded, _bleu),
   'tournage': ('Tournage', Icons.videocam_rounded, _orange),
@@ -106,6 +108,8 @@ const lookRules = <(String, String)>[
   ('theatre', r'\b(impro|theatre|spectacles?|sketchs?|representation|destiny)\b'),
   ('code', r'\b(java|spring|kafka|docker|code|revisions?|technique)\b'),
   ('bilan', r'\b(bilan|ventes|chiffres|stats?|statistiques|kpi|compta)\b'),
+  ('defi', r'\bdefis?\b'),
+  ('vlog', r'\bvlogs?\b'),
   ('mission', r'\b(entretien|reunion|meeting|cv|recruteurs?|mission|esn|candidatures?)\b'),
   ('linge', r'\b(linge|lessive)\b'),
   ('menage', r'\b(menage|vaisselle|poubelles?)\b'),

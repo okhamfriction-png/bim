@@ -1,6 +1,7 @@
 import 'package:bim/idees.dart';
 import 'package:bim/models.dart';
 import 'package:bim/store.dart';
+import 'package:bim/themes.dart';
 import 'package:bim/tout.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -221,6 +222,117 @@ void main() {
     await tester.tap(find.text('Enregistrer · 1 pt'));
     await tester.pumpAndSettle();
     expect(t.countOn(DateTime.now()), 1);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  // Une semaine de contenu : une tâche par catégorie, sauf le vlog et la face cam.
+  Task sortie(String title, String? format, {double rank = 0}) => Task(
+    title: title,
+    domain: 'Contenu',
+    meta: {
+      'type': 'video',
+      'repete': 'jours',
+      'jours': [1, 2, 3, 4, 5, 6, 7],
+      'formatIdees': ?format,
+    },
+  )..rank = rank;
+  (Task, Task, Task) semaine() {
+    final yt = sortie('✍️ Trame YouTube', null), defi = sortie('🎯 Défi social · Vlog', 'jeu');
+    final story = sortie('📲 Story + prospects', 'story');
+    yt.ajouterIdee('Une trame');
+    store.tasks.clear();
+    for (final t in [yt, defi, story]) {
+      store.add(t);
+    }
+    return (yt, defi, story);
+  }
+
+  test('une idée se range dans la tâche de sa catégorie, sinon chez YouTube', () {
+    final (yt, defi, story) = semaine();
+    expect([for (final t in [yt, defi, story]) genreDe(t)], ['youtube', 'defi', 'story']);
+    expect(noterIdee('  un café  offert ', 'defi', yt), defi);
+    expect(defi.idees.single, {'texte': 'Un café offert', 'etat': 'reserve', 'genre': 'defi'});
+    expect(noterIdee('une journée à Paris', 'vlog', yt), yt);
+    expect(noterIdee('le regard des autres', 'face', story), yt);
+    expect([for (final i in yt.idees) iconeIdee(i, yt)], [null, 'vlog', 'face']);
+    // Vide, ou déjà là aux majuscules près : rien ne s'ajoute.
+    expect(noterIdee(' ', 'defi', yt), isNull);
+    expect(noterIdee('UN CAFÉ OFFERT', 'defi', yt), isNull);
+    expect(defi.idees.length, 1);
+    // Un montage se note dans les montages, quelle que soit la vidéo.
+    final montage = sortie('✂️ Montage', 'montage');
+    store.add(montage);
+    expect(noterIdee('monter la story', 'story', montage), montage);
+  });
+
+  test('changer la catégorie déplace l’idée, sauf si un jour compte sur elle', () {
+    final (yt, defi, story) = semaine();
+    expect(changerGenre('Une trame', 'defi', yt), defi);
+    expect(yt.idees, isEmpty);
+    expect(defi.idees.single['genre'], 'defi');
+    final demain = DateTime.now().add(const Duration(days: 1));
+    defi.prevoir(demain, ['Une trame']);
+    expect(changerGenre('Une trame', 'story', defi), defi);
+    expect(defi.idees.single['genre'], 'story');
+    expect(story.idees, isEmpty);
+    expect(defi.themesOn(demain), ['Une trame']);
+  });
+
+  testWidgets('ajouter une idée demande sa catégorie et la montre où elle est rangée', (tester) async {
+    tester.view.physicalSize = const Size(411 * 3, 914 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final (yt, defi, story) = semaine();
+    await tester.pumpWidget(
+      MaterialApp(home: Scaffold(body: SingleChildScrollView(child: Idees()))),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('＋ Ajouter une idée').first);
+    // Le clavier prend la moitié de l'écran : tout doit rester visible au-dessus.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 596 * 3);
+    await tester.pumpAndSettle();
+    expect(find.text('Idée de vidéo'), findsOneWidget);
+    expect(tester.getBottomLeft(find.text('Ajouter')).dy, lessThan(914 - 596));
+    for (final (nom, _) in genresIdee.values) {
+      expect(find.text(nom), findsOneWidget);
+    }
+    // Rien d'écrit, rien de choisi : la fiche dit quoi faire.
+    await tester.tap(find.text('Ajouter'));
+    await tester.pumpAndSettle();
+    expect(find.text('Écris ton idée'), findsOneWidget);
+    expect(find.text('Choisis sa catégorie'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'un café offert');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.text('Choisis sa catégorie'), findsOneWidget);
+    await tester.tap(find.text('Défi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choisis sa catégorie'), findsNothing);
+    await tester.ensureVisible(find.text('Ajouter'));
+    await tester.tap(find.text('Ajouter'));
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await tester.pumpAndSettle();
+    expect(find.text('Idée de vidéo'), findsNothing);
+    expect(defi.idees.single['texte'], 'Un café offert');
+    expect(yt.idees.length, 1);
+    expect(find.text('🎯 Défi social · Vlog · 1'), findsOneWidget);
+    // Ouverte, elle change de catégorie d'un appui.
+    await tester.tap(find.text('Un café offert'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Story'));
+    await tester.pumpAndSettle();
+    expect(story.idees.single['texte'], 'Un café offert');
+    expect(defi.idees, isEmpty);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('dans le groupe d’une catégorie, elle est déjà choisie', (tester) async {
+    final (_, _, story) = semaine();
+    await tester.pumpWidget(
+      MaterialApp(home: Scaffold(body: SingleChildScrollView(child: NouvelleIdee(story)))),
+    );
+    await tester.enterText(find.byType(TextField), 'les coulisses');
+    expect(tester.widget<GenresIdee>(find.byType(GenresIdee)).genre, 'story');
     await tester.pump(const Duration(seconds: 5));
   });
 }

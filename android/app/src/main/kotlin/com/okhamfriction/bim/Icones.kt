@@ -11,6 +11,8 @@ fun lookDrawable(k: String): Int = when (k) {
     "maxime" -> R.drawable.ic_look_maxime
     "actu" -> R.drawable.ic_look_actu
     "video" -> R.drawable.ic_look_video
+    "vlog" -> R.drawable.ic_look_vlog
+    "defi" -> R.drawable.ic_look_defi
     "ecriture" -> R.drawable.ic_look_ecriture
     "tournage" -> R.drawable.ic_look_tournage
     "montage" -> R.drawable.ic_look_montage

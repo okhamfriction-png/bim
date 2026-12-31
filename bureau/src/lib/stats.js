@@ -27,10 +27,11 @@ const KEYS = Object.keys(FAMILIES);
 export function familyOf(t) {
   const k = lookOf(t), cat = catOf(t);
   if (['micro', 'maxime', 'drague', 'montage'].includes(k)) return k;
-  if (['youtube', 'short', 'story', 'face', 'actu', 'video', 'tournage', 'rue'].includes(k)) return 'video';
+  if (['youtube', 'short', 'story', 'face', 'actu', 'video', 'vlog', 'tournage', 'rue'].includes(k)) return 'video';
   if (cat === 'Destiny' || ['repet', 'promo'].includes(k)) return 'destiny';
   if (cat === 'Mission') return 'mission';
   if (k === 'theatre') return cat === 'Contenu' ? 'video' : 'destiny'; // l'impro de rue se filme
+  if (k === 'defi' && cat === 'Contenu') return 'video';
   if (['mission', 'code'].includes(k)) return 'mission';
   if (cat === 'Contenu') {
     if (['tri', 'verif', 'ecoute', 'publication'].includes(k)) return 'montage';

@@ -181,7 +181,7 @@ void main() {
     expect(find.text('1 h de travail'), findsWidgets);
     await tester.tap(find.byIcon(Icons.more_time_rounded).first);
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(HeureStrip), const Offset(1500, 0));
+    await tester.drag(find.byType(HeureStrip), const Offset(6000, 0));
     await tester.pumpAndSettle();
     await tester.tap(find.text('7 h').last);
     await tester.pump();

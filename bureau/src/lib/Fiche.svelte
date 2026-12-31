@@ -2,6 +2,8 @@
   // Une tâche de contenu dépliée : ses idées, un sujet et une ligne chacune. Le détail d'une idée et les
   // consignes du format sont là, repliés. Même fiche que lib/fiche.dart.
   import Icone from './Icone.svelte';
+  import Pastille from './Pastille.svelte';
+  import { iconeIdee } from './genres.js';
   import { instructions, ideaTitle, ideaLine } from './idees.js';
   import { suggestionsOn } from './themes.js';
   let { task, idea = null } = $props();
@@ -32,7 +34,8 @@
   {#if format==='jeu'||format==='micro'}<strong><Icone k="video" /> Avant de filmer, demande l’accord pour la prise de vue et la diffusion.</strong>{/if}
 {/snippet}
 {#snippet ligne(i)}
-  <details><summary>{ideaTitle(i)}{#if ideaLine(i)}<small>{ideaLine(i)}</small>{/if}</summary>{@render plan(i)}</details>
+  {@const k = iconeIdee(i, task)}
+  <details><summary>{#if k}<Pastille {k} size={22} /> {/if}{ideaTitle(i)}{#if ideaLine(i)}<small>{ideaLine(i)}</small>{/if}</summary>{@render plan(i)}</details>
 {/snippet}
 {#if idea}
   {@render plan(idea)}
@@ -62,5 +65,6 @@
  li{margin:6px 0;overflow-wrap:anywhere}
  details{border-top:1px solid var(--line)}
  details:first-child{border:0}
+ summary :global(.dot){margin-right:6px;vertical-align:middle}
  summary{font-size:14px;cursor:pointer;font-weight:600;line-height:1.4;padding:11px 0}
 </style>

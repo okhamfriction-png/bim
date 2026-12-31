@@ -78,6 +78,13 @@ lisent le titre), sert partout ; `python3 bin/icones.py` en tire le bureau (`bur
 L'icône d'une tâche : celle choisie à la main dans sa fiche (`meta.icone`), sinon le format d'une vidéo de Publier, son type, son titre, le format de
 ses idées, sa catégorie. Mêmes cas d'essai des deux côtés (`mcp/essais/icones.json`). Au bureau, `<Pastille t={tâche} />` ou `<Icone k="…" />`, jamais d'émoji.
 
+## Idées de vidéo
+
+Chaque idée a sa catégorie : vlog, défi, face cam, story, micro-trottoir, impro, maxime ou YouTube. Elle se choisit en l'ajoutant, et se change en ouvrant
+l'idée. C'est elle qui range : l'idée va dans la tâche de contenu qui en parle (une story dans « Story + prospects »), là où elle sera proposée le jour
+venu ; sans tâche à elle (vlog, face cam), elle va chez YouTube avec son icône. Une idée prévue un jour reste dans sa tâche. Dans les données, c'est
+`genre` sur l'idée (`meta.idees`) ; mêmes règles dans `lib/genres_idees.dart` et `bureau/src/lib/genres.js`.
+
 ## Installer sur Android
 
 Télécharge l'APK : https://github.com/okhamfriction-png/bim/releases/latest/download/bim.apk
