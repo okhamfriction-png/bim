@@ -1,5 +1,6 @@
 import 'package:bim/avenir.dart';
 import 'package:bim/file_idees.dart';
+import 'package:bim/heures.dart';
 import 'package:bim/models.dart';
 import 'package:bim/store.dart';
 import 'package:bim/themes.dart';
@@ -228,7 +229,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Appeler la salle'));
     await tester.pumpAndSettle();
-    expect(s.pickedOn, ymd(d));
+    // Ce jour-là, à une heure.
+    await tester.tap(find.textContaining('Mettre à'));
+    await tester.pumpAndSettle();
+    expect((s.pickedOn, s.heureLe(d)), (ymd(d), 540));
     await tester.tap(find.byTooltip('Ajouter à ce jour'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Défi impro'));

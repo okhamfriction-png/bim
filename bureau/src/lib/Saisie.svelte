@@ -6,11 +6,14 @@
   // Comme sur le téléphone (AddTaskSheet, lib/ajout.dart).
   import Pastille from './Pastille.svelte';
   import Icone from './Icone.svelte';
-  import { app, ymd, dateOf, addDays, addTask, addDone, PRIO } from './store.svelte.js';
+  import { app, ymd, dateOf, addDays, addTask, addDone, PRIO, hm } from './store.svelte.js';
   import { TYPE_ORDER, TYPES, typeColor } from './types.js';
   import { focusNow } from './focus.js';
+  import Heures from './Heures.svelte';
+  import { heureLibre, heuresPrises } from './heures.js';
+  import { journee } from './journee.js';
 
-  let { into = '', doneOn = null, close, said = () => {}, edit = () => {} } = $props();
+  let { into = '', doneOn = null, heure = null, close, rappel = null, said = () => {}, edit = () => {} } = $props(); // heure : l'heure libre où il a cliqué
   let text = $state('');
   let type = $state('video');
   let box = $state(into === 'today' ? 'today' : 'todo');
@@ -21,6 +24,9 @@
   let field = $state(null);
   let n = $state(1); // ce qu'elle a compté, pour une tâche faite un jour passé
   const past = !!doneOn;
+  // Dans la journée, elle a son heure : celle où il a cliqué, sinon la prochaine de libre.
+  const la = journee(new Date(app.now));
+  let at = $state(heure ?? heureLibre(la, new Date(app.now), new Date(app.now)));
 
   // Ce qu'on compte en notant après coup ce qui a été fait : les approches d'une sortie dans la rue,
   // les maximes, les vidéos. Sinon, ce que le type compte d'office.
@@ -68,6 +74,7 @@
       meta: {
         type,
         ...(unit ? { compte: unit } : {}),
+        ...(today ? { heures: { [day]: at } } : {}),
         ...(back ? { repete: 'jours', depuis: day, jours: [...days] } : {}),
       },
     };
@@ -79,7 +86,7 @@
     const t = addTask(title, opts);
     close();
     if (all) edit(t);
-    else said(`${today ? 'Today' : `To do · ${PRIO[prio]}`} : ${title}`);
+    else said(`${today ? hm(at) : `To do · ${PRIO[prio]}`} : ${title}`);
   }
 </script>
 
@@ -87,7 +94,9 @@
 <div class="veil" onclick={close} role="presentation"></div>
 <form class="card" onsubmit={(e) => { e.preventDefault(); add(false); }}>
   <h3><Icone k={past ? 'event_available' : 'add_task'} /> {past ? `Fait ${pastDay}`
-    : `${into === 'e' ? 'Nouvelle éphémère' : into === 'p' ? 'Nouvelle persistante' : into === 'today' ? 'Nouvelle tâche · Today' : into === 'todo' ? 'Nouvelle tâche · To do' : 'Nouvelle tâche'}`}</h3>
+    : `${into === 'e' ? 'Nouvelle éphémère' : into === 'p' ? 'Nouvelle persistante' : into === 'today' ? 'Nouvelle tâche · Today' : into === 'todo' ? 'Nouvelle tâche · To do' : 'Nouvelle tâche'}`}
+    <!-- Rien à faire, juste à ne pas oublier : un rappel, à la même place dans la journée. -->
+    {#if rappel && into === 'today'}<button type="button" class="cloche" onclick={rappel} title="Plutôt un rappel" aria-label="Plutôt un rappel"><Icone k="notifications_active" /></button>{/if}</h3>
   <input class="text" class:need bind:this={field} use:focusNow bind:value={text} oninput={() => (need = false)}
     placeholder={need ? "Écris d'abord ta tâche ici" : 'Écris ta tâche ici'} />
   {#if into === 'e'}
@@ -104,6 +113,7 @@
         <button type="button" class:on={box === 'todo'} onclick={() => (box = 'todo')}>To do</button>
       </div>
     {/if}
+    {#if box === 'today'}<Heures bind:value={at} prises={heuresPrises(la)} />{/if}
     {#if box === 'todo'}
       <div class="prios">
         {#each PRIO as name, i}
@@ -145,7 +155,8 @@
     background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 20px;
     display: flex; flex-direction: column; gap: 12px; box-shadow: 0 20px 60px rgba(0, 0, 0, .3);
   }
-  h3 { margin: 0; font-size: 18px; }
+  h3 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+  .cloche { margin-left: auto; width: 34px; height: 34px; border-radius: 50%; font-size: 17px; line-height: 1; color: #0d9488; background: color-mix(in srgb, #0d9488 14%, transparent); }
   .text { font-size: 16px; }
   .text.need { border-color: #ef4444; box-shadow: 0 0 0 3px color-mix(in srgb, #ef4444 18%, transparent); }
   .text.need::placeholder { color: #ef4444; }

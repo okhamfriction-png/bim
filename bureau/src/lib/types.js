@@ -73,8 +73,10 @@ export function guessLook(title) {
   return said.get(title);
 }
 const said = new Map();
+/** En minuscules et sans accents : de quoi comparer des mots. */
+export const sansAccents = (s) => [...String(s ?? '').toLowerCase()].map((c) => PLAIN[c] ?? c).join('');
 function guess(title) {
-  const s = [...String(title ?? '').trim().toLowerCase()].map((c) => PLAIN[c] ?? c).join('');
+  const s = sansAccents(String(title ?? '').trim());
   return RULES.find(([, re]) => re.test(s))?.[0] ?? null;
 }
 /** L'icône d'un rappel : celle du genre qu'on lui a donné, sinon ce que dit son nom, sinon la cloche. */

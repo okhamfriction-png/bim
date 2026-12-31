@@ -4,7 +4,9 @@
   // leur date limite). Même fenêtre que sur le téléphone (lib/recap.dart).
   import Icone from './Icone.svelte';
   import { app, ymd, addDays, todayTasks, repeats, repeatOf, repeatLabel, repeatDays, repeatKidDays, splitsOnKids,
-    nextDue, flipDay, setDeadline, deadlineOf, runs, parked, stays, pressing, toggleToday } from './store.svelte.js';
+    nextDue, flipDay, setDeadline, deadlineOf, runs, parked, stays, pressing, putOn } from './store.svelte.js';
+  import { aPlacer } from './heures.js';
+  import Heure from './Heure.svelte';
   import { taskColor } from './types.js';
   import { fromPublier } from './video.js';
   import Pastille from './Pastille.svelte';
@@ -17,6 +19,7 @@
   let editing = $state(first?.id ?? null); // la tâche dont la fiche est ouverte
 
   let adding = $state(false); // le petit plus, sous la dernière ligne
+  let hour = $state(null); // la tâche qui entre dans la journée, dont on choisit l'heure
 
   const now = $derived(new Date(app.now));
   const coming = () => (app.doc.tasks ?? []).filter((t) => !t.deleted && repeats(t))
@@ -43,7 +46,7 @@
   const flip = (t) => (editing = editing === t.id ? null : t.id);
 </script>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && !adding && close()} />
+<svelte:window onkeydown={(e) => e.key === 'Escape' && !adding && !hour && close()} />
 <div class="veil" onclick={close} role="presentation"></div>
 <div class="panel" role="dialog" aria-label="Récap">
   <div class="head">
@@ -98,7 +101,7 @@
               <input type="date" class:none={!runs(t)} class:red={pressing(t)} value={deadlineOf(t)} title="Date limite" aria-label="Date limite de {t.title}"
                 onchange={(e) => setDeadline(t, e.currentTarget.value)} />
               <!-- Dans Today d'office quand c'est un appel ou le dernier jour : rien à basculer. -->
-              <button class="sun" class:on={today} disabled={forced} onclick={() => toggleToday(t)}
+              <button class="sun" class:on={today} disabled={forced} onclick={() => (today ? putOn(t, null) : (hour = t))}
                 title={today ? 'Dans Today' : 'Mettre dans Today'} aria-label={today ? 'Dans Today' : 'Mettre dans Today'}><Icone k="wb_sunny" /></button>
               <button class="tune" onclick={() => flip(t)} title="Tout régler" aria-label="Régler {t.title}"><Icone k="tune" /></button>
             </div>
@@ -115,6 +118,7 @@
     </button>
   </div>
 </div>
+{#if hour}<Heure x={aPlacer(hour, now)} jour={now} pose close={() => (hour = null)} />{/if}
 {#if adding}<Saisie into={tab} close={() => (adding = false)} edit={(t) => (editing = t.id)} />{/if}
 
 <style>

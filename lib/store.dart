@@ -9,12 +9,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'file_idees.dart';
 import 'google.dart';
+import 'heures.dart';
+import 'icones.dart';
 import 'jours.dart';
 import 'models.dart';
 import 'notifs.dart';
 import 'series.dart';
 import 'themes.dart';
 import 'types.dart';
+import 'ui.dart' show hm;
 import 'widget.dart';
 
 final store = Store();
@@ -58,24 +61,6 @@ class Store extends ChangeNotifier {
   /// Les priorités cochées dans le filtre du To do : P0 seule au départ, puis ce qu'il a coché,
   /// gardé d'une ouverture à l'autre.
   Set<int> shownPrios = {0};
-  Set<int> todayPrios = {0};
-  Set<int> todayKinds = {0, 1};
-
-  void setTodayFilter(Set<int> priorities, Set<int> kinds) {
-    todayPrios = priorities;
-    todayKinds = kinds;
-    _prefs.setStringList('todayPrios', priorities.map((p) => '$p').toList());
-    _prefs.setStringList('todayKinds', kinds.map((p) => '$p').toList());
-    notifyListeners();
-    feedWidget(); // il montre la même chose
-  }
-
-  /// Ce que Today montre, d'après son filtre : les P0 d'abord. L'écran et le widget lisent la même liste.
-  List<Task> seenToday(List<Task> today) => [
-        for (final p in [0, 1, 2, 3])
-          for (final t in today)
-            if (t.prio == p && todayPrios.contains(p) && todayKinds.contains(t.repeats ? 1 : 0)) t,
-      ];
 
   void togglePrio(int p) {
     shownPrios.contains(p) ? shownPrios.remove(p) : shownPrios.add(p);
@@ -130,8 +115,6 @@ class Store extends ChangeNotifier {
     lightFrom = _prefs.getInt('lightFrom') ?? 7;
     widgetOpacity = _prefs.getInt('widgetOpacity') ?? 100;
     widgetPrios = (_prefs.getStringList('widgetTodo') ?? ['0']).map(int.parse).toSet();
-    todayPrios = (_prefs.getStringList('todayPrios') ?? ['0']).map(int.parse).toSet();
-    todayKinds = (_prefs.getStringList('todayKinds') ?? ['0', '1']).map(int.parse).toSet();
     shownPrios = (_prefs.getStringList('todoPrios') ?? ['0']).map(int.parse).toSet();
     final raw = _prefs.getString('doc');
     if (raw != null) {
@@ -634,17 +617,184 @@ class Store extends ChangeNotifier {
     touch(t);
   }
 
-  /// Pose une tâche simple un jour à venir : elle entrera d'elle-même dans Today ce matin-là.
-  void poserLe(Task t, DateTime? d) {
+  /// Pose une tâche simple un jour, à une heure : elle entrera d'elle-même dans Today ce matin-là.
+  void poserLe(Task t, DateTime? d, {int? heure}) {
+    final avant = t.pickedOn;
+    if (avant != null && (d == null || avant != ymd(d))) _oublierHeure(t, avant);
     t.pickedOn = d == null ? null : ymd(d);
+    if (d != null && heure != null) _heureLe(t, d, heure);
     touch(t);
   }
 
   /// Met une tâche dans la journée, ou l'en retire.
-  void toggleToday(Task t) {
-    final today = ymd(DateTime.now());
-    t.pickedOn = t.pickedOn == today ? null : today;
+  void toggleToday(Task t, {int? heure}) =>
+      poserLe(t, t.pickedToday ? null : DateTime.now(), heure: heure);
+
+  // ---- La journée, heure par heure (heures.dart) ----
+
+  /// Tout ce que porte un jour : ses tâches à leur heure, et ce que l'agenda y ajoute.
+  List<Ligne> journee([DateTime? day]) {
+    final d = day ?? DateTime.now(), jour = ymd(d), auj = jour == ymd(DateTime.now());
+    final faites = <Task>[], retirees = <Task>[], cochees = <String>{};
+    for (final t in tasks) {
+      if (t.deleted) continue;
+      final faite = t.repeats
+          ? isDone(t, d)
+          : t.status == 'done' && t.doneAt != null && ymd(DateTime.fromMillisecondsSinceEpoch(t.doneAt!)) == jour;
+      if (t.meta['agenda'] != null) {
+        if (faite) cochees.add('${t.meta['agenda']}');
+      } else if (faite) {
+        faites.add(t);
+      } else if (t.repeats && t.skippedOn(d)) {
+        retirees.add(t);
+      }
+    }
+    return composerJour(d,
+        agenda: schedule,
+        restent: auj
+            ? [for (final t in todayTasks()) if (!stays(t) && t.meta['apercuIdees'] != true) t]
+            : prevuLe(d),
+        faites: faites,
+        retirees: retirees,
+        google: agendas.on(d),
+        rappels: auj ? remindersToday : schedule.remindersOn(d),
+        cochees: cochees);
+  }
+
+  void _heureLe(Task t, DateTime d, int heure) {
+    final vieux = ymd(DateTime.now().subtract(const Duration(days: 7)));
+    t.meta['heures'] = {
+      for (final e in t.heures.entries) if (e.key.compareTo(vieux) >= 0) e.key: e.value,
+      ymd(d): heure,
+    };
+  }
+
+  void _oublierHeure(Task t, String jour) {
+    final l = t.heures..remove(jour);
+    l.isEmpty ? t.meta.remove('heures') : t.meta['heures'] = l;
+  }
+
+  /// Donne son heure à une tâche, ce jour-là seulement ou `toujours` (son habitude, si elle revient).
+  /// Rend de quoi revenir en arrière.
+  VoidCallback poserHeure(Task t, DateTime d, int heure, {bool toujours = false}) {
+    final avant = (t.meta['heure'], t.meta['heures']);
+    if (toujours && t.repeats) {
+      t.meta['heure'] = heure;
+      _oublierHeure(t, ymd(d));
+    } else {
+      _heureLe(t, d, heure);
+    }
     touch(t);
+    return () {
+      avant.$1 == null ? t.meta.remove('heure') : t.meta['heure'] = avant.$1;
+      avant.$2 == null ? t.meta.remove('heures') : t.meta['heures'] = avant.$2;
+      touch(t);
+    };
+  }
+
+  /// Combien de temps elle prend, et si elle compte dans les huit heures de travail.
+  void reglerDuree(Task t, int duree, bool travail) {
+    t.meta['duree'] = duree;
+    // Ce qu'elle serait d'elle-même ne s'écrit pas.
+    t.meta.remove('travail');
+    if (t.travail != travail) t.meta['travail'] = travail;
+    touch(t);
+  }
+
+  /// La même chose pour une date de l'agenda.
+  void reglerDate(Map<String, dynamic> e, {required int duree, required bool travail}) {
+    e['duree'] = duree;
+    e['travail'] = travail;
+    e['at'] = nowMs();
+    _saveSchedule();
+  }
+
+  /// Une ligne de la journée change d'heure, ce jour-là. Un événement Google et un repère ne se
+  /// déplacent pas d'ici. Une tâche qui revient et n'avait pas d'heure la garde pour les fois suivantes.
+  /// Rend de quoi revenir en arrière.
+  VoidCallback? placer(Ligne l, DateTime d, int heure) {
+    if (l.debut == heure) return null;
+    switch (l.sorte) {
+      case Sorte.tache:
+        return poserHeure(l.tache!, d, heure, toujours: l.tache!.repeats && l.debut == null);
+      case Sorte.bloc:
+        final o = l.bloc!;
+        void a(int debut) {
+          schedule.moves.removeWhere((m) => m['key'] == o.key);
+          schedule.moves.add({'key': o.key, 'toDate': o.date, 'toStart': debut, 'duree': o.end - o.start, 'at': nowMs()});
+          _saveSchedule();
+        }
+        a(heure);
+        return () => a(o.start);
+      case Sorte.date:
+        final e = l.fiche!, avant = (e['start'], e['start0']);
+        // Son heure de départ reste connue : c'est elle qui dit combien de temps elle durait.
+        e['start0'] ??= e['start'];
+        e['start'] = heure;
+        e['at'] = nowMs();
+        _saveSchedule();
+        return () {
+          final x = schedule.events.where((x) => x['id'] == e['id']).firstOrNull;
+          if (x == null) return;
+          x['start'] = avant.$1;
+          avant.$2 == null ? x.remove('start0') : x['start0'] = avant.$2;
+          x['at'] = nowMs();
+          _saveSchedule();
+        };
+      case Sorte.rappel:
+        final id = l.fiche!['id'], avant = l.fiche!['start'];
+        void a(num debut) {
+          final x = schedule.events.where((x) => x['id'] == id).firstOrNull;
+          if (x == null) return;
+          x['start'] = debut;
+          x['at'] = nowMs();
+          _saveSchedule();
+        }
+        a(heure);
+        return () => a(avant as num);
+      case Sorte.google || Sorte.repere:
+        return null;
+    }
+  }
+
+  /// La journée commence plus tard (ou plus tôt) : tout ce qui reste glisse. Rend de quoi revenir.
+  VoidCallback decalerA(DateTime d, int debut) {
+    final l = journee(d), heures = decaler(l, debut);
+    final retours = [for (final x in l) if (heures[x.cle] != null) placer(x, d, heures[x.cle]!)];
+    return () {
+      for (final r in retours) {
+        r?.call();
+      }
+    };
+  }
+
+  /// Coche une ligne d'agenda (un bloc, une date, un événement) : elle devient une tâche faite, dans
+  /// l'historique comme les autres. Le repos n'y rapporte rien. Rend de quoi revenir.
+  VoidCallback cocherLigne(Ligne l, DateTime d) {
+    final id = 'agenda-${l.cle}';
+    var t = tasks.where((t) => t.id == id).firstOrNull;
+    if (t == null) {
+      t = Task(
+          id: id,
+          title: l.detail.isEmpty ? l.nom : '${l.nom} · ${l.detail}',
+          domain: !l.travail
+              ? 'Personnel'
+              : switch (l.sujet) {
+                  'theatre' || 'repet' || 'promo' => 'Destiny',
+                  'mission' || 'code' || 'appel' || 'bilan' || 'admin' => 'Mission',
+                  _ => 'Contenu',
+                },
+          priority: 2,
+          source: 'Agenda',
+          meta: {'agenda': l.cle, 'icone': l.sujet, if (!l.travail) 'points': 0});
+      t.rank = tasks.fold<double>(0, (m, x) => x.rank > m ? x.rank : m) + 1;
+      tasks.add(t);
+    }
+    t.deleted = false;
+    t.status = 'done';
+    t.doneAt = ymd(d) == ymd(DateTime.now()) ? nowMs() : _noon(ymd(d));
+    touch(t);
+    return () => remove(t!);
   }
 
   /// Peut-elle quitter Today sans disparaître ? Un appel ou une échéance du jour, non.
@@ -1101,62 +1251,62 @@ class Store extends ChangeNotifier {
     return all == 0 ? null : (100 * done / all).round();
   }
 
-  /// Résumé lu par le widget d'écran d'accueil Android : le To do (ce qui reste à faire
-  /// aujourd'hui, dans l'ordre de l'appli) et l'agenda des 14 prochains jours (le widget
-  /// choisit la ligne du jour).
+  /// Résumé lu par le widget d'écran d'accueil Android : la journée heure par heure des 14 prochains
+  /// jours (le widget choisit la sienne, même si l'appli n'a pas été rouverte), puis le To do.
   Future<void> feedWidget() async {
     if (kIsWeb) return;
-    String h(int m) => m % 60 == 0 ? '${m ~/ 60} h' : '${m ~/ 60} h ${(m % 60).toString().padLeft(2, '0')}';
-    // Ce qui reste à faire, comme sur l'ordre du jour : Today avec son filtre, puis le To do, dont le
-    // widget ne garde que les priorités choisies dans ses réglages.
-    final all = todayTasks().where((t) => t.meta['apercuIdees'] != true);
-    final today = [for (final t in all) if (!stays(t)) t];
-    final seen = seenToday(today);
-    final q = [...seen, for (final t in all) if (stays(t)) t].take(40).toList();
     final now = DateTime.now();
-    final noms = nomsWidget(q, now, tasks);
+    // Le To do, dont le widget ne garde que les priorités choisies dans ses réglages.
+    final todo = [
+      for (final t in todayTasks()) if (stays(t) && t.meta['apercuIdees'] != true) t
+    ].take(40).toList();
+    final noms = nomsWidget(todo, now, tasks);
+    /// L'étape en cours d'une vidéo, ou le compte du jour : « 1/15 », « 2/4 ».
+    String compte(Task t, DateTime d) => t.fromPublier && t.nextSub != null
+        ? t.nextSub!.title
+        : t.counts && (t.countGoal > 0 || t.countOn(d) > 0)
+            ? '${t.countOn(d)}${t.countGoal > 0 ? '/${t.countGoal}' : ''}'
+            : '';
     final days = <String, dynamic>{};
     for (var i = 0; i < 14; i++) {
       final d = DateTime(now.year, now.month, now.day + i);
       final w = schedule.weekOf(d);
-      // (début, fin, libellé, sujet) : le widget masque ce qui est déjà terminé.
-      final lines = <(int, int, String, String)>[
-        for (final o in schedule.occs(d)) (o.start, o.end, schedule.labelOf(o), blockKey(schedule.labelOf(o))),
-        for (final e in schedule.eventsOn(d))
-          ((e['start'] as num).toInt(), 24 * 60, '${e['label']}', blockKey('${e['label']}')),
-        for (final e in agendas.on(d))
-          (e['j'] == true ? -1 : (e['s'] as num).toInt(), (e['e'] as num).toInt(),
-              eventGenre('${e['t']}').name, eventKey('${e['t']}')),
-        for (final b in schedule.hints(d)) (b.start, b.start, b.label, blockKey(b.label)),
-      ]..sort((a, b) => a.$1.compareTo(b.$1));
+      final l = journee(d);
+      final reste = [for (final x in l) if (!x.faite) x];
+      final courts = nomsWidget([for (final x in reste) ?x.tache], d, tasks).iterator;
       days[ymd(d)] = {
         'week': schedule.nameOf(w),
         'kids': schedule.nameOf(w).toLowerCase().contains('avec'),
-        'lines': [for (final l in lines) {'h': l.$1 < 0 ? 'Journée' : h(l.$1), 'end': l.$2, 'l': sansEmoji(l.$3), 'i': l.$4}],
+        'work': minutesDeTravail(l),
+        'fin': ?finDuTravail(l),
+        // `end` : une ligne d'agenda passée s'en va ; une tâche ou un rappel reste jusqu'à sa coche.
+        'lines': [
+          for (final x in reste)
+            {
+              'h': x.placee ? hm(x.debut!).replaceFirst(' h ', 'h') : '',
+              'l': x.tache != null && courts.moveNext() ? courts.current : sansEmoji(x.nom),
+              'i': x.sorte == Sorte.rappel ? guessLook(x.nom) ?? 'rappel' : x.sujet,
+              if (x.tache == null && x.sorte != Sorte.rappel) 'end': x.debut == -1 ? 24 * 60 : x.fin,
+              // L'heure où une tâche devrait être finie (-1 : pas encore placée) : le widget montre d'abord ce qui
+              // est en cours et ce qui vient.
+              if (x.tache != null) 'f': x.placee ? x.fin : -1,
+              if (x.tache != null && compte(x.tache!, d).isNotEmpty) 'n': compte(x.tache!, d),
+            }
+        ],
       };
     }
     await _prefs.setString(
         'widget',
         jsonEncode({
-          'count': q.length,
-          // Today a des tâches que son filtre cache : « Tout est fait » serait faux.
-          if (seen.length < today.length) 'hid': true,
           // Les points de la semaine : un chiffre, sans cible ni rythme.
           'pts': valueWeek,
           'tasks': [
-            for (final (i, t) in q.indexed)
+            for (final (i, t) in todo.indexed)
               {
                 'p': t.prio,
                 't': noms[i],
-                'c': t.cat,
-                'k': t.kindOf,
-                'call': t.call,
                 'ty': lookOf(t), // son icône, la même que sur sa ligne
-                if (t.fromPublier && t.nextSub != null) 'n': t.nextSub!.title, // l'étape en cours
-                if (stays(t)) 'stay': true, // To do : sous le trait, Today au-dessus
-                // Le compte du jour d'une tâche qui compte : « 1/15 », « 2/4 ».
-                if (t.counts && (t.countGoal > 0 || t.countOn(now) > 0))
-                  'n': '${t.countOn(now)}${t.countGoal > 0 ? '/${t.countGoal}' : ''}',
+                if (compte(t, now).isNotEmpty) 'n': compte(t, now),
               }
           ],
           'days': days,
@@ -1213,6 +1363,8 @@ class Store extends ChangeNotifier {
 
   void reopen(Task t) {
     if (t.fromPublier) return;
+    // Une ligne d'agenda cochée n'est une tâche que le temps d'être faite : décochée, elle retourne à l'agenda.
+    if (t.meta['agenda'] != null) return remove(t);
     t.avancerIdee(ymd(DateTime.now()), t.status == 'done', false);
     t.archived = false;
     t.doneAt = null;
@@ -1777,6 +1929,13 @@ class Store extends ChangeNotifier {
     _saveSchedule();
   }
 
+  /// Annule une coche ou une suppression : le rappel redevient ce qu'il était.
+  void remettreRappel(Map<String, dynamic> avant) {
+    schedule.events.removeWhere((e) => e['id'] == avant['id']);
+    schedule.events.add({...avant, 'at': nowMs()});
+    _saveSchedule();
+  }
+
   /// Supprimé : gardé sans date un mois, pour que la suppression gagne sur les autres appareils.
   void removeReminder(Map<String, dynamic> e) {
     e['deleted'] = true;
@@ -1882,7 +2041,7 @@ class Store extends ChangeNotifier {
   /// Retire un bloc ce jour-là seulement : les autres jours, il reste.
   void skipDay(Occ o) {
     schedule.moves.removeWhere((m) => m['key'] == o.key);
-    schedule.moves.add({'key': o.key, 'toDate': '', 'toStart': 0});
+    schedule.moves.add({'key': o.key, 'toDate': '', 'toStart': 0, 'at': nowMs()});
     _touchBlocks();
   }
 
@@ -1897,7 +2056,7 @@ class Store extends ChangeNotifier {
   /// ligne (la fusion réunit les déplacements, le retrait reviendrait du dépôt) : on la remplace.
   void unskipDay(Occ o) {
     schedule.moves.removeWhere((m) => m['key'] == o.key);
-    schedule.moves.add({'key': o.key, 'toDate': o.date, 'toStart': o.start});
+    schedule.moves.add({'key': o.key, 'toDate': o.date, 'toStart': o.start, 'at': nowMs()});
     _touchBlocks();
   }
 
@@ -1914,7 +2073,7 @@ class Store extends ChangeNotifier {
   /// Déplace un bloc dans la même semaine (entretien de mission à son heure).
   void move(Occ o, String toDate, int toStart) {
     schedule.moves.removeWhere((m) => m['key'] == o.key);
-    schedule.moves.add({'key': o.key, 'toDate': toDate, 'toStart': toStart});
+    schedule.moves.add({'key': o.key, 'toDate': toDate, 'toStart': toStart, 'at': nowMs()});
     _saveSchedule();
   }
 
@@ -2029,16 +2188,18 @@ class Store extends ChangeNotifier {
       ...(raps.values.toList()..sort((a, b) => '${a['id']}'.compareTo('${b['id']}'))),
       for (final e in cfg.events.where((e) => e['rappel'] != true))
         {
-          ...e,
+          ..._derniere(e, other.events),
           'cutEnd': newer.events.where((x) => x['id'] == e['id']).firstOrNull?['cutEnd'] ??
               older.events.where((x) => x['id'] == e['id']).firstOrNull?['cutEnd'] ??
               e['cutEnd'],
         }
     ];
-    final moves = <String, Map<String, dynamic>>{
-      for (final m in older.moves) '${m['key']}': m,
-      for (final m in newer.moves) '${m['key']}': m,
-    };
+    // Déplacements : réunis ; pour un même bloc un même jour, le dernier fait.
+    final moves = <String, Map<String, dynamic>>{for (final m in older.moves) '${m['key']}': m};
+    for (final m in newer.moves) {
+      final o = moves['${m['key']}'];
+      if (o == null || ((m['at'] ?? 0) as num) >= ((o['at'] ?? 0) as num)) moves['${m['key']}'] = m;
+    }
     final checks = <String, int>{...other.checks};
     cfg.checks.forEach((k, v) => checks[k] = checks.containsKey(k) && checks[k]! < v ? checks[k]! : v);
     // Réglages des points : le côté le plus récent qui les connaît.
@@ -2074,6 +2235,12 @@ class Store extends ChangeNotifier {
             e.key: e.value,
       },
     );
+  }
+
+  /// Une date déplacée des deux côtés garde la dernière heure qu'on lui a donnée.
+  static Map<String, dynamic> _derniere(Map<String, dynamic> e, List<Map<String, dynamic>> autres) {
+    final o = autres.where((x) => x['id'] == e['id'] && x['rappel'] != true).firstOrNull;
+    return o != null && ((o['at'] ?? 0) as num) > ((e['at'] ?? 0) as num) ? o : e;
   }
 
   Future<void> sync() async {

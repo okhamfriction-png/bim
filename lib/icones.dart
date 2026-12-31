@@ -129,12 +129,15 @@ const _plain = {
   'ô': 'o', 'ö': 'o', 'û': 'u', 'ü': 'u', 'ù': 'u', 'ç': 'c', 'œ': 'oe', '’': '\'',
 };
 
+/// Un texte en minuscules, sans ses accents : ce qui se compare.
+String sansAccents(String s) => s.toLowerCase().split('').map((c) => _plain[c] ?? c).join();
+
 /// Le sujet que dit un titre, ou rien. Retenu : les points le demandent pour chaque tâche.
 String? guessLook(String title) => _said.putIfAbsent(title, () => _guess(title));
 final _said = <String, String?>{};
 
 String? _guess(String title) {
-  final s = title.trim().toLowerCase().split('').map((c) => _plain[c] ?? c).join();
+  final s = sansAccents(title.trim());
   for (final (k, r) in _rules) {
     if (r.hasMatch(s)) return k;
   }

@@ -82,41 +82,19 @@ void main() {
     expect([prioList({0}), prioList({2, 1}), prioList({3, 0, 1})], ['P0', 'P1 et P2', 'P0, P1 et P3']);
   });
 
-  testWidgets('Today à 375 px montre les P0, puis les P1 sur demande', (tester) async {
+  testWidgets('Today montre toute la journée, quelle que soit la priorité', (tester) async {
     tester.view.physicalSize = const Size(1125, 3600);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    for (var i = 0; i < 6; i++) {
-      add('Action $i', i < 2 ? 0 : 1, meta: {'repete': 'jours', 'jours': [DateTime.now().weekday]});
+    for (var i = 0; i < 4; i++) {
+      add('Action $i', i, meta: {'repete': 'jours', 'jours': [DateTime.now().weekday], 'heure': 1200 - i * 60});
     }
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: ToutScreen())));
     await tester.pumpAndSettle();
-    expect(find.text('Action 0'), findsOneWidget);
-    expect(find.text('Action 1'), findsOneWidget);
-    expect(find.text('Action 2'), findsNothing);
-    expect(find.textContaining('💡 Idées'), findsNothing);
+    // C'est l'heure qui range, pas la priorité.
+    final y = [for (var i = 0; i < 4; i++) tester.getTopLeft(find.text('Action $i').first).dy];
+    expect(y, [...y]..sort((a, b) => b.compareTo(a)));
     expect(find.byTooltip('Idées'), findsOneWidget);
-    expect(find.byTooltip('Filtrer Today'), findsOneWidget);
-    expect(find.byTooltip('Filtrer par priorité'), findsOneWidget);
-    expect(find.widgetWithText(TextButton, 'P0'), findsNothing);
-    expect(find.widgetWithText(TextButton, 'Tout'), findsNothing);
-    await tester.tap(find.byTooltip('Filtrer Today'));
-    await tester.pumpAndSettle();
-    expect(find.byType(CheckboxMenuButton), findsNWidgets(6));
-    await tester.tap(find.byType(CheckboxMenuButton).at(1));
-    await tester.pumpAndSettle();
-    for (var i = 2; i < 6; i++) {
-      expect(find.text('Action $i'), findsOneWidget);
-    }
-    expect(store.shownPrios, {0});
-    await tester.tap(find.byType(CheckboxMenuButton).at(5));
-    await tester.pumpAndSettle();
-    expect(find.text('Action 0'), findsNothing);
-    await tester.tap(find.byType(CheckboxMenuButton).at(5));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(CheckboxMenuButton).at(1));
-    await tester.pumpAndSettle();
-    expect(find.text('Action 2'), findsNothing);
     await tester.pump(const Duration(seconds: 5));
     debugDefaultTargetPlatformOverride = null;
   });
@@ -163,12 +141,10 @@ void main() {
   test('le widget reçoit la priorité lue, et ne montre que P0 du To do', () async {
     add('Vieille P4', 4);
     add('Aujourd\'hui', 2, pickedOn: ymd(DateTime.now()));
-    store.setTodayFilter({0, 1, 2}, {0, 1});
     await store.feedWidget();
     final prefs = await SharedPreferences.getInstance();
     final l = jsonDecode(prefs.getString('widget')!)['tasks'] as List;
-    expect([for (final t in l) (t['t'], t['p'], t['stay'] == true)],
-        [('Aujourd\'hui', 2, false), ('Vieille P4', 3, true)]);
+    expect([for (final t in l) (t['t'], t['p'])], [('Vieille P4', 3)]);
     expect(store.widgetPrios, {0});
   });
 }

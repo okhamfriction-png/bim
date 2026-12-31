@@ -2,15 +2,17 @@
   import Icone from './Icone.svelte';
   import Pastille from './Pastille.svelte';
   import {
-    app, saveUi, mondayOf, addDays, ymd, dateOf, dayItems, weekName, kidsWeek, hm,
-    remindersOn, remindersNow, toggleReminder,
+    app, saveUi, mondayOf, addDays, ymd, dateOf, weekName, kidsWeek, hm, remindersNow, toggleReminder,
   } from './store.svelte.js';
   import Rappel from './Rappel.svelte';
   import Evenement from './Evenement.svelte';
   import Edition from './Edition.svelte';
   import Bloc from './Bloc.svelte';
-  import { googleOn, colorOf, writable } from './google.svelte.js';
-  import { genreOf, eventGenre, eventLook, blockLook, reminderLook, lookColor, telUrl } from './types.js';
+  import Heure from './Heure.svelte';
+  import { colorOf, writable } from './google.svelte.js';
+  import { genreOf, eventLook, reminderLook, lookColor, telUrl } from './types.js';
+  import { retraits, sansEmoji } from './heures.js';
+  import { journee } from './journee.js';
 
   let { said = () => {} } = $props();
   let editing = $state(null); // { event } ou { day } : la fiche de rappel ouverte
@@ -37,9 +39,15 @@
   const fmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' });
   const fmtDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
-  // La même icône et la même couleur que dans l'ordre du jour.
-  const color = (it) => (it.type === 'date' ? '#eab308' : lookColor(blockLook(it.label)));
-  const eventName = (e) => eventGenre(e.t).name;
+  // La même journée que dans Today, mêmes icônes, mêmes couleurs : une tâche à son heure n'y est pas en double.
+  const lists = $derived(days.map((d) => ({ d, l: journee(d) })));
+  const color = (x) => (x.sorte === 'google' && x.sujet === 'evenement' ? colorOf(x.fiche.a) : lookColor(x.sujet));
+  let hour = $state(null); // { x, d } : la ligne dont on choisit l'heure
+  function open(x, d) {
+    if (x.bloc) block = { id: x.bloc.id, orig: x.bloc.orig };
+    else if (x.sorte === 'google') shown = x.fiche;
+    else hour = { x, d };
+  }
   function view(v) {
     app.ui.agendaView = v;
     offset = 0;
@@ -85,11 +93,11 @@
 <div class="scroll">
   <div class="head" style="grid-template-columns: 44px repeat({days.length}, 1fr)">
     <span></span>
-    {#each days as d}
+    {#each lists as { d, l }}
       <span class="dh" class:today={ymd(d) === ymd(today)}>
         {DAYS[(d.getDay() + 6) % 7]} <b>{d.getDate()}</b>
-        {#each googleOn(d).filter((e) => e.j) as e}
-          <button class="allday" style="background: {colorOf(e.a)}" title={eventName(e)} onclick={() => (shown = e)}><Icone k={eventLook(e.t)} /> {eventName(e)}</button>
+        {#each l.filter((x) => x.debut === -1) as x}
+          <button class="allday" style="background: {colorOf(x.fiche.a)}" title={x.nom} onclick={() => (shown = x.fiche)}><Icone k={eventLook(x.fiche.t)} /> {x.nom}</button>
         {/each}
       </span>
     {/each}
@@ -101,46 +109,27 @@
       {/each}
       {#if showNow}<span class="clock" style="top: {nowY}px">{clock}</span>{/if}
     </div>
-    {#each days as d}
+    {#each lists as { d, l }}
       <div class="col" class:today={ymd(d) === ymd(today)}>
         {#each Array.from({ length: H1 - H0 }, (_, i) => i) as i}
           <i style="top: {i * PX}px"></i>
         {/each}
-        {#each dayItems(d) as it}
-          {#if it.type === 'repere'}
-            <button class="hint" style="top: {top(it.start)}px" title="{hm(it.start)} · {it.label}"
-              onclick={() => (block = { id: it.id })}>
-              <span>{hm(it.start)} · {it.label}</span>
-            </button>
-          {:else if it.type === 'bloc'}
-            <button
-              class="ev"
-              style="top: {top(it.start)}px; height: {Math.max(22, ((it.end - it.start) / 60) * PX - 2)}px; background: {color(it)}"
-              title="{hm(it.start)} – {hm(it.end)} · {it.label}"
-              onclick={() => (block = { id: it.id, orig: it.orig })}
-            >
-              <b><Icone k={blockLook(it.label)} /> {it.label}</b>
-              <small>{hm(it.start)} – {hm(it.end)}</small>
-            </button>
-          {:else}
-            <div
-              class="ev"
-              style="top: {top(it.start)}px; height: {Math.max(22, ((it.end - it.start) / 60) * PX - 2)}px; background: {color(it)}"
-              title="{hm(it.start)} · {it.label}"
-            >
-              <b><Icone k={blockLook(it.label)} /> {it.label}</b>
-              <small>{hm(it.start)}</small>
-            </div>
-          {/if}
-        {/each}
-        <!-- Google : posés en retrait, pour que le créneau qu'ils recouvrent se voie encore. -->
-        {#each googleOn(d).filter((e) => !e.j) as e}
-          <button class="ev g" class:wide={!week} title="{hm(e.s)} – {hm(e.e)} · {eventName(e)}" onclick={() => (shown = e)}
-            style="top: {top(e.s)}px; height: {Math.max(22, ((e.e - e.s) / 60) * PX - 2)}px; background: {colorOf(e.a)}">
-            <b><Icone k={eventLook(e.t)} /> {eventName(e)}</b><small>{hm(e.s)} – {hm(e.e)}</small>
+        {#each l.filter((x) => x.sorte === 'repere') as x}
+          <button class="hint" style="top: {top(x.debut)}px" title="{hm(x.debut)} · {x.nom}"
+            onclick={() => (block = { id: x.bloc.id })}>
+            <span>{hm(x.debut)} · {x.nom}</span>
           </button>
         {/each}
-        {#each remindersOn(d) as e (e.id)}
+        <!-- En retrait quand elles se recouvrent : on voit encore ce qu'il y a dessous. -->
+        {#each retraits(l) as [x, n] (x.cle)}
+          <button class="ev" class:g={n} class:old={!x.faite && ymd(d) < ymd(today)}
+            style="top: {top(x.debut)}px; left: {3 + n * (week ? 20 : 220)}px; height: {Math.max(22, (x.duree / 60) * PX - 2)}px; background: {color(x)}"
+            title="{hm(x.debut)} – {hm((x.debut + x.duree) % 1440)} · {x.nom}" onclick={() => open(x, d)}>
+            <b><Icone k={x.faite ? 'check_circle' : x.sujet} /> {sansEmoji(x.nom)}</b>
+            <small>{hm(x.debut)} – {hm((x.debut + x.duree) % 1440)}</small>
+          </button>
+        {/each}
+        {#each l.filter((x) => x.sorte === 'rappel').map((x) => x.fiche) as e (e.id)}
           <button class="rap" class:done={e.done} style="top: {top(e.start)}px; background: {lookColor(reminderLook(e))}"
             title="{hm(e.start)} · {e.label} · {genreOf(e).name}"
             onclick={() => (editing = { event: e })}><Icone k={reminderLook(e)} /> {week ? '' : `${hm(e.start)} · `}{e.label}</button>
@@ -153,6 +142,7 @@
   </div>
 </div>
 
+{#if hour}{#key hour}<Heure x={hour.x} jour={hour.d} close={() => (hour = null)} {said} />{/key}{/if}
 {#if editing}{#key editing}<Rappel event={editing.event} day={editing.day} close={() => (editing = null)} done={said} />{/key}{/if}
 {#if shown}<Evenement event={shown} close={() => (shown = null)} {said} />{/if}
 {#if making}<Edition day={making.day} close={() => (making = null)} {said} />{/if}
@@ -205,9 +195,9 @@
   }
   button.ev { text-align: left; align-items: flex-start; justify-content: flex-start; border: none; font: inherit; cursor: pointer; }
   button.ev:hover { filter: brightness(1.06); }
-  .ev.g { left: 22px; text-align: left; border: 1.5px solid var(--card); }
-  .ev.g.wide { left: 38%; }
-  .ev.g b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+  .ev.g { border: 1.5px solid var(--card); }
+  .ev.old { opacity: .45; }
+  .ev b { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
   .allday { display: block; width: calc(100% - 6px); margin: 4px 3px 0; padding: 1px 6px; border-radius: 6px; color: #fff;
             font-size: 11.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ev b { font-size: 12.5px; }

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:bim/ajout.dart';
 import 'package:bim/avenir.dart';
+import 'package:bim/heures.dart';
 import 'package:bim/main.dart';
 import 'package:bim/models.dart';
 import 'package:bim/rappels.dart';
@@ -59,11 +60,11 @@ void main() {
   for (final width in [360.0, 411.0, 640.0]) {
     testWidgets('un « + » par bloc, tous sur la même colonne, à $width px', (tester) async {
       await open(tester, width: width);
-      expect(find.byType(AddPlus), findsNWidgets(4));
-      final x = {for (var i = 0; i < 4; i++) tester.getCenter(find.byType(AddPlus).at(i)).dx};
+      expect(find.byType(AddPlus), findsNWidgets(3));
+      final x = {for (var i = 0; i < 3; i++) tester.getCenter(find.byType(AddPlus).at(i)).dx};
       expect(x.length, 1);
       // Le titre d'un bloc se lit en entier, même avec ses boutons.
-      for (final t in ['Agenda du jour', 'Today', 'À venir', 'To do']) {
+      for (final t in ['Today', 'À venir', 'To do']) {
         final r = tester.renderObject<RenderBox>(find.text(t).first);
         expect(r.size.width, greaterThanOrEqualTo(r.getMaxIntrinsicWidth(double.infinity)), reason: t);
       }
@@ -71,9 +72,11 @@ void main() {
     });
   }
 
-  testWidgets('le « + » de l\'agenda ajoute un rappel', (tester) async {
+  testWidgets('le « + » de Today mène aussi à un rappel', (tester) async {
     await open(tester);
-    await tester.tap(find.byTooltip('Nouveau rappel'));
+    await tester.tap(find.byTooltip('Nouvelle tâche du jour'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Plutôt un rappel'));
     await tester.pumpAndSettle();
     expect(find.byType(ReminderSheet), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
@@ -91,6 +94,8 @@ void main() {
     await tester.pumpAndSettle();
     final t = store.tasks.single;
     expect((t.title, t.pickedOn, t.priority), ('Virement théâtre', ymd(DateTime.now()), 0));
+    // Elle a son heure : la prochaine de libre, puisqu'il n'en a pas choisi d'autre.
+    expect(t.heureLe(DateTime.now()), heureLibre(const [], DateTime.now()));
     expect(Store.stays(t), isFalse);
     // Le bloc ne s'est pas refermé sous le doigt.
     expect(store.openSections.contains('plie-today'), isFalse);
@@ -161,26 +166,34 @@ void main() {
         ['Face cam libre', 'Montage + Publer', 'Tri', '« Les types »', '3 vidéos', 'À voir', '🔥']);
   });
 
-  test('le widget suit le filtre de Today', () async {
-    final today = ymd(DateTime.now());
-    store.tasks.addAll([
-      Task(title: 'Montage', domain: 'Contenu', priority: 1, source: 'essai', meta: daily()),
-      task('Virement', pickedOn: today),
-    ]);
-    Future<Map> read() async {
-      await store.feedWidget();
-      return jsonDecode((await SharedPreferences.getInstance()).getString('widget')!) as Map;
-    }
+  Future<Map> widget() async {
+    await store.feedWidget();
+    return jsonDecode((await SharedPreferences.getInstance()).getString('widget')!) as Map;
+  }
 
-    Future<List> names() async => [for (final t in (await read())['tasks']) t['t']];
-    expect(await names(), ['Virement']);
-    expect((await read())['hid'], isTrue);
-    store.setTodayFilter({0, 1}, {0, 1});
-    expect(await names(), ['Virement', 'Montage']);
-    expect((await read())['hid'], isNull);
-    store.setTodayFilter({0, 1}, {1});
-    expect(await names(), ['Montage']);
-    store.setTodayFilter({0}, {0, 1});
+  test('le widget montre la journée dans l\'ordre des heures, puis le To do', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS; // pas de notifications à poser ici
+    final now = DateTime.now(), today = ymd(now);
+    store.tasks.addAll([
+      Task(title: 'Montage', domain: 'Contenu', priority: 1, meta: daily({'heure': 840, 'duree': 90})),
+      task('Virement', pickedOn: today, meta: {'heures': {today: 570}}),
+      task('Un jour'),
+    ]);
+    store.schedule.events.add({'id': 'x', 'date': today, 'start': 720, 'label': '🏋️ Musculation · jambes'});
+    var w = await widget();
+    List<(Object?, Object?)> lignes() => [for (final l in w['days'][today]['lines']) (l['h'], l['l'])];
+    expect(lignes(), [('9h30', 'Virement'), ('12 h', 'Musculation'), ('14 h', 'Montage')]);
+    // Le travail prévu, sans le sport ni l'administratif personnel ; faite, elle compte encore.
+    expect((w['days'][today]['work'], w['days'][today]['fin']), (150, 930));
+    expect([for (final t in w['tasks']) t['t']], ['Un jour']);
+    store.toggleDone(store.tasks.first);
+    w = await widget();
+    expect(lignes().length, 2);
+    expect(w['days'][today]['work'], 150);
+    // Demain est déjà là : ce qui revient, à son heure.
+    final demain = ymd(DateTime(now.year, now.month, now.day + 1));
+    expect([for (final l in w['days'][demain]['lines']) (l['h'], l['l'])], [('14 h', 'Montage')]);
+    debugDefaultTargetPlatformOverride = null;
   });
 
   test('le widget : le nom court de ce qui revient, le nom entier du reste', () async {
@@ -192,11 +205,9 @@ void main() {
       task('🎯 Vlog · Défi', meta: daily()),
       task('Stage · Vérifier la salle', pickedOn: today),
     ]);
-    await store.feedWidget();
-    final prefs = await SharedPreferences.getInstance();
-    final l = jsonDecode(prefs.getString('widget')!)['tasks'] as List;
+    final l = (await widget())['days'][today]['lines'] as List;
     // Pas de sujet, pas d'émoji, pas de « 0 » ; deux noms qui se confondraient restent entiers.
-    expect({for (final t in l) t['t']: t['n']},
+    expect({for (final t in l) t['l']: t['n']},
         {'Maxime': null, 'Deux mots': '1', 'Vlog · Rue': null, 'Vlog · Défi': null, 'Stage · Vérifier la salle': null});
   });
 }

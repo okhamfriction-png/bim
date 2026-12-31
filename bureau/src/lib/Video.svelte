@@ -15,7 +15,7 @@
     const [nom,...reste] = x.split('\n');
     return titres.has(nom.trim()) ? [nom.trim(),reste.join('\n')] : ['',x];
   }));
-  let { t, open, flip, said } = $props();
+  let { t, open, flip, said, avant = null } = $props(); // avant : son heure, dans la journée
   let script = $state(false);
   // Posée un jour à venir, elle attend dans To do : son jour se lit sur sa ligne.
   const short = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -28,7 +28,8 @@
   const text = $derived((t.note ?? '').trim());
 </script>
 
-<div class="row" style="--c: {color}">
+<div class="row" class:avant style="--c: {color}">
+  {@render avant?.()}
   <!-- À la place de la case : le chemin parcouru. Il avance tout seul. -->
   <a class="ring" href={PUBLIER} target="_blank" rel="noreferrer" style="--part: {steps.length ? (done / steps.length) * 100 : 0}%"
     title="{done} étape{done > 1 ? 's' : ''} sur {steps.length} · Ouvrir Publier" aria-label="Ouvrir Publier"><i></i></a>
@@ -36,7 +37,7 @@
     <Pastille {t} />
     <span class="names"><b class:full={open}>{t.title}</b>{#if !open && next}<small>{next.title}</small>{/if}</span>
     {#if t.pickedOn > ymd(new Date(app.now))}<span class="when">{cap(short.format(dateOf(t.pickedOn)))}</span>{/if}
-    {#if !open}<span class="p" class:p0={prioOf(t) === 0} style="--c: var(--p{prioOf(t)})">{PRIO[prioOf(t)]}</span>{/if}
+    {#if !open && !avant}<span class="p" class:p0={prioOf(t) === 0} style="--c: var(--p{prioOf(t)})">{PRIO[prioOf(t)]}</span>{/if}
   </button>
   {#if open}<Corbeille {t} {said} />{/if}
 </div>
@@ -80,6 +81,7 @@
 {/if}
 
 <style>
+  .row.avant { padding-left: 4px; }
   dialog{position:fixed;inset:0;width:100%;height:100dvh;max-width:none;max-height:none;background:#10131a;color:white;padding:0;border:0;margin:0;overscroll-behavior:contain}
   header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 5%;position:sticky;top:0;background:#171d29}
   header span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

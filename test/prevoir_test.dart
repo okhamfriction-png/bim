@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:bim/avenir.dart';
 import 'package:bim/file_idees.dart';
+import 'package:bim/heures.dart';
 import 'package:bim/models.dart';
 import 'package:bim/prevoir.dart';
 import 'package:bim/store.dart';
@@ -105,7 +106,16 @@ void main() {
     await show(tester, t);
     await tester.tap(find.byTooltip('Mettre dans Today'));
     await tester.pumpAndSettle();
+    // Dans la journée, elle prend une heure ; refermée sans choisir, elle reste où elle est.
+    await tester.tap(find.byTooltip('Fermer'));
+    await tester.pumpAndSettle();
+    expect(t.pickedOn, isNull);
+    await tester.tap(find.byTooltip('Mettre dans Today'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Mettre à'));
+    await tester.pumpAndSettle();
     expect(t.pickedOn, today);
+    expect(t.heureLe(DateTime.now()), isNotNull);
     await tester.tap(find.byTooltip('Remettre dans To do'));
     await tester.pumpAndSettle();
     expect(t.pickedOn, isNull);
@@ -120,7 +130,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(ValueKey(ymd(jour))));
     await tester.pumpAndSettle();
-    expect(t.pickedOn, ymd(jour));
+    await tester.tap(find.text('10 h'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mettre à 10 h'));
+    await tester.pumpAndSettle();
+    expect((t.pickedOn, t.heureLe(jour)), (ymd(jour), 600));
     expect(Store.stays(t), isTrue);
     expect(store.prevuLe(jour), [t]);
     expect(find.text(shortDay(jour)), findsOneWidget);

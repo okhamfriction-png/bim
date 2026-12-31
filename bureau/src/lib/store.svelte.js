@@ -54,8 +54,6 @@ export const app = $state({
     lightFrom: 7, // et de retour en clair
     focus: 'jour', // la vue affichée : jour | agenda | notes | kpi
     agendaView: 'semaine', // jour | semaine
-    todayPrios: [0],
-    todayKinds: [0, 1],
     todoPrios: [0], // les priorités cochées dans le filtre du To do
     ...read('bim.ui', {}),
   },
@@ -575,9 +573,15 @@ export function planThemes(t, d, texts) {
   setThemes(t, d, texts);
   touch(t);
 }
-/** Pose une tâche simple un jour à venir : elle entrera d'elle-même dans Today ce matin-là. */
+/** Pose une tâche simple un jour : elle entrera d'elle-même dans Today ce matin-là. Retirée d'un jour, elle
+ *  oublie l'heure qu'elle y avait. */
 export function putOn(t, d) {
-  t.pickedOn = d ? ymd(d) : null;
+  const was = t.pickedOn, day = d ? ymd(d) : null;
+  if (was && was !== day && t.meta?.heures) {
+    const { heures: { [was]: _, ...rest }, ...meta } = t.meta;
+    t.meta = Object.keys(rest).length ? { ...meta, heures: rest } : meta;
+  }
+  t.pickedOn = day;
   touch(t);
 }
 
@@ -664,13 +668,6 @@ export function toggleDone(t, day = new Date(app.now)) {
   } else faits.push(d);
   t.meta = { ...(t.meta ?? {}), faits, ...(nombres ? { nombres } : {}) };
   t.status = 'todo';
-  touch(t);
-}
-
-/** Met une tâche dans la journée, ou l'en retire. */
-export function toggleToday(t) {
-  const today = ymd(new Date(app.now));
-  t.pickedOn = t.pickedOn === today ? null : today;
   touch(t);
 }
 
@@ -935,7 +932,8 @@ export const kidsWeek = (d) => weekName(d).toLowerCase().includes('avec');
 const on = (b, day) =>
   (b.week === '*' || b.week === weekOf(day)) && (b.days ?? []).includes(((day.getDay() + 6) % 7) + 1);
 
-/** Ce qu'il y a un jour donné : blocs fixes (déplacés ou raccourcis), dates ponctuelles, repères. */
+/** Ce qu'il y a un jour donné : blocs fixes (déplacés ou raccourcis), dates ponctuelles, repères. `cle` les
+ *  désigne ; `origine` est l'heure où l'agenda les avait mis, avant qu'il ne les déplace. */
 export function dayItems(day) {
   const s = sched();
   const d = ymd(day);
@@ -952,18 +950,27 @@ export function dayItems(day) {
   // Une date « étiquette » précise le bloc ce jour-là (la salle de la répétition) sans ajouter de case.
   const labelOf = (b, orig) =>
     events.find((e) => e.tag === true && e.date === orig && e.blockId === b.id)?.label ?? b.label;
+  const bloc = (b, orig, start, end) => {
+    // « J'y suis » : tenu, donc fait.
+    const at = s.checks?.[`${b.id}|${orig}`];
+    const tenu = at != null && at <= dateOf(d).getTime() + start * 60000 + 15 * 60000;
+    out.push({ type: 'bloc', cle: `b:${b.id}|${orig}`, id: b.id, orig, start, end, duree: end - start,
+      origine: orig === d ? b.start : start, label: labelOf(b, orig), tenu });
+  };
   for (const b of blocks.filter((b) => b.fixed !== false && on(b, day))) {
     if (moves.some((m) => m.key === `${b.id}|${d}`)) continue;
     const end = cut(b, b.end);
-    if (end > b.start) out.push({ type: 'bloc', id: b.id, orig: d, start: b.start, end, label: labelOf(b, d) });
+    if (end > b.start) bloc(b, d, b.start, end);
   }
   for (const m of moves.filter((m) => m.toDate === d)) {
     const [id, orig] = m.key.split('|');
     const b = blocks.find((b) => b.id === id);
-    if (b) out.push({ type: 'bloc', id, orig, start: m.toStart, end: m.toStart + (b.end - b.start), label: labelOf(b, orig) });
+    // Sa durée d'origine, sauf s'il avait été raccourci ce jour-là.
+    if (b) bloc(b, orig, m.toStart, m.toStart + (m.duree ?? b.end - b.start));
   }
   for (const e of events.filter((e) => e.date === d && e.tag !== true && e.rappel !== true)) {
-    out.push({ type: 'date', start: e.start, end: e.start + 60, label: e.label });
+    out.push({ type: 'date', cle: `e:${e.id}`, start: e.start, end: e.start + (e.duree ?? 60), duree: e.duree ?? null,
+      origine: e.start0 ?? e.start, label: e.label, fiche: e });
   }
   for (const b of blocks.filter((b) => b.fixed === false && on(b, day))) {
     out.push({ type: 'repere', id: b.id, start: b.start, end: b.start, label: b.label });
@@ -1017,11 +1024,25 @@ export function restoreBlocks(blocks) {
   sc.blocks = [...(sc.blocks ?? []), ...blocks.filter((b) => !have.has(b.id))];
   touchBlocks();
 }
+/** Met un bloc à une autre heure ce jour-là, sans changer sa durée. */
+export function moveBlock(id, orig, day, start, duree) {
+  const sc = app.doc.schedule;
+  const key = `${id}|${orig}`;
+  sc.moves = [...(sc.moves ?? []).filter((m) => m.key !== key), { key, toDate: day, toStart: start, duree, at: Date.now() }];
+  touchBlocks();
+}
+/** Change une date ou un rappel de l'agenda ; un réglage laissé à undefined s'en va. */
+export function changeEvent(id, values) {
+  const e = (sched().events ?? []).find((x) => x.id === id);
+  if (!e) return;
+  for (const [k, v] of Object.entries(values)) v === undefined ? delete e[k] : (e[k] = v);
+  touchReminder(e);
+}
 /** Retire un bloc ce jour-là seulement (un déplacement sans date d'arrivée). */
 export function skipDay(id, orig) {
   const sc = app.doc.schedule;
   const key = `${id}|${orig}`;
-  sc.moves = [...(sc.moves ?? []).filter((m) => m.key !== key), { key, toDate: '', toStart: 0 }];
+  sc.moves = [...(sc.moves ?? []).filter((m) => m.key !== key), { key, toDate: '', toStart: 0, at: Date.now() }];
   touchBlocks();
 }
 /** Annule un retrait d'un jour : le bloc revient à sa place. La ligne est remplacée, pas retirée :
@@ -1030,7 +1051,7 @@ export function unskipDay(id, orig) {
   const sc = app.doc.schedule;
   const key = `${id}|${orig}`;
   const b = blockOf(id);
-  sc.moves = [...(sc.moves ?? []).filter((m) => m.key !== key), { key, toDate: orig, toStart: b?.start ?? 0 }];
+  sc.moves = [...(sc.moves ?? []).filter((m) => m.key !== key), { key, toDate: orig, toStart: b?.start ?? 0, at: Date.now() }];
   touchBlocks();
 }
 /** Les rappels d'un jour, par heure : des dates marquées `rappel`, à cocher, sans créneau. */
@@ -1265,6 +1286,13 @@ export function addTask(title, { priority = 2, domain = 'Contenu', sprint = null
   changed();
   return app.doc.tasks.at(-1);
 }
+/** Une ligne d'agenda cochée devient une tâche faite, avec son propre identifiant : la même sur tous ses appareils. */
+export function addLine(x) {
+  const now = Date.now();
+  app.doc.tasks.push({ note: '', links: [], priority: 2, rank: Math.max(0, ...app.doc.tasks.map((t) => t.rank ?? 0)) + 1,
+    status: 'done', createdAt: now, updatedAt: now, doneAt: now, pickedOn: null, call: false, sprint: null, deleted: false, ...x });
+  return app.doc.tasks.at(-1);
+}
 export function setPrio(t, p) {
   if (t.priority === p) return;
   t.priority = p;
@@ -1279,6 +1307,8 @@ export function complete(t) {
 }
 export function reopen(t) {
   if (fromPublier(t)) return;
+  // Une ligne d'agenda décochée retourne dans la journée : elle n'est pas une tâche du To do.
+  if (t.meta?.agenda != null) return remove(t);
   advance(t, ymd(new Date(app.now)), t.status === "done", false);
   t.archived = false;
   t.doneAt = null;
@@ -1486,7 +1516,7 @@ const canon = (tasks) => JSON.stringify([...tasks].sort((a, b) => (a.id < b.id ?
  *  les blocs et leurs jours retirés. */
 const canonSprints = (d) => {
   const c = d.schedule?.closures ?? {};
-  const raps = (d.schedule?.events ?? []).filter((e) => e.rappel === true).map((e) => [e.id, e.at ?? 0]).sort();
+  const raps = (d.schedule?.events ?? []).filter((e) => e.rappel === true || e.at).map((e) => [e.id, e.at ?? 0]).sort();
   const moves = (d.schedule?.moves ?? []).map((m) => `${m.key}>${m.toDate}@${m.toStart}`).sort();
   return JSON.stringify([[...(d.schedule?.sprints ?? [])].sort(), Object.keys(c).sort().map((k) => [k, c[k].at ?? 0]), raps,
     d.schedule?.points?.typesAt ?? 0, d.schedule?.blocksAt ?? 0, moves]);
@@ -1494,7 +1524,7 @@ const canonSprints = (d) => {
 
 /** Fusion par tâche : la version la plus récente gagne. L'agenda vient du dépôt, sauf les
  *  clôtures (pour un même sprint, la décision la plus récente l'emporte), les sprints, les
- *  rappels et les déplacements, réunis, le barème des points (le dernier réglé) et les blocs
+ *  rappels et les déplacements, réunis, l'heure d'une date déplacée ici, le barème des points (le dernier réglé) et les blocs
  *  (le côté qui les a touchés en dernier). */
 export function merge(remote) {
   const mine = new Map(app.doc.tasks.map((t) => [t.id, t]));
@@ -1521,15 +1551,21 @@ export function merge(remote) {
   }
   const old = Date.now() - 30 * 86400000;
   const kept = [...raps.values()].filter((e) => !(e.deleted && (e.at ?? 0) < old)).sort((a, b) => (a.id < b.id ? -1 : 1));
-  if (kept.length || (rs.events ?? []).length) schedule.events = [...kept, ...(rs.events ?? []).filter((e) => e.rappel !== true)];
+  // Dates : celles du dépôt ; celle qu'on a déplacée en dernier garde son heure.
+  const dates = (rs.events ?? []).filter((e) => e.rappel !== true).map((e) => {
+    const l = (ls.events ?? []).find((x) => x.id === e.id);
+    return l && (l.at ?? 0) > (e.at ?? 0) ? l : e;
+  });
+  if (kept.length || dates.length) schedule.events = [...kept, ...dates];
   if (Object.keys(cl).length) schedule.closures = cl;
   // Blocs touchés à la main : le côté qui les a modifiés en dernier, même vidés.
   if ((ls.blocksAt ?? 0) > (rs.blocksAt ?? 0)) {
     schedule.blocks = ls.blocks ?? [];
     schedule.blocksAt = ls.blocksAt;
   }
-  // Déplacements et jours retirés : réunis, ceux d'ici l'emportent pour un même bloc un même jour.
-  const mv = new Map([...(rs.moves ?? []), ...(ls.moves ?? [])].map((m) => [m.key, m]));
+  // Déplacements et jours retirés : réunis ; pour un même bloc un même jour, le dernier fait.
+  const mv = new Map((rs.moves ?? []).map((m) => [m.key, m]));
+  for (const m of ls.moves ?? []) if (!mv.has(m.key) || (m.at ?? 0) >= (mv.get(m.key).at ?? 0)) mv.set(m.key, m);
   if (mv.size) schedule.moves = [...mv.values()].sort((a, b) => (a.key < b.key ? -1 : 1));
   // Le barème des points : le côté qui l'a réglé en dernier.
   if ((ls.points?.typesAt ?? 0) > (rs.points?.typesAt ?? 0)) {

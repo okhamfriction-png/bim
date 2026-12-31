@@ -3,11 +3,15 @@ import 'package:flutter/material.dart';
 import 'blocs.dart';
 import 'evenement.dart';
 import 'google.dart';
+import 'heures.dart';
+import 'huit.dart';
+import 'icones.dart';
 import 'models.dart';
 import 'rappels.dart';
 import 'store.dart';
 import 'types.dart';
 import 'ui.dart';
+import 'widget.dart';
 
 DateTime _day(DateTime d, [int plus = 0]) => DateTime(d.year, d.month, d.day + plus);
 
@@ -18,6 +22,17 @@ const _statusColors = {
   'attente': Color(0xFF94A3B8),
   'hors': Color(0xFF94A3B8),
 };
+
+/// Un appui dans la grille : le bloc fixe ou l'événement lui-même, sinon l'heure de la ligne.
+void _ouvrir(BuildContext context, Ligne x, DateTime d) {
+  if (x.bloc != null) {
+    openBlock(context, x.bloc!.block, occ: x.bloc);
+  } else if (x.sorte == Sorte.date && x.fiche!['blockId'] != null) {
+    _askCut(context, x.fiche!);
+  } else {
+    reglerLigne(context, x, d);
+  }
+}
 
 /// La date ponctuelle du jour qui attend encore l'heure de fin de son bloc.
 Map<String, dynamic>? cutToAsk(DateTime now) {
@@ -290,32 +305,16 @@ class _TimeGrid extends StatelessWidget {
     final now = DateTime.now();
     final today = ymd(now);
 
+    // La même journée que dans Today : une tâche à son heure n'y est pas en double avec l'agenda.
+    final journees = {for (final d in days) ymd(d): store.journee(d)};
+
     // Plage d'heures affichée : au moins 8 h – 20 h, élargie à ce qui est prévu.
     var lo = 8 * 60, hi = 20 * 60;
-    for (final d in days) {
-      for (final o in s.occs(d)) {
-        if (o.start < lo) lo = o.start;
-        if (o.end > hi) hi = o.end;
-      }
-      for (final e in s.eventsOn(d)) {
-        final st = (e['start'] as num).toInt();
-        if (st < lo) lo = st;
-        if (st + 90 > hi) hi = st + 90;
-      }
-      for (final e in agendas.on(d).where((e) => e['j'] != true)) {
-        final st = (e['s'] as num).toInt(), en = (e['e'] as num).toInt();
-        if (st < lo) lo = st;
-        if (en > hi) hi = en;
-        if (st + 30 > hi) hi = st + 30;
-      }
-      for (final h in s.hints(d)) {
-        if (h.start < lo) lo = h.start;
-        if (h.start + 30 > hi) hi = h.start + 30;
-      }
-      for (final e in s.remindersOn(d)) {
-        final st = (e['start'] as num).toInt();
-        if (st < lo) lo = st;
-        if (st + 30 > hi) hi = st + 30;
+    for (final l in journees.values) {
+      for (final x in l.where((x) => x.placee)) {
+        if (x.debut! < lo) lo = x.debut!;
+        final fin = x.duree < 30 ? x.debut! + 30 : x.fin;
+        if (fin > hi) hi = fin;
       }
     }
     // L'heure qu'il est doit toujours tomber dans la plage, pour que la ligne bleue soit visible.
@@ -337,10 +336,17 @@ class _TimeGrid extends StatelessWidget {
     Widget box(String label, Color color, int start, int end,
         {double alpha = 1, IconData? icon, VoidCallback? onTap, double inset = 0}) {
       final height = (y(end) - y(start) - 2).clamp(16.0, total);
-      final size = wide ? 14.5 : 10.5;
-      final tiny = height < 30;
-      // Un événement Google est étroit : court, il ne dit que son nom, sur une ligne.
-      final line = inset > 0 && height < 44;
+      final low = height < (wide ? 44 : 34); // un créneau court se passe de marges
+      final size = !wide ? 10.5 : (height < 22 ? 11.0 : 14.5);
+      // Autant de lignes entières qu'il en tient : jamais un nom coupé en deux dans sa hauteur.
+      final pad = height < 22 ? 0.0 : low ? 1.0 : (wide ? 6.0 : 3.0);
+      final free = height - 2 * pad - (inset > 0 ? 3 : 0);
+      final above = !wide && icon != null && free >= 16 + size * 1.15; // en semaine, l'icône est au-dessus du nom
+      final lines = ((free - (above ? 16 : 0)) / (size * 1.15)).floor().clamp(1, 9);
+      final text = Text(wide && !(inset > 0 && low) ? '$label  ·  ${hm(start)} – ${hm(end)}' : label,
+          maxLines: lines,
+          overflow: wide ? TextOverflow.ellipsis : TextOverflow.clip,
+          style: TextStyle(fontSize: size, height: 1.15, fontWeight: FontWeight.w800, color: Colors.white));
       return Positioned(
         top: y(start) + 1,
         left: 2 + inset,
@@ -349,47 +355,27 @@ class _TimeGrid extends StatelessWidget {
         child: GestureDetector(
           onTap: onTap,
           child: Container(
-            padding: EdgeInsets.symmetric(
-                horizontal: wide ? 10 : 3, vertical: tiny || line ? 1 : (wide ? 6 : 3)),
+            padding: EdgeInsets.symmetric(horizontal: wide ? 10 : 3, vertical: pad),
             decoration: BoxDecoration(
                 color: color.withValues(alpha: alpha),
                 // Posé sur un créneau : un liseré le détache de ce qu'il recouvre.
                 border: inset > 0 ? Border.all(color: p.card, width: 1.5) : null,
                 borderRadius: BorderRadius.circular(7)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              // Un événement court dit son genre devant son nom ; les autres, au-dessus.
-              if (icon != null && line && wide)
-                Flexible(
-                  child: Row(children: [
-                    Icon(icon, size: 15, color: Colors.white),
-                    const SizedBox(width: 5),
-                    Expanded(
-                      child: Text(label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: size, height: 1.15, fontWeight: FontWeight.w800, color: Colors.white)),
-                    ),
+            // Le genre devant le nom ; en semaine, les colonnes sont étroites : au-dessus.
+            child: wide && icon != null
+                ? Row(crossAxisAlignment: low ? CrossAxisAlignment.center : CrossAxisAlignment.start, children: [
+                    Icon(icon, size: height < 22 ? 12 : 17, color: Colors.white),
+                    const SizedBox(width: 7),
+                    Expanded(child: text),
+                  ])
+                : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    if (above)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Icon(icon, size: 14, color: Colors.white),
+                      ),
+                    Flexible(child: text),
                   ]),
-                )
-              else ...[
-              if (icon != null && !tiny)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 2),
-                  child: Icon(icon, size: wide ? 18 : 14, color: Colors.white),
-                ),
-              Flexible(
-                child: Text(wide && !line ? '$label  ·  ${hm(start)} – ${hm(end)}' : label,
-                    maxLines: line && wide ? 1 : null,
-                    overflow: line && wide ? TextOverflow.ellipsis : TextOverflow.fade,
-                    style: TextStyle(
-                        fontSize: size,
-                        height: 1.15,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white)),
-              ),
-              ],
-            ]),
           ),
         ),
       );
@@ -470,28 +456,18 @@ class _TimeGrid extends StatelessWidget {
                       left: 0,
                       right: 0,
                       child: Container(height: 1, color: p.line)),
-                for (final o in s.occs(d))
-                  () {
-                    final st = s.statusOf(o);
-                    return box(s.labelOf(o), blockLook(o.block.label).$2, o.start, o.end,
-                        alpha: st == 'manque' || st == 'hors' ? .4 : 1,
-                        icon: st == 'tenu' ? Icons.check_circle : blockLook(o.block.label).$1,
-                        onTap: () => openBlock(context, o.block, occ: o));
-                  }(),
-                for (final e in s.eventsOn(d))
-                  box('${e['label']}', const Color(0xFFCA8A04), (e['start'] as num).toInt(),
-                      (e['start'] as num).toInt() + 90,
-                      icon: Icons.star_rounded, onTap: () => _askCut(context, e)),
-                // Google : posés en retrait, pour que le créneau qu'ils recouvrent se voie encore.
-                for (final e in agendas.on(d).where((e) => e['j'] != true))
-                  () {
-                    final g = eventGenre('${e['t']}');
-                    return box(g.name, agendas.colorOf('${e['a']}'), (e['s'] as num).toInt(),
-                        (e['e'] as num).toInt(),
-                        icon: eventLook('${e['t']}', Colors.white).$1,
-                        inset: wide ? 96 : 9,
-                        onTap: () => openGoogle(context, e));
-                  }(),
+                // En retrait quand elles se recouvrent : on voit encore ce qu'il y a dessous.
+                for (final (x, rang) in retraits(journees[ymd(d)]!))
+                  if (x.duree > 0)
+                    box(sansEmoji(x.nom),
+                        x.sorte == Sorte.google && x.sujet == 'evenement'
+                            ? agendas.colorOf('${x.fiche!['a']}')
+                            : lookColor(x.sujet),
+                        x.debut!, x.fin,
+                        alpha: !x.faite && ymd(d).compareTo(today) < 0 ? .4 : 1,
+                        icon: x.faite ? Icons.check_circle : lookIcon(x.sujet),
+                        inset: rang * (wide ? 72 : 9),
+                        onTap: () => _ouvrir(context, x, d)),
                 for (final (i, e) in agendas.on(d).where((e) => e['j'] == true).indexed)
                   Positioned(
                     top: 2 + i * 20,

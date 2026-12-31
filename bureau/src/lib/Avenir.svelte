@@ -1,21 +1,26 @@
 <script>
   // À venir : les jours qui viennent, un par un. On choisit un jour, on voit ce qui revient ce jour-là,
   // et on pose un thème sur chaque tâche. Le « + » ajoute au jour choisi une tâche qui n'y vient pas d'habitude,
-  // ou une tâche du To do ; la croix en retire une de ce jour-là seulement. Le matin venu, tout est dans Today.
+  // ou une tâche du To do ; la croix en retire une de ce jour-là seulement. Chaque tâche a son heure, et la barre dit
+  // si la journée fait ses huit heures de travail. Le matin venu, tout est dans Today.
   // Même section que lib/avenir.dart.
   import Icone from './Icone.svelte';
   import Pastille from './Pastille.svelte';
   import Plus from './Plus.svelte';
   import Theme from './Theme.svelte';
+  import Huit from './Huit.svelte';
+  import Heure from './Heure.svelte';
   import Task from './Task.svelte';
   import VideoReglages from './VideoReglages.svelte';
   import { fromPublier } from './video.js';
-  import { app, saveUi, ymd, addDays, dateOf, repeats, plannedOn, prepared, putOn, dropDay, backOn, skippedOn, deadlineOf, kidsWeek, weekName, PRIO, prioOf, isOpen } from './store.svelte.js';
+  import { app, saveUi, ymd, addDays, dateOf, repeats, plannedOn, prepared, dropDay, hm, backOn, skippedOn, deadlineOf, kidsWeek, weekName, PRIO, prioOf, isOpen } from './store.svelte.js';
   import { dailyTitle } from './idees.js';
   import { themeSay } from './themes.js';
   import { daysAhead } from './calendrier.js';
+  import { aPlacer, placee } from './heures.js';
+  import { journee } from './journee.js';
 
-  let { said = () => {} } = $props();
+  let { said = () => {}, ouvrir = null } = $props(); // ouvrir : la fiche d'un bloc ou d'un événement
   const LETTERS = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
   const long = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const short = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
@@ -25,7 +30,9 @@
   // Le jour regardé : demain à l'ouverture, et dès que celui qu'on regardait est arrivé.
   const key = $derived(picked < ymd(tomorrow) ? ymd(tomorrow) : picked);
   const day = $derived(dateOf(key));
-  const list = $derived(plannedOn(day));
+  const lines = $derived(journee(day));
+  const rows = $derived(lines.filter((x) => x.tache));
+  const list = $derived(rows.map((x) => x.tache));
   const rest = $derived(app.doc.tasks
     .filter((t) => !t.deleted && !t.meta?.apercuIdees && (repeats(t) || isOpen(t)) && !list.includes(t))
     .sort((a, b) => prioOf(a) - prioOf(b) || (a.rank ?? 0) - (b.rank ?? 0)));
@@ -39,6 +46,7 @@
   const themed = $derived(app.doc.tasks.find((t) => t.id === theming && !t.deleted));
   let editing = $state(null); // la tâche simple dont la fiche est ouverte
   let adding = $state(false);
+  let hour = $state(null); // { x, pose } : la ligne dont on choisit l'heure
   function add(t) {
     adding = false;
     if (skippedOn(t, day)) {
@@ -46,7 +54,7 @@
       backOn(t, day);
       if (plannedOn(day).includes(t)) return;
     }
-    repeats(t) ? (theming = t.id) : putOn(t, day);
+    repeats(t) ? (theming = t.id) : (hour = { x: aPlacer(t, day), pose: true });
   }
   // De ce jour-là seulement. La ligne s'en va : on dit où elle est, avec de quoi revenir en arrière.
   function drop(t) {
@@ -77,9 +85,13 @@
     </div>
     <h4>{key === ymd(tomorrow) ? 'Demain · ' + long.format(day) : cap(long.format(day))}
       <span style="color: {kidsWeek(day) ? '#ec4899' : '#0ea5e9'}" title={weekName(day)}><Icone k={kidsWeek(day) ? 'family_restroom' : 'self_improvement'} /></span></h4>
-    {#each list as t (t.id)}
+    <Huit lignes={lines} jour={day} {said} {ouvrir} />
+    {#each rows as x (x.cle)}
+      {@const t = x.tache}
       {@const theme = repeats(t) ? themeSay(t, day) : ''}
       <div class="row">
+        <button class="h" onclick={() => (hour = { x, pose: false })} title={placee(x) ? "Changer l'heure" : "Choisir l'heure"}
+          aria-label={placee(x) ? `${hm(x.debut)}, changer l'heure` : "Choisir l'heure"}>{#if placee(x)}{hm(x.debut).replace(/ h (?=\d)/, 'h')}{:else}<Icone k="more_time" c="#f59e0b" />{/if}</button>
         <button class="line" onclick={() => (repeats(t) ? (theming = t.id) : (editing = editing === t.id ? null : t.id))}>
           <Pastille {t} />
           <span class="names"><b>{dailyTitle(t, day, app.doc.tasks)}</b>{#if theme}<small>{theme}</small>{/if}</span>
@@ -115,6 +127,7 @@
     </div>
   </div>
 {/if}
+{#if hour}{#key hour}<Heure x={hour.x} pose={hour.pose} jour={day} close={() => (hour = null)} {said} />{/key}{/if}
 {#if themed}{#key theming + key}<Theme t={themed} {day} close={() => (theming = null)} />{/key}{/if}
 
 <style>
@@ -132,7 +145,10 @@
   .days i.set { background: #e9a217; }
   h4 { display: flex; justify-content: space-between; align-items: center; margin: 0; padding: 9px 14px; font-size: 14.5px; font-weight: 900; border-top: 1px solid var(--line); }
   h4 span { font-size: 17px; }
-  .row { display: flex; align-items: center; padding: 0 8px 0 14px; border-top: 1px solid var(--line); }
+  .row { display: flex; align-items: center; padding: 0 8px 0 4px; border-top: 1px solid var(--line); }
+  .h { flex: none; width: 60px; min-height: 36px; padding: 0 0 0 10px; border-radius: 10px; text-align: left; font-size: 14px; font-weight: 900; white-space: nowrap; }
+  .h:hover { background: color-mix(in srgb, var(--sub) 12%, transparent); }
+  .h :global(svg) { width: 19px; height: 19px; }
   .line { flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; padding: 7px 0; text-align: left; }
   .names { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .names b { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

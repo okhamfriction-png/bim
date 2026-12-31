@@ -27,7 +27,8 @@ Future<void> openTask(BuildContext context, Task t) =>
 class VideoLine extends StatefulWidget {
   final Task task;
   final bool showPrio;
-  const VideoLine(this.task, {this.showPrio = false, super.key});
+  final Widget? avant; // son heure, dans la journée
+  const VideoLine(this.task, {this.showPrio = false, this.avant, super.key});
   @override
   State<VideoLine> createState() => _VideoLineState();
 }
@@ -62,8 +63,9 @@ class _VideoLineState extends State<VideoLine> {
       InkWell(
         onTap: () => setState(() => open = !open),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 5, 12, 5),
+          padding: EdgeInsets.fromLTRB(widget.avant == null ? 8 : 0, 5, 12, 5),
           child: Row(children: [
+            ?widget.avant,
             // À la place de la case : le chemin parcouru. Il avance tout seul.
             IconButton(
               onPressed: () => _ailleurs(context),

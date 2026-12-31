@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Les tâches à gauche (4/6), avec l'icône et la couleur du type ; l'agenda du jour à droite (2/6) ;
-     en bas, la santé d'hier. Chaque moitié a son « + » en haut à droite : une tâche, un rappel.
+<!-- La journée heure par heure puis le To do à gauche (4/6), avec l'icône et la couleur du type ; le travail
+     effectif du jour à droite (2/6) ; en bas, la santé d'hier. Chaque moitié a son « + » en haut à droite : une tâche, un rappel.
      s2 à s9 : le trait entre ce qui est du jour et ce qui reste ; un seul se voit à la fois. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
@@ -322,39 +322,47 @@
             android:padding="5dp"
             android:src="@drawable/bim_w_plus_rappel" />
         </LinearLayout>
+        <!-- Les huit heures de travail effectif : où il en est, ce qui manque, l'heure de fin. -->
         <TextView
-            android:id="@+id/a1"
-            android:drawablePadding="8dp"
+            android:id="@+id/w1"
+            android:layout_width="match_parent"
+            android:layout_height="32dp"
+            android:layout_marginTop="6dp"
+            android:autoSizeMaxTextSize="24sp"
+            android:autoSizeMinTextSize="13sp"
+            android:autoSizeStepGranularity="1sp"
+            android:autoSizeTextType="uniform"
             android:gravity="center_vertical"
+            android:maxLines="1"
+            android:textSize="24sp"
+            android:textStyle="bold" />
+        <ProgressBar
+            android:id="@+id/bar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="9dp"
+            android:layout_marginTop="3dp"
+            android:layout_marginBottom="5dp"
+            android:importantForAccessibility="no"
+            android:progressDrawable="@drawable/bim_w_bar" />
+        <TextView
+            android:id="@+id/w2"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="2"
-            android:paddingTop="5dp"
             android:textColor="@color/bim_widget_ink"
-            android:textSize="21sp" />
+            android:textSize="17sp"
+            android:textStyle="bold" />
         <TextView
-            android:id="@+id/a2"
-            android:drawablePadding="8dp"
-            android:gravity="center_vertical"
+            android:id="@+id/w3"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
-            android:maxLines="2"
-            android:paddingTop="5dp"
-            android:textColor="@color/bim_widget_ink"
-            android:textSize="21sp" />
-        <TextView
-            android:id="@+id/a3"
-            android:drawablePadding="8dp"
-            android:gravity="center_vertical"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="2"
-            android:paddingTop="5dp"
-            android:textColor="@color/bim_widget_ink"
-            android:textSize="21sp" />
+            android:maxLines="1"
+            android:textColor="@color/bim_widget_sub"
+            android:textSize="17sp"
+            android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>
 

@@ -151,7 +151,7 @@
 
     {#if show('agenda')}
       <section class="block" in:appear>
-        <div class="head"><div><h2>Agenda</h2><span class="muted">Blocs fixes, dates et rappels</span></div></div>
+        <div class="head"><div><h2>Agenda</h2><span class="muted">Tâches, dates et rappels</span></div></div>
         <Agenda {said} />
       </section>
     {/if}

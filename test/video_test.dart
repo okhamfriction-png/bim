@@ -162,7 +162,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('P0'));
     await tester.tap(find.byTooltip('Mettre dans Today'));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Mettre à'));
+    await tester.pumpAndSettle();
     expect((yt.prio, yt.pickedToday), (0, true));
     await tester.tap(find.byTooltip('Retirer de Bim'));
     await tester.pumpAndSettle();

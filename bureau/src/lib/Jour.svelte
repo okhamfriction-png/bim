@@ -5,15 +5,15 @@
   import Fiche from './Fiche.svelte';
   import Idees from './Idees.svelte';
   import Avenir from './Avenir.svelte';
+  import Journee from './Journee.svelte';
   import Theme from './Theme.svelte';
   import { themeSay, themeGoesOn } from './themes.js';
   import { dailyTitle, instructions, suggestions, archiveIdea, archiveVideos, faceCam } from './idees.js';
-  // L'ordre du jour, côté bureau : l'agenda du jour (créneaux, événements Google, rappels), puis
-  // Today (à faire aujourd'hui) et To do (à faire à terme), deux boîtes qui se referment, puis la
-  // santé repliée sur la journée. On ajoute par le « + » en haut à droite de chaque bloc. Même ordre et mêmes couleurs que sur le téléphone (lib/tout.dart).
+  // L'ordre du jour, côté bureau : Today (la journée heure par heure, tâches et agenda ensemble), les jours à
+  // venir, To do (à faire à terme), des boîtes qui se referment, puis la santé. On ajoute par le « + » en haut à
+  // droite de chaque bloc. Même ordre et mêmes couleurs que sur le téléphone (lib/tout.dart).
   import {
-    app, saveUi, ymd, dateOf, hm, dayItems, remindersNow, toggleReminder, removeReminder,
-    PRIO, prioOf, setPrio, todayTasks, stays, history, isDone, toggleDone, repeats, repeatLabel, repeatSay,
+    app, saveUi, ymd, dateOf, PRIO, prioOf, setPrio, todayTasks, stays, isDone, toggleDone, repeats, repeatLabel,
     toggleSub, subDoneOn, subsDoneOn, counts, countSay, setCount, countGoal, countOn, runs, deadlineLabel,
     daysLeft, dueOn, doneDay, record, addDays, mondayOf, textsFrom, hasScript,
   } from './store.svelte.js';
@@ -21,8 +21,7 @@
   import Compte from './Compte.svelte';
   import Historique from './Historique.svelte';
   import Evenement from './Evenement.svelte';
-  import { googleOn, colorOf, refusals, hush } from './google.svelte.js';
-  import { TYPE_FIELDS, genreOf, typeOf, lookOf, lookColor, eventLook, blockLook, reminderLook, filledFields, eventGenre, telUrl } from './types.js';
+  import { TYPE_FIELDS, typeOf, lookOf, lookColor, filledFields } from './types.js';
   import Textes from './Textes.svelte';
   import Task from './Task.svelte';
   import Video from './Video.svelte';
@@ -43,19 +42,19 @@
   /** Une phrase commence par une majuscule. */
   const cap = (x) => (x ? x[0].toUpperCase() + x.slice(1) : x);
 
-  // Les créneaux et les événements Google, par heure ; une journée entière est en tête.
-  const lines = $derived([
-    ...dayItems(now),
-    ...googleOn(now).map((e) => ({ start: e.j ? -1 : e.s, end: e.e, label: eventGenre(e.t).name, google: e })),
-  ].sort((a, b) => a.start - b.start));
   let shown = $state(null); // l'événement Google dont on lit le détail
+  let rappel = $state(null); // le rappel dont la fiche est ouverte
   let block = $state(null); // { id, orig } : le bloc fixe ouvert
-  // Les rappels arrivent dans l'agenda, le jour dit : ceux d'avant restés ouverts, puis ceux
-  // du jour, cochés ou non.
-  const reminders = $derived(remindersNow());
+  /** Une ligne de la journée qui n'est pas une tâche : sa propre fiche. */
+  function ouvrir(x) {
+    if (x.sorte === 'google') shown = x.fiche;
+    else if (x.sorte === 'rappel') rappel = x.fiche;
+    else block = { id: x.bloc.id, orig: x.bloc.orig };
+  }
   // said : le message court en bas de l'écran ; edit : ouvre la fiche entière d'une tâche.
   let { said = () => {}, edit = () => {} } = $props();
   let adding = $state(''); // le « + » touché : 'rappel', 'today' ou 'todo'
+  let heure = $state(null); // l'heure libre où il a cliqué
   let countingId = $state(null);
   const counting = $derived(app.doc.tasks.find(t=>!t.deleted && t.id===countingId)); // la tâche dont on saisit le compte du jour
   let openSubs = $state(new Set()); // les sous-tâches dont le texte est déplié
@@ -124,7 +123,6 @@
   let filtering = $state('');
   function choose(key, values) {
     app.ui[key] = values;
-    if (key === 'todayPrios' && values.length === PRIO.length) app.ui.todayKinds = [0, 1];
     saveUi();
   }
   function toggle(key, value) {
@@ -144,16 +142,10 @@
   // Ce qui reste à faire, en deux boîtes. Today : aujourd'hui. To do : à terme. Ce qui est coché
   // n'y est plus : c'est dans l'historique.
   // La tâche dont les réglages sont ouverts reste là : lui retirer aujourd'hui ne referme pas sa fiche.
-  const all = $derived(todayTasks(now, open === editing ? editing : null).filter(t => !t.meta?.apercuIdees));
-  const today = $derived(all.filter((t) => !stays(t)));
-  const visible = $derived(today.filter(t => app.ui.todayPrios.includes(prioOf(t)) &&
-    app.ui.todayKinds.includes(Number(repeats(t)))).sort((a,b)=>prioOf(a)-prioOf(b)));
-  const later = $derived(all.filter(stays));
+  const garder = $derived(open === editing ? editing : null);
+  const later = $derived(todayTasks(now, garder).filter((t) => stays(t) && !t.meta?.apercuIdees));
   const picked = $derived(later.filter(t => app.ui.todoPrios.includes(prioOf(t))));
   const boxes = $derived([
-    { key: 'today', name: 'Today', icon: 'wb_sunny', color: 'var(--accent)', tasks: visible,
-      empty: today.length ? 'Aucune tâche avec ces filtres. Choisis Tout pour les revoir.' :
-        history(now).length ? "Tout est fait pour aujourd'hui." : "Rien de prévu aujourd'hui." },
     { key: 'todo', name: 'To do', icon: 'task_alt', color: '#3b82f6', tasks: picked,
       // Rien à montrer, mais des tâches cachées par le filtre : on le dit.
       empty: !later.length ? 'Rien en attente.' : !app.ui.todoPrios.length ? 'Coche une priorité dans le filtre.'
@@ -174,61 +166,22 @@
 <div class="scroll">
   <!-- Les séries d'au moins sept jours, en évidence -->
   <Rangs />
-  <!-- 1. L'agenda du jour : les créneaux, puis les rappels du jour -->
-  <section class="card">
-    <div class="top"><b><Icone k="schedule" c="var(--accent)" /> Agenda du jour</b><span class="count">{lines.length} créneau{lines.length > 1 ? 'x' : ''}{reminders.length ? ` · ${reminders.length} rappel${reminders.length > 1 ? 's' : ''}` : ''}</span>
-      <Plus tip="Nouveau rappel" color="#0d9488" onclick={() => (adding = 'rappel')} /></div>
-    {#if !lines.length && !reminders.length}<p class="vide">Rien de prévu aujourd'hui.</p>{/if}
-    <!-- Un changement que Google a refusé : dit une fois, il le ferme quand il l'a lu. -->
-    {#each refusals() as r (r.id)}
-      <p class="refus"><Icone k="warning" c="var(--p0)" /> <span>« {r.t} » n'a pas été {r.op === 'ajout' ? 'ajouté' : r.op === 'suppr' ? 'supprimé' : 'modifié'} dans
-        Google. {r.erreur}.</span><button onclick={() => hush(r.id)} title="J'ai lu" aria-label="J'ai lu">×</button></p>
-    {/each}
-    {#each lines as l}
-      {@const k = l.google ? eventLook(l.google.t) : blockLook(l.label)}
-      <!-- Un événement dont rien ne dit le sujet garde la couleur de son agenda. -->
-      {@const color = k === 'evenement' ? colorOf(l.google.a) : lookColor(k)}
-      {@const on = l.start >= 0 && l.start <= minutes && minutes < l.end}
-      <div class="row ag" class:on class:past={l.end <= minutes} style="--c: {color}">
-        <Pastille {k} c={color} size={26} />
-        <span class="h" class:day={l.start < 0}>{l.start < 0 ? 'Journée' : hm(l.start)}</span>
-        {#if l.google}<button class="lbl" onclick={() => (shown = l.google)}>{l.label}</button>
-        {:else if l.type === 'bloc' || l.type === 'repere'}<button class="lbl" onclick={() => (block = { id: l.id, orig: l.orig })}>{l.label}</button>
-        {:else}<span class="lbl">{l.label}</span>{/if}
-      </div>
-    {/each}
-    <!-- Un rappel : sa cloche, son heure, la case à cocher au bout. -->
-    {#each reminders as e (e.id)}
-      {@const k = reminderLook(e)}
-      <div class="row ag rem" class:fini={e.done} style="--c: {lookColor(k)}" title="Rappel · {genreOf(e).name}">
-        <Pastille {k} size={26} />
-        <span class="h" class:red={e.date !== ymd(now)}>{e.date === ymd(now) ? hm(e.start) : 'En retard'}</span>
-        <span class="lbl">{e.label}</span>
-        {#if e.tel && !e.done}<a class="tel" href={telUrl(e.tel)} title="Appeler {e.tel}"><Icone k="call" /></a>{/if}
-        {#if e.repeat}<span class="rep" title={repeatSay(e)}><Icone k="autorenew" /></span>{/if}
-        <button class="x" onclick={() => removeReminder(e)} aria-label="Supprimer le rappel" title="Supprimer">×</button>
-        <button class="check" style="--c: {lookColor(k)}" onclick={() => toggleReminder(e)}
-          aria-label={e.done ? 'Rouvrir' : 'Fait'} title={e.done ? 'Rouvrir' : 'Fait'}>{e.done ? '●' : '○'}</button>
-      </div>
-    {/each}
-  </section>
+  <!-- 1. Today : la journée, heure par heure -->
+  {#snippet tache(t, avant)}{@render row(t, 'today', avant)}{/snippet}
+  <Journee {tache} {garder} {said} {ouvrir} ajouter={(h) => { heure = h; adding = 'today'; }} idees={() => (library = true)} historique={() => (past = true)} />
 
-  <!-- 2. Today, puis To do : deux boîtes, chacune se referme d'un clic sur son en-tête -->
+  <Avenir {said} {ouvrir} />
+
+  <!-- 2. To do : ce qui est à faire à terme. La boîte se referme d'un clic sur son en-tête -->
   {#each boxes as b (b.key)}
-  {@const pool = b.key === 'today' ? today : later}
+  {@const pool = later}
   {@const key = b.key + 'Prios'}
-  {@const caption = b.key === 'today' ? 'Filtrer Today' : 'Filtrer par priorité'}
-  {#if b.key === 'todo'}<Avenir {said} />{/if}
+  {@const caption = 'Filtrer par priorité'}
   <section class="card" class:loose={filtering === b.key}>
     <div class="top">
       <button class="name" onclick={() => fold(b.key)} aria-expanded={!folded(b.key)} title={folded(b.key) ? 'Ouvrir' : 'Refermer'}>
         <b><Icone k={b.icon} c={b.color} /> {b.name}</b><span class="count">{b.tasks.length}{pool.length > b.tasks.length ? '/'+pool.length : ''}</span>
       </button>
-      {#if b.key === 'today'}
-        <button class="library" onclick={()=>library=true} aria-label="Idées" title="Toutes les idées et archives"><Icone k="lightbulb" c="#e9a217" /> <span>Idées</span></button>
-        <!-- L'historique : tout ce qui a quitté la liste, jour par jour. -->
-        <button class="tool" onclick={() => (past = true)} title="Historique" aria-label="Historique"><Icone k="history" /></button>
-      {/if}
         <div class="filter">
           <button class="tool" class:hides={b.tasks.length < pool.length} onclick={() => (filtering = filtering === b.key ? '' : b.key)}
             aria-expanded={filtering === b.key} title={caption} aria-label={caption}>
@@ -249,14 +202,6 @@
                   <span class="n">{pool.filter((t) => prioOf(t) === p).length}</span>
                 </label>
               {/each}
-              {#if b.key === 'today'}
-                <hr />
-                {#each ['Ponctuelles', 'Récurrentes'] as name, i}
-                  <label><input type="checkbox" checked={app.ui.todayKinds.includes(i)} onchange={() => toggle('todayKinds',i)}/>
-                    {name}{#if i}<Icone k="autorenew" />{/if}<span class="n">{pool.filter(t=>Number(repeats(t))===i).length}</span>
-                  </label>
-                {/each}
-              {/if}
             </div>
           {/if}
         </div>
@@ -265,8 +210,7 @@
       {/if}
       <button class="tool chev" onclick={() => fold(b.key)} aria-label={folded(b.key) ? 'Ouvrir' : 'Refermer'}>{folded(b.key) ? '▾' : '▴'}</button>
       <!-- Ce qu'on ajoute ici va ici. -->
-      <Plus tip={b.key === 'today' ? 'Nouvelle tâche du jour' : 'Nouvelle tâche à terme'} color={b.color}
-        ink={b.key === 'today' ? 'var(--on-accent)' : '#fff'} onclick={() => (adding = b.key)} />
+      <Plus tip="Nouvelle tâche à terme" color={b.color} onclick={() => (adding = b.key)} />
     </div>
     {#if !folded(b.key)}
     {#if legend && b.key === 'todo'}
@@ -280,15 +224,16 @@
   </section>
 
   {/each}
-  {#snippet row(t, box)}
+  {#snippet row(t, box, avant = null)}
     {#if fromPublier(t)}
-      <Video {t} {said} open={open === t.id} flip={() => (open = open === t.id ? null : t.id)} />
+      <Video {t} {said} {avant} open={open === t.id} flip={() => (open = open === t.id ? null : t.id)} />
     {:else}
       {@const k = typeOf(t)}
       {@const look = lookOf(t)}
       {@const c = lookColor(look)}
       {@const fini = isDone(t)}
-      <div class="row task" class:fini>
+      <div class="row task" class:fini class:avant={avant}>
+        {@render avant?.()}
         <button class="check" style="--c: {c}" onclick={() => tick(t)}
           aria-label={fini ? 'Rouvrir' : 'Terminer'}>{fini ? '●' : '○'}</button>
         <button class="line" onclick={() => (open = open === t.id ? null : t.id)}>
@@ -306,8 +251,8 @@
           <!-- Ouverte, son rythme et sa priorité se lisent juste dessous : la place va à la corbeille. -->
           {#if repeats(t) && open !== t.id}<span class="when" title="Elle revient {repeatLabel(t)}"><Icone k="autorenew" /></span>{/if}
           {#if (t.subs ?? []).length && !counts(t)}<span class="when">{subsDoneOn(t, now)}/{(t.subs ?? []).length}</span>{/if}
-          <!-- Plusieurs priorités à la fois : chaque ligne dit la sienne. -->
-          {#if open !== t.id}<span class="p" class:p0={prioOf(t) === 0} style="--c: var(--p{prioOf(t)})">{PRIO[prioOf(t)]}</span>{/if}
+          <!-- Plusieurs priorités à la fois : chaque ligne dit la sienne. Dans la journée, c'est l'heure qui compte. -->
+          {#if open !== t.id && box === 'todo'}<span class="p" class:p0={prioOf(t) === 0} style="--c: var(--p{prioOf(t)})">{PRIO[prioOf(t)]}</span>{/if}
         </button>
         {#if open === t.id}<Corbeille {t} {said} />{/if}
       </div>
@@ -426,27 +371,22 @@
     done={(t, before) => said(`Fait : ${t.title}`, () => setCount(t, before))} />
 {/if}
 {#if adding === 'rappel'}<Rappel close={() => (adding = '')} done={said} />
-{:else if adding}<Saisie into={adding} close={() => (adding = '')} {said} {edit} />{/if}
+{:else if adding}<Saisie into={adding} {heure} close={() => { adding = ''; heure = null; }} rappel={() => (adding = 'rappel')} {said} {edit} />{/if}
+{#if rappel}{#key rappel.id}<Rappel event={rappel} close={() => (rappel = null)} done={said} />{/key}{/if}
 {#if past}<Historique close={() => (past = false)} />{/if}
 {#if shown}<Evenement event={shown} close={() => (shown = null)} {said} />{/if}
 {#if block}{#key block}<Bloc id={block.id} orig={block.orig} close={() => (block = null)} {said} />{/key}{/if}
 
 <style>
-  .top .library{display:flex;align-items:center;gap:3px;flex:none;margin-right:auto;padding:7px 9px;border-radius:12px;border:1px solid #dca52775;background:#fbbf241a;color:var(--ink);font:inherit;font-weight:700;font-size:13px;cursor:pointer;min-height:36px}
-  .top:has(.library) .name{flex:0 0 auto;gap:5px}
-  @media(max-width:365px){.top .library span{display:none}}
   @media(max-width:390px){.card div.top{padding:5px 3px;gap:2px}.top .tool{padding:6px}}
 
 
   .task .lbl {font-size:14px;font-weight:600}
+  .row.task.avant{padding-left:4px}
   .theme{display:block;font-size:12.5px;line-height:1.3;font-weight:500;color:var(--sub);overflow:hidden;text-overflow:ellipsis}
   .topic{display:flex;align-items:center;gap:7px;margin:6px 0 8px;padding:4px 0;border:none;background:none;color:inherit;font:inherit;font-size:14px;font-weight:700;text-align:left;cursor:pointer}
-  .menu hr {border:none;border-top:1px solid var(--line)}
   @media(max-width:480px){.row.task .line{gap:6px}.row.task + .body{padding:10px 12px}.menu label{min-height:40px}}
 
-  .refus { display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 14px; font-size: 13.5px; border-top: 1px solid var(--line); }
-  .refus span { flex: 1; }
-  .refus button { font-size: 18px; color: var(--sub); padding: 0 8px; }
   .scroll { overflow: auto; padding: 4px 10px 150px; display: flex; flex-direction: column; gap: 12px; }
   .card { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--card); flex: none;
           padding: 10px 10px 13px 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, .04); }
@@ -457,37 +397,18 @@
   .top .tool { border: none; background: none; font-size: 16px; line-height: 1; padding: 6px 7px; border-radius: 8px; cursor: pointer; }
   .top .tool:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
   div.top .count { margin-right: 4px; }
-  div.top > .count { margin-left: auto; }
   .count { font-weight: 800; color: var(--sub); white-space: nowrap; }
   .vide { padding: 14px; color: var(--sub); margin: 0; }
   .row { display: flex; align-items: center; gap: 8px; padding: 4px 12px; border-top: 1px solid var(--line); }
-  .row.ag .h.day { font-size: 12.5px; }
-  button.lbl { text-align: left; background: none; border: none; font: inherit; font-weight: 600; color: inherit; cursor: pointer; padding: 0; }
-  button.lbl:hover { text-decoration: underline; }
-  .row.ag { padding: 9px 12px; }
-  .row.ag .h { width: 62px; font-weight: 800; color: var(--sub); }
-  .row.ag.on { background: color-mix(in srgb, var(--c) 13%, transparent); box-shadow: inset 3px 0 0 var(--c); }
-  .row.ag.on .lbl, .row.ag.on .h { color: var(--ink); font-weight: 900; }
-  .row.ag.past .lbl, .row.ag.past .h { color: var(--sub); }
   .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .when { font-size: 12.5px; font-weight: 800; color: var(--sub); white-space: nowrap; }
-  .when.red { color: var(--p0); }
-  .row.ag.rem { padding: 4px 6px 4px 12px; }
-  .row.ag.rem .h.red { color: var(--p0); font-size: 12.5px; }
-  .row.ag.rem.fini .lbl { text-decoration: line-through; color: var(--sub); }
-  .rep { color: var(--sub); }
-  .tel { text-decoration: none; font-size: 15px; }
   .check { width: 28px; height: 28px; border-radius: 50%; border: none; background: none; color: var(--c);
            font-size: 20px; line-height: 1; cursor: pointer; flex: none; }
-  .x { border: none; background: none; color: var(--sub); font-size: 18px; cursor: pointer; opacity: .5; }
-  .x:hover { opacity: 1; }
   .line { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; border: none;
           font: inherit; color: inherit; text-align: left; cursor: pointer; padding: 5px 0; }
   .task.fini .lbl { text-decoration: line-through; color: var(--sub); }
   .body { padding: 2px 14px 12px 60px; border-top: 1px solid var(--line); }
-  .body .type { font-size: 12.5px; font-weight: 900; }
   .body h4 { margin: 10px 0 2px; font-size: 11px; letter-spacing: .6px; text-transform: uppercase; color: var(--sub); }
-  .sub { display: block; background: none; border: none; font: inherit; color: inherit; cursor: pointer; padding: 3px 0; }
   .link { display: block; font-size: 13px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; }
   .legend { padding: 8px 10px; border-top: 1px solid var(--line); }
   .vide {
@@ -496,12 +417,6 @@
     color: var(--sub);
     font-size: 13.5px;
     line-height: 1.45;
-  }
-  .day {
-    background: none;
-    border: 0;
-    cursor: pointer;
-    padding: 0 6px;
   }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
   .chip { display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 0; padding: 3px 10px; border-radius: 14px; white-space: normal;

@@ -1,10 +1,13 @@
 // Ajouter : un « + » en haut à droite de chaque bloc de l'ordre du jour. Il ajoute là où il est : dans
-// l'agenda un rappel, dans Today une tâche du jour, dans To do une tâche à terme, dans À venir une
-// tâche au jour choisi. Rien à choisir : la place du « + » dit déjà où ça va.
+// Today une tâche du jour à son heure (ou un rappel, par la cloche), dans To do une tâche à terme, dans
+// À venir une tâche au jour choisi. La place du « + » dit déjà où ça va.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'heures.dart';
+import 'huit.dart';
 import 'models.dart';
+import 'rappels.dart';
 import 'store.dart';
 import 'tout.dart';
 import 'types.dart';
@@ -48,7 +51,8 @@ class AddTaskSheet extends StatefulWidget {
   final String into; // 'today', 'todo', 'e' : éphémère, 'p' : persistante, '' : on choisit sa boîte
   /// Un jour passé, depuis l'historique : la tâche est notée faite ce jour-là, avec son compte.
   final DateTime? doneOn;
-  const AddTaskSheet({this.into = '', this.doneOn, super.key});
+  final int? heure; // l'heure libre touchée dans la journée
+  const AddTaskSheet({this.into = '', this.doneOn, this.heure, super.key});
   @override
   State<AddTaskSheet> createState() => _AddTaskSheetState();
 }
@@ -62,6 +66,9 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
   int prio = 0; // dans To do : P0, que le filtre montre d'office, sauf s'il en choisit une autre
   List<int> days = [DateTime.now().weekday]; // les jours où une éphémère revient
   int n = 1; // ce qu'elle a compté, pour une tâche faite un jour passé
+  late final jour = store.journee();
+  late int heure = widget.heure ?? heureLibre(jour, DateTime.now());
+  bool get now => box == 'today' && !repeats && !past; // elle entre dans la journée, à son heure
   bool get repeats => widget.into == 'e';
   bool get placed => widget.into == 'today' || widget.into == 'todo'; // sa boîte est déjà dite
   bool get past => widget.doneOn != null;
@@ -118,7 +125,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
       return;
     }
     HapticFeedback.mediumImpact();
-    final today = box == 'today' && !repeats && !past;
+    final today = now;
     final u = unit;
     final t = Task(
       title: title,
@@ -131,6 +138,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
       meta: {
         'type': type,
         'compte': ?u,
+        if (today) 'heures': {ymd(DateTime.now()): heure},
         if (repeats) ...{'repete': 'jours', 'depuis': ymd(DateTime.now()), 'jours': days},
       },
     );
@@ -143,7 +151,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
           duration: const Duration(seconds: 3),
-          content: Text('${today ? 'Today' : 'To do · ${prioNames[prio]}'} : $title',
+          content: Text('${today ? hm(heure) : 'To do · ${prioNames[prio]}'} : $title',
               maxLines: 1, overflow: TextOverflow.ellipsis)));
   }
 
@@ -156,7 +164,8 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
         TaskSheet(
             draft: draft,
             draftType: type,
-            today: box == 'today' && !repeats,
+            today: now,
+            draftHeure: now ? heure : null,
             draftPrio: level,
             draftDays: repeats ? days : const []));
   }
@@ -177,7 +186,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
             Icon(past ? Icons.event_available_rounded : Icons.add_task_rounded,
                 color: p.accent, size: 26),
             const SizedBox(width: 10),
-            Text(
+            Expanded(child: Text(
                 past
                     ? 'Fait $pastDay'
                     : switch (widget.into) {
@@ -187,7 +196,14 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                         'todo' => 'Nouvelle tâche · To do',
                         _ => 'Nouvelle tâche',
                       },
-                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800))),
+            // Rien à faire, juste à ne pas oublier : un rappel, à la même place dans la journée.
+            if (widget.into == 'today')
+              RoundAct(Icons.notifications_active_rounded, 'Plutôt un rappel', rappelColor, () {
+                final nav = Navigator.of(context);
+                nav.pop();
+                openReminder(nav.context);
+              }, size: 40),
           ]),
           const SizedBox(height: 12),
           TextField(
@@ -216,11 +232,16 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
             Segmented(const {'today': 'Today', 'todo': 'To do'}, box,
                 (v) => setState(() => box = v),
                 expand: true),
+          if (now) ...[
+            if (!placed) const SizedBox(height: 12),
+            HeureStrip(heure, (h) => setState(() => heure = h), prises: heuresPrises(jour)),
+            const SizedBox(height: 14),
+          ],
           if (later) ...[
             if (!placed) const SizedBox(height: 10),
             Center(child: PrioPicks(prio, (i) => setState(() => prio = i))),
           ],
-          if (!past && (later || !placed)) const SizedBox(height: 14),
+          if (!past && !now && (later || !placed)) const SizedBox(height: 14),
           Row(children: [
             for (final k in typeOrder)
               Expanded(

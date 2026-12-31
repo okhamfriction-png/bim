@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'avenir.dart';
+import 'heures.dart';
+import 'huit.dart';
 import 'models.dart';
 import 'screens.dart';
 import 'store.dart';
@@ -85,7 +87,7 @@ class Gestes extends StatelessWidget {
     return Row(mainAxisSize: MainAxisSize.min, children: [
       if (!t.repeats && seDeplace(t))
         RoundAct(Icons.wb_sunny_rounded, t.pickedToday ? 'Remettre dans To do' : 'Mettre dans Today',
-            p.accent, () => _today(context, t),
+            p.accent, () => mettreDansToday(context, t),
             fill: t.pickedToday ? p.accent : null, size: 42),
       if (t.repeats || seDeplace(t)) ...[
         const SizedBox(width: 8),
@@ -100,16 +102,23 @@ class Gestes extends StatelessWidget {
   }
 }
 
-/// La ligne change de boîte : on dit où elle est partie, avec de quoi revenir en arrière.
-void _today(BuildContext context, Task t) {
+/// La ligne change de boîte : on dit où elle est partie, avec de quoi revenir en arrière. Dans la journée, elle prend une heure.
+Future<void> mettreDansToday(BuildContext context, Task t) async {
   HapticFeedback.selectionClick();
   final says = ScaffoldMessenger.of(context);
-  final avant = t.pickedOn;
-  store.toggleToday(t);
-  sayUndo(says, '${t.pickedToday ? 'Today' : 'To do'} : ${t.title}', () => _remettre(t, avant));
+  final n = DateTime.now(), avant = _place(t);
+  if (t.pickedToday) {
+    store.poserLe(t, null);
+    return sayUndo(says, 'To do : ${t.title}', () => _remettre(t, avant));
+  }
+  if (!await poserAvecHeure(context, t, n)) return;
+  sayUndo(says, '${hm(t.heureLe(n)!)} : ${t.title}', () => _remettre(t, avant));
 }
 
-void _remettre(Task t, String? jour) => store.poserLe(t, jour == null ? null : dateOf(jour));
+/// Où elle était : son jour, et l'heure de ce jour-là.
+(String?, int?) _place(Task t) => (t.pickedOn, t.heures[t.pickedOn]);
+void _remettre(Task t, (String?, int?) avant) =>
+    store.poserLe(t, avant.$1 == null ? null : dateOf(avant.$1!), heure: avant.$2);
 
 /// Choisit un jour dans le calendrier, et y pose la tâche.
 Future<void> prevoirJour(BuildContext context, Task t) async {
@@ -123,9 +132,15 @@ Future<void> prevoirJour(BuildContext context, Task t) async {
     if (ecran.mounted) await openTheme(ecran, t, dateOf(jour));
     return;
   }
-  final avant = t.pickedOn;
-  store.poserLe(t, jour.isEmpty ? null : dateOf(jour));
-  final ou = jour.isEmpty ? 'To do' : (t.pickedToday ? 'Today' : shortDay(dateOf(jour)));
+  final avant = _place(t);
+  if (jour.isEmpty) {
+    store.poserLe(t, null);
+  } else if (!ecran.mounted || !await poserAvecHeure(ecran, t, dateOf(jour))) {
+    return;
+  }
+  final ou = jour.isEmpty
+      ? 'To do'
+      : '${t.pickedToday ? '' : '${shortDay(dateOf(jour))}, '}${hm(t.heureLe(dateOf(jour))!)}';
   sayUndo(says, '$ou : ${t.title}', () => _remettre(t, avant));
 }
 

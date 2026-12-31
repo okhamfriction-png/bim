@@ -522,6 +522,7 @@ class TaskSheet extends StatefulWidget {
   final bool today;
   final List<int> draftDays; // les jours où elle reviendra ; vide : une seule fois
   final int draftPrio;
+  final int? draftHeure; // son heure dans la journée, déjà choisie
   const TaskSheet(
       {this.task,
       this.draft = '',
@@ -529,6 +530,7 @@ class TaskSheet extends StatefulWidget {
       this.today = false,
       this.draftDays = const [],
       this.draftPrio = 2,
+      this.draftHeure,
       super.key});
   @override
   State<TaskSheet> createState() => _TaskSheetState();
@@ -630,7 +632,12 @@ class _TaskSheetState extends State<TaskSheet> {
           domain: domain,
           call: isCall,
           pickedOn: widget.today ? ymd(DateTime.now()) : null,
-          meta: {if (type.isNotEmpty) 'type': type, ..._repeatMeta, ..._extraMeta}));
+          meta: {
+            if (type.isNotEmpty) 'type': type,
+            if (widget.draftHeure != null) 'heures': {ymd(DateTime.now()): widget.draftHeure},
+            ..._repeatMeta,
+            ..._extraMeta,
+          }));
     } else {
       t
         ..title = s

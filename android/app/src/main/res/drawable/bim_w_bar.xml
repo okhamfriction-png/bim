@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La barre des huit heures : le fond en gris, ce qui est prévu ou fait en couleur (réglée par BimWidget). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape android:shape="rectangle">
+            <corners android:radius="5dp" />
+            <solid android:color="#5594A3B8" />
+        </shape>
+    </item>
+    <item android:id="@android:id/progress">
+        <scale android:scaleWidth="100%">
+            <shape android:shape="rectangle">
+                <corners android:radius="5dp" />
+                <solid android:color="#FFF59E0B" />
+            </shape>
+        </scale>
+    </item>
+</layer-list>

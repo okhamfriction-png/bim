@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'ajout.dart';
 import 'models.dart';
+import 'prevoir.dart';
 import 'store.dart';
 import 'tout.dart';
 import 'types.dart';
@@ -228,12 +229,7 @@ class _RecapSheetState extends State<RecapSheet> {
           ),
         ),
         IconButton(
-            onPressed: forced
-                ? null
-                : () {
-                    HapticFeedback.selectionClick();
-                    store.toggleToday(t);
-                  },
+            onPressed: forced ? null : () => mettreDansToday(context, t),
             tooltip: today ? 'Dans Today' : 'Mettre dans Today',
             visualDensity: VisualDensity.compact,
             icon: Icon(today ? Icons.wb_sunny_rounded : Icons.wb_sunny_outlined,

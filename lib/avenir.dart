@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 
 import 'ajout.dart';
 import 'fiche.dart';
+import 'heures.dart';
+import 'huit.dart';
 import 'idees.dart';
 import 'models.dart';
 import 'prevoir.dart';
@@ -102,7 +104,8 @@ class _AvenirState extends State<Avenir> {
         final p = Pal.of(context);
         const fold = 'plie-avenir';
         final open = !store.openSections.contains(fold);
-        final tasks = store.prevuLe(day);
+        final lignes = store.journee(day);
+        final tasks = [for (final x in lignes) if (x.tache != null) x];
         final kids = store.kidsOn(day);
         return Panel(
           margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
@@ -157,7 +160,8 @@ class _AvenirState extends State<Avenir> {
                   ),
                 ]),
               ),
-              for (final t in tasks) _ligne(p, t),
+              BarreJour(lignes, day),
+              for (final x in tasks) _ligne(p, x),
             ],
           ],
         );
@@ -201,14 +205,34 @@ class _AvenirState extends State<Avenir> {
   }
 
   /// Une tâche de ce jour-là. Un appui choisit son thème ; une tâche simple ouvre sa fiche.
-  Widget _ligne(Pal p, Task t) {
-    final d = day;
+  Widget _ligne(Pal p, Ligne x) {
+    final d = day, t = x.tache!;
     final theme = t.repeats && t.themesOn(d).isNotEmpty;
     return InkWell(
       onTap: () => t.repeats ? openTheme(context, t, d) : openTask(context, t),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 7, 8, 7),
+        padding: const EdgeInsets.fromLTRB(4, 3, 8, 3),
         child: Row(children: [
+          // Son heure ce jour-là, à choisir ou à changer d'un appui.
+          Semantics(
+            button: true,
+            label: x.placee ? '${hm(x.debut!)}, changer l\'heure' : 'Choisir l\'heure',
+            excludeSemantics: true,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => reglerHeure(context, x, d),
+              child: Container(
+                width: 56,
+                height: 40,
+                alignment: Alignment.centerLeft,
+                padding: const EdgeInsets.only(left: 10),
+                child: x.placee
+                    ? Text(hm(x.debut!).replaceFirst(' h ', 'h'),
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: p.ink))
+                    : const Icon(Icons.more_time_rounded, size: 22, color: Color(0xFFF59E0B)),
+              ),
+            ),
+          ),
           TypeDot.of(t, size: 30),
           const SizedBox(width: 11),
           Expanded(
@@ -220,7 +244,11 @@ class _AvenirState extends State<Avenir> {
               if (t.repeats) ThemeLine(t, d),
             ]),
           ),
-          if (t.runs) DeadlineChip(t),
+          // Sa date limite est ce jour-là : le jour est déjà écrit au-dessus.
+          if (t.runs && t.deadline == ymd(d))
+            Icon(Icons.flag_rounded, semanticLabel: 'Dernier jour', size: 18, color: prioColors[0])
+          else if (t.runs)
+            DeadlineChip(t),
           if (t.repeats)
             Padding(
               padding: const EdgeInsets.all(8),
@@ -256,7 +284,7 @@ class _AvenirState extends State<Avenir> {
       store.remettreLe(t, d);
       if (store.prevuLe(d).contains(t)) return;
     }
-    t.repeats ? await openTheme(context, t, d) : store.poserLe(t, d);
+    t.repeats ? await openTheme(context, t, d) : await poserAvecHeure(context, t, d);
   }
 }
 

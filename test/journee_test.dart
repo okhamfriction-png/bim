@@ -1,0 +1,163 @@
+// Today à l'écran : la journée heure par heure. Un appui long déplace une ligne, une ligne d'agenda se
+// coche comme une tâche, la barre dit les huit heures, et « Décaler » pousse tout le reste.
+import 'package:bim/avenir.dart';
+import 'package:bim/heures.dart';
+import 'package:bim/huit.dart';
+import 'package:bim/models.dart';
+import 'package:bim/store.dart';
+import 'package:bim/tout.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'ajout_test.dart' show realFonts;
+
+final now = DateTime.now();
+final today = ymd(now);
+const jours = [1, 2, 3, 4, 5, 6, 7];
+
+Task revient(String title, int? heure, {int duree = 60, String domain = 'Contenu'}) => Task(
+    title: title,
+    domain: domain,
+    meta: {'type': 'video', 'repete': 'jours', 'jours': jours, 'depuis': '2026-01-01', 'heure': ?heure, 'duree': duree});
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(realFonts);
+  setUp(() async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS; // pas de notifications Android ici
+    SharedPreferences.setMockInitialValues({});
+    await store.load();
+    store.tasks.clear();
+    store.schedule = Schedule();
+  });
+
+  void ecran(String nom, Future<void> Function(WidgetTester) corps, {double width = 411}) =>
+      testWidgets(nom, (tester) async {
+        tester.view.physicalSize = Size(width, 2600);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(const MaterialApp(home: Scaffold(body: ToutScreen())));
+        await corps(tester);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 6));
+        expect(tester.takeException(), isNull);
+        debugDefaultTargetPlatformOverride = null; // à rendre avant la fin d'un essai d'écran
+      });
+
+  Future<void> montrer(WidgetTester tester, List<Task> taches, [List<Map<String, dynamic>> dates = const []]) async {
+    store.tasks.addAll(taches);
+    store.schedule.events.addAll([for (final d in dates) {'id': '${d['start']}', 'date': today, ...d}]);
+    store.touch(taches.first);
+    await tester.pumpAndSettle();
+  }
+
+  /// La ligne de Today (« À venir » montre les mêmes tâches demain).
+  Finder ligne(String nom) => find.text(nom).first;
+
+  ecran('un appui long prend une tâche et la pose à une autre heure', (tester) async {
+    final a = revient('Montage', 18 * 60), b = revient('Trame', 20 * 60);
+    await montrer(tester, [a, b]);
+    final g = await tester.startGesture(tester.getCenter(ligne('Montage')));
+    await tester.pump(const Duration(milliseconds: 700));
+    // Tenue sans bouger, elle vise encore son heure.
+    expect(find.text('18 h'), findsWidgets);
+    await g.moveTo(tester.getCenter(ligne('Trame')) + const Offset(0, 4));
+    await tester.pump(const Duration(milliseconds: 50));
+    await g.up();
+    await tester.pumpAndSettle();
+    expect((a.heures[today], a.heure, b.heures.length), (20 * 60, 18 * 60, 0));
+    expect(find.text('20 h : Montage'), findsOneWidget);
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    expect(a.heures, isEmpty);
+  });
+
+  ecran('sans heure, elle attend en tête, et ne compte pas encore', (tester) async {
+    final a = revient('Compliment', null), b = revient('Montage', 23 * 60);
+    await montrer(tester, [a, b]);
+    expect(tester.getCenter(ligne('Compliment')).dy, lessThan(tester.getCenter(ligne('Montage')).dy));
+    expect(find.text('1 h de travail'), findsWidgets);
+    await tester.tap(find.byIcon(Icons.more_time_rounded).first);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(HeureStrip), const Offset(1500, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('7 h').last);
+    await tester.pump();
+    await tester.tap(find.text('Mettre à 7 h'));
+    await tester.pumpAndSettle();
+    // Sans heure jusque-là, celle-ci devient son habitude.
+    expect((a.heure, a.heures.length), (420, 0));
+    expect(find.text('2 h de travail'), findsWidgets);
+  });
+
+  ecran('une ligne d\'agenda se coche et s\'en va, comme une tâche', (tester) async {
+    await montrer(tester, [revient('Montage', 23 * 60)], [
+      {'start': 22 * 60, 'label': '📖 Lecture · coucher à 22 h'}
+    ]);
+    expect(find.text('Lecture'), findsOneWidget);
+    expect(find.text('coucher à 22 h'), findsOneWidget);
+    await tester.tap(find.descendant(of: find.ancestor(of: find.text('Lecture'), matching: find.byType(Row)).first, matching: find.byType(IconButton)));
+    await tester.pumpAndSettle();
+    expect(find.text('Lecture'), findsNothing);
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lecture'), findsOneWidget);
+  });
+
+  ecran('huit heures : le compte est bon ; en dessous, l\'alerte dit ce qui manque', (tester) async {
+    await montrer(tester, [revient('Montage', 8 * 60, duree: 300), revient('Trame', 14 * 60, duree: 180)]);
+    expect(find.text('8 h de travail'), findsWidgets);
+    expect(find.text('Fin à 17 h'), findsWidgets);
+    expect(find.byIcon(Icons.warning_rounded), findsNothing);
+    store.reglerDuree(store.tasks.first, 210, true);
+    await tester.pumpAndSettle();
+    expect(find.text('6 h 30 de travail'), findsWidgets);
+    expect(find.text('Il manque 1 h 30 · fin à 17 h'), findsWidgets);
+    expect(find.byIcon(Icons.warning_rounded), findsWidgets);
+    // Un appui dit ce qui compte.
+    await tester.tap(find.text('6 h 30 de travail').first);
+    await tester.pumpAndSettle();
+    expect(find.text('6 h 30 / 8 h'), findsOneWidget);
+    await tester.tap(find.byTooltip('Fermer'));
+    await tester.pumpAndSettle();
+  });
+
+  ecran('« Décaler » pousse la journée, montre sa fin, et s\'annule', (tester) async {
+    final a = revient('Montage', 8 * 60, duree: 300), b = revient('Trame', 13 * 60, duree: 180);
+    await montrer(tester, [a, b]);
+    await tester.tap(find.text('Décaler'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DecalerSheet), findsOneWidget);
+    await tester.drag(find.byType(HeureStrip), const Offset(3000, 0));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(HeureStrip), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('11 h'));
+    await tester.pumpAndSettle();
+    expect(find.text('Je commence à 11 h'), findsOneWidget);
+    expect(find.descendant(of: find.byType(DecalerSheet), matching: find.text('Fin à 19 h')), findsOneWidget);
+    expect(a.heures, isEmpty); // rien n'a bougé tant qu'il n'a pas validé
+    await tester.tap(find.text('Décaler la journée'));
+    await tester.pumpAndSettle();
+    expect((a.heures[today], b.heures[today]), (660, 960));
+    expect(find.text('Début à 11 h · fin à 19 h'), findsOneWidget);
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    expect((a.heures.length, b.heures.length), (0, 0));
+  });
+
+  for (final width in [340.0, 411.0, 640.0]) {
+    ecran('rien ne déborde à $width px', (tester) async {
+      await montrer(tester, [
+        revient('🎤 Micro-trottoir du quartier · Vlog', 11 * 60 + 30, duree: 90),
+        revient('Une tâche au nom vraiment très long pour un si petit écran', null),
+      ], [
+        {'start': 22 * 60 + 30, 'label': '📖 Lecture et détente après une journée bien remplie · coucher à 22 h'},
+      ]);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(Avenir), findsOneWidget);
+    }, width: width);
+  }
+}

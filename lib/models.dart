@@ -807,7 +807,8 @@ class Schedule {
       final b = blocks.where((b) => b.id == parts[0]).firstOrNull;
       if (b == null) continue;
       final s = (m['toStart'] as num).toInt();
-      out.add(Occ(b, parts[1], d, s, s + (b.end - b.start), true));
+      // Sa durée d'origine, sauf s'il avait été raccourci ce jour-là.
+      out.add(Occ(b, parts[1], d, s, s + ((m['duree'] as num?)?.toInt() ?? b.end - b.start), true));
     }
     return out..sort((a, b) => a.start.compareTo(b.start));
   }

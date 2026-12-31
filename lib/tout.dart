@@ -1,7 +1,7 @@
 import 'fiche.dart';
 // L'ordre du jour : ce qu'il y a à faire aujourd'hui, de haut en bas et en deux secondes.
-// 1. la date et l'agenda du jour, 2. Today puis To do, deux boîtes qui se referment, 3. la
-// santé, repliée sur la journée. On ajoute par le « + » en haut à droite de chaque bloc.
+// 1. Today, la journée heure par heure (journee.dart), 2. À venir, 3. To do, 4. la santé, repliée sur la
+// journée. Chaque boîte se referme. On ajoute par le « + » en haut à droite de chaque bloc.
 // Pas de blocs de priorité, pas de fiche : une tâche tient sur une ligne, et un appui la
 // déplie en lecture.
 import 'package:flutter/material.dart';
@@ -9,15 +9,12 @@ import 'package:flutter/services.dart';
 
 import 'ajout.dart';
 import 'avenir.dart';
-import 'blocs.dart';
-import 'evenement.dart';
-import 'google.dart';
+import 'journee.dart';
 import 'jours.dart';
 import 'idees.dart';
 import 'liaison.dart';
 import 'models.dart';
 import 'prevoir.dart';
-import 'rappels.dart';
 import 'rangs.dart';
 import 'sante.dart';
 import 'screens.dart';
@@ -490,8 +487,9 @@ class ToutScreen extends StatelessWidget {
           _NotLinked(),
           _CutQuestion(),
           RangsBande(),
-          _Agenda(),
-          _Journee(),
+          Journee(),
+          Avenir(),
+          _ToDo(),
           SanteSept(),
         ],
       );
@@ -598,301 +596,76 @@ class _CutQuestion extends StatelessWidget {
   }
 }
 
-/// 1. L'AGENDA DU JOUR : l'heure, l'icône, le nom. Le créneau en cours ressort.
-class _Agenda extends StatelessWidget {
-  const _Agenda();
-  @override
-  Widget build(BuildContext context) =>
-      ListenableBuilder(
-          listenable: Listenable.merge([store, agendas]), builder: (context, _) => _card(context));
-
-  Widget _card(BuildContext context) {
-    final p = Pal.of(context);
-    final now = DateTime.now();
-    final m = now.hour * 60 + now.minute;
-    final s = store.schedule;
-    final occs = s.occs(now)..sort((a, b) => a.start.compareTo(b.start));
-    final events = s.eventsOn(now)
-      ..sort((a, b) => (a['start'] as num).compareTo(b['start'] as num));
-    // (début, fin, nom, tenu, l'événement Google si c'en est un, le bloc si c'en est un).
-    // Une journée entière est en tête.
-    final lines = <(int, int, String, bool, Map<String, dynamic>?, Occ?)>[
-      for (final o in occs) (o.start, o.end, s.labelOf(o), s.statusOf(o) == 'tenu', null, o),
-      for (final e in events)
-        ((e['start'] as num).toInt(), (e['start'] as num).toInt(), '${e['label']}', false, null, null),
-      for (final e in agendas.on(now))
-        (
-          e['j'] == true ? -1 : (e['s'] as num).toInt(),
-          (e['e'] as num).toInt(),
-          eventGenre('${e['t']}').name,
-          false,
-          e,
-          null
-        ),
-    ]..sort((a, b) => a.$1.compareTo(b.$1));
-    // Les rappels arrivent ici, le jour dit : ceux d'avant restés ouverts, puis ceux du jour.
-    final reminders = store.remindersToday;
-
-    return Panel(
-      margin: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-      header: PanelHead('Agenda du jour',
-          icon: Icons.schedule_rounded,
-          color: p.accent,
-          count: shortDay(now),
-          trailing: AddPlus('Nouveau rappel', rappelColor, () => openReminder(context))),
-      children: [
-        if (lines.isEmpty && reminders.isEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-            child: Text('Rien de prévu aujourd\'hui.',
-                style: TextStyle(fontSize: 14.5, color: p.sub)),
-          ),
-        // Un changement que Google a refusé : dit une fois, il le ferme quand il l'a lu.
-        for (final (id, r) in agendas.refusals) RefusalLine(id, r),
-        for (final l in lines)
-          Builder(builder: (context) {
-            final g = l.$5;
-            final cur = l.$1 >= 0 && l.$1 <= m && m < l.$2;
-            final past = l.$2 <= m;
-            final (icon, color) =
-                g == null ? blockLook(l.$3) : eventLook('${g['t']}', agendas.colorOf('${g['a']}'));
-            final o = l.$6;
-            return InkWell(
-              onTap: g != null
-                  ? () => openGoogle(context, g)
-                  : o != null
-                      ? () => openBlock(context, o.block, occ: o)
-                      : null,
-              child: Container(
-              color: cur ? color.withValues(alpha: .13) : null,
-              padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
-              child: Row(children: [
-                if (cur)
-                  Container(
-                      width: 4,
-                      height: 26,
-                      margin: const EdgeInsets.only(right: 9),
-                      decoration: BoxDecoration(
-                          color: color, borderRadius: BorderRadius.circular(9)))
-                else
-                  const SizedBox(width: 13),
-                Icon(icon, size: 21, color: past && !cur ? p.sub : color),
-                const SizedBox(width: 11),
-                SizedBox(
-                  width: 62,
-                  child: Text(l.$1 < 0 ? 'Journée' : hm(l.$1),
-                      style: TextStyle(
-                          fontSize: l.$1 < 0 ? 12.5 : 14,
-                          fontWeight: FontWeight.w800,
-                          color: cur ? p.ink : p.sub)),
-                ),
-                Expanded(
-                  child: Text(l.$3,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: cur ? FontWeight.w900 : FontWeight.w600,
-                          color: past && !cur ? p.sub : p.ink)),
-                ),
-                if (l.$4)
-                  Icon(Icons.check_circle_rounded, size: 19, color: const Color(0xFF22C55E)),
-              ]),
-            ));
-          }),
-        // Un rappel : sa cloche, son heure, et la case à cocher au bout. Appui long : supprimer.
-        for (final e in reminders)
-          Builder(builder: (context) {
-            final done = e['done'] == true;
-            final late = '${e['date']}' != ymd(now);
-            final (glyph, bell) = reminderLook(e);
-            return InkWell(
-              onTap: () => openReminder(context, event: e),
-              onLongPress: () {
-                HapticFeedback.mediumImpact();
-                store.removeReminder(e);
-              },
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(25, 5, 4, 5),
-                child: Row(children: [
-                  Icon(glyph, size: 21, color: done ? p.sub : bell),
-                  const SizedBox(width: 11),
-                  SizedBox(
-                    width: 62,
-                    child: Text(late ? 'En retard' : hm((e['start'] as num).toInt()),
-                        style: TextStyle(
-                            fontSize: late ? 12.5 : 14,
-                            fontWeight: FontWeight.w800,
-                            color: late ? prioColors[0] : p.sub)),
-                  ),
-                  Expanded(
-                    child: Text('${e['label']}',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            decoration: done ? TextDecoration.lineThrough : null,
-                            color: done ? p.sub : p.ink)),
-                  ),
-                  if (!done) CallButton(e),
-                  if ('${e['repeat'] ?? ''}'.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 6),
-                      child: Tooltip(
-                          message: reminderRepeatSay(e),
-                          child: Icon(Icons.autorenew_rounded, size: 16, color: p.sub)),
-                    ),
-                  IconButton(
-                    tooltip: done ? 'Rouvrir' : 'Fait',
-                    onPressed: () {
-                      HapticFeedback.mediumImpact();
-                      store.toggleReminder(e);
-                    },
-                    icon: Icon(
-                        done
-                            ? Icons.check_circle_rounded
-                            : Icons.radio_button_unchecked_rounded,
-                        color: done ? const Color(0xFF22C55E) : bell,
-                        size: 25),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ]),
-              ),
-            );
-          }),
-      ],
-    );
-  }
-}
-
-/// 2. LES TÂCHES, en deux boîtes nettes. Today : ce qu'il y a à faire aujourd'hui. To do : ce
-/// qu'il y a à faire à terme, dans les priorités cochées par son filtre. Chacune se referme d'un
-/// appui sur son en-tête, et reste comme il l'a laissée. Les rappels sont dans l'agenda du jour ;
-/// on ajoute par le « + » au bout de chaque en-tête (ajout.dart), et tout ce qui est programmé se lit dans le récap
-/// (recap.dart).
-class _Journee extends StatelessWidget {
-  const _Journee();
+/// Le To do : ce qu'il y a à faire à terme, dans les priorités cochées par son filtre. Il se referme d'un
+/// appui sur son en-tête, et reste comme il l'a laissé. Today, au-dessus, est la journée heure par heure
+/// (journee.dart).
+class _ToDo extends StatelessWidget {
+  const _ToDo();
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
       listenable: store,
       builder: (context, _) {
         final p = Pal.of(context);
-        // Ce qui reste à faire. Ce qui est coché s'en va : on le retrouve dans l'historique.
-        final all = store.todayTasks().where((t) => t.meta['apercuIdees'] != true);
-        final today = [for (final t in all) if (!Store.stays(t)) t];
-        final visible = store.seenToday(today);
-        final later = [for (final t in all) if (Store.stays(t)) t];
+        const color = Color(0xFF3B82F6);
+        const fold = 'plie-todo'; // présent : la boîte est refermée
+        final open = !store.openSections.contains(fold);
+        final later = [
+          for (final t in store.todayTasks()) if (Store.stays(t) && t.meta['apercuIdees'] != true) t
+        ];
         final shown = [for (final t in later) if (store.shownPrios.contains(t.prio)) t];
-        return Column(children: [
-          _box(
-            context,
-            key: 'today',
-            title: 'Today',
-            showPrio: true,
-            icon: Icons.wb_sunny_rounded,
-            color: p.accent,
-            tasks: visible,
-            total: today.length,
-            filter: _PrioFilter(today, today: true),
-            empty: today.isNotEmpty ? 'Aucune tâche avec ces filtres. Choisis Tout pour les revoir.' : store.history(from: DateTime.now()).isEmpty
-                ? 'Rien de prévu aujourd\'hui.'
-                : 'Tout est fait pour aujourd\'hui.',
-            // L'historique : tout ce qui a quitté la liste, jour par jour.
-            tool: ('Historique', Icons.history_rounded, () => openHistory(context)),
+        // Rien à montrer, mais des tâches cachées par le filtre : on le dit.
+        final empty = later.isEmpty
+            ? 'Rien en attente.'
+            : store.shownPrios.isEmpty
+                ? 'Coche une priorité dans le filtre.'
+                : 'Rien en ${prioList(store.shownPrios)}. '
+                    '${later.length} tâche${later.length > 1 ? 's' : ''} en ${prioList({for (final t in later) t.prio})}.';
+        return Panel(
+          margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+          header: Semantics(
+            button: true,
+            label: 'To do, ${open ? 'refermer' : 'ouvrir'}',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                HapticFeedback.selectionClick();
+                store.toggleSection(fold);
+              },
+              child: PanelHead('To do',
+                  icon: Icons.task_alt_rounded,
+                  color: color,
+                  count: '${shown.length}',
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    _PrioFilter(later),
+                    IconButton(
+                      onPressed: () => openLegend(context),
+                      tooltip: 'Les types',
+                      icon: Icon(Icons.palette_rounded, size: 21, color: p.sub),
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 36, minHeight: 32),
+                    ),
+                    Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                        size: 24, color: p.sub),
+                    // Ce qu'on ajoute ici va ici.
+                    AddPlus('Nouvelle tâche à terme', color,
+                        () => sheet<void>(context, const AddTaskSheet(into: 'todo'))),
+                  ])),
+            ),
           ),
-          const Avenir(),
-          _box(
-            context,
-            key: 'todo',
-            title: 'To do',
-            icon: Icons.task_alt_rounded,
-            color: const Color(0xFF3B82F6),
-            tasks: shown,
+          children: [
+            if (open && shown.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Text(empty, style: TextStyle(fontSize: 14.5, height: 1.4, color: p.sub)),
+              ),
             // Plusieurs priorités à la fois : chaque ligne dit la sienne.
-            showPrio: true,
-            // Rien à montrer, mais des tâches cachées par le filtre : on le dit.
-            empty: later.isEmpty
-                ? 'Rien en attente.'
-                : store.shownPrios.isEmpty
-                    ? 'Coche une priorité dans le filtre.'
-                    : 'Rien en ${prioList(store.shownPrios)}. '
-                        '${later.length} tâche${later.length > 1 ? 's' : ''} en ${prioList({for (final t in later) t.prio})}.',
-            filter: _PrioFilter(later),
-            tool: ('Les types', Icons.palette_rounded, () => openLegend(context)),
-          ),
-        ]);
+            if (open)
+              for (final t in shown) TaskLine(t, key: ValueKey(t.id), showPrio: true, onDone: () {}),
+          ],
+        );
       });
-
-  Widget _box(BuildContext context,
-      {required String key,
-      required String title,
-      required IconData icon,
-      required Color color,
-      required List<Task> tasks,
-      int? total,
-      bool showPrio = false,
-      required String empty,
-      Widget? filter,
-      required (String, IconData, VoidCallback) tool}) {
-    final p = Pal.of(context);
-    final fold = 'plie-$key'; // présent : la boîte est refermée
-    final open = !store.openSections.contains(fold);
-    return Panel(
-      margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-      header: Semantics(
-        button: true,
-        label: '$title, ${open ? 'refermer' : 'ouvrir'}',
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            HapticFeedback.selectionClick();
-            store.toggleSection(fold);
-          },
-          child: PanelHead(title,
-              icon: icon,
-              color: color,
-              count: total != null && total > tasks.length ? '${tasks.length}/$total' : '${tasks.length}',
-              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (key == 'today')
-                  IconButton(
-                    tooltip: 'Idées',
-                    icon: const Icon(Icons.lightbulb_rounded, color: Color(0xFFE9A217)),
-                    onPressed: () => sheet(context, const Idees()),
-                    padding: EdgeInsets.zero,
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  ),
-                ?filter,
-                IconButton(
-                  onPressed: tool.$3,
-                  tooltip: tool.$1,
-                  icon: Icon(tool.$2, size: 21, color: p.sub),
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 32),
-                ),
-                Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                    size: 24, color: p.sub),
-                // Ce qu'on ajoute ici va ici.
-                AddPlus(key == 'today' ? 'Nouvelle tâche du jour' : 'Nouvelle tâche à terme', color,
-                    () => sheet<void>(context, AddTaskSheet(into: key))),
-              ])),
-        ),
-      ),
-      children: [
-        if (open && tasks.isEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-            child: Text(empty, style: TextStyle(fontSize: 14.5, height: 1.4, color: p.sub)),
-          ),
-        if (open)
-          for (final t in tasks)
-            TaskLine(t, key: ValueKey(t.id), showPrio: showPrio, onDone: () {}),
-      ],
-    );
-  }
 }
 
 /// Le filtre du To do : « Tout » et « Aucun », puis une case par priorité, avec ce qu'elle porte. On coche ce qu'on veut voir ;
@@ -900,16 +673,11 @@ class _Journee extends StatelessWidget {
 /// sont cachées.
 class _PrioFilter extends StatelessWidget {
   final List<Task> tasks; // tout le To do, montré ou non
-  final bool today;
-  const _PrioFilter(this.tasks, {this.today = false});
+  const _PrioFilter(this.tasks);
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
-    final priorities = today ? store.todayPrios : store.shownPrios;
-    final hides = tasks.any((t) => !priorities.contains(t.prio) ||
-        (today && !store.todayKinds.contains(t.repeats ? 1 : 0)));
-    Set<int> flip(Set<int> items, int value) =>
-        items.contains(value) ? ({...items}..remove(value)) : {...items, value};
+    final hides = tasks.any((t) => !store.shownPrios.contains(t.prio));
     return MenuAnchor(
       consumeOutsideTap: true, // l'appui qui ferme le menu ne touche rien d'autre
       style: MenuStyle(
@@ -929,11 +697,7 @@ class _PrioFilter extends StatelessWidget {
                 child: OutlinedButton(
                   onPressed: () {
                     HapticFeedback.selectionClick();
-                    if (today) {
-                      store.setTodayFilter(on ? {0, 1, 2, 3} : {}, {0, 1});
-                    } else {
-                      store.showAllPrios(on);
-                    }
+                    store.showAllPrios(on);
                   },
                   style: OutlinedButton.styleFrom(
                       foregroundColor: p.ink,
@@ -952,15 +716,11 @@ class _PrioFilter extends StatelessWidget {
         Divider(height: 1, thickness: 1, color: p.line),
         for (var i = 0; i < prioNames.length; i++)
           CheckboxMenuButton(
-            value: priorities.contains(i),
+            value: store.shownPrios.contains(i),
             closeOnActivate: false,
             onChanged: (_) {
               HapticFeedback.selectionClick();
-              if (today) {
-                store.setTodayFilter(flip(priorities, i), store.todayKinds);
-              } else {
-                store.togglePrio(i);
-              }
+              store.togglePrio(i);
             },
             trailingIcon: Text('${tasks.where((t) => t.prio == i).length}',
                 style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: p.sub)),
@@ -970,21 +730,10 @@ class _PrioFilter extends StatelessWidget {
               child: Align(alignment: Alignment.centerLeft, child: PrioChip(i)),
             ),
           ),
-        if (today) ...[
-          Divider(height: 1, color: p.line),
-          for (final i in [0, 1])
-            CheckboxMenuButton(
-              value: store.todayKinds.contains(i),
-              closeOnActivate: false,
-              onChanged: (_) => store.setTodayFilter(priorities, flip(store.todayKinds, i)),
-              trailingIcon: Text('${tasks.where((t) => t.repeats == (i == 1)).length}'),
-              child: Text(i == 0 ? 'Ponctuelles' : '↻ Récurrentes'),
-            ),
-        ],
       ],
       builder: (context, menu, _) => IconButton(
         onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-        tooltip: today ? 'Filtrer Today' : 'Filtrer par priorité',
+        tooltip: 'Filtrer par priorité',
         icon: Icon(Icons.filter_alt_rounded,
             size: 21, color: hides ? const Color(0xFF3B82F6) : p.sub),
         visualDensity: VisualDensity.compact,
@@ -1228,7 +977,8 @@ class TaskLine extends StatefulWidget {
   final Task task;
   final VoidCallback onDone;
   final bool showPrio; // son étiquette de priorité au bout de la ligne
-  const TaskLine(this.task, {required this.onDone, this.showPrio = false, super.key});
+  final Widget? avant; // son heure, dans la journée
+  const TaskLine(this.task, {required this.onDone, this.showPrio = false, this.avant, super.key});
   @override
   State<TaskLine> createState() => _TaskLineState();
 }
@@ -1241,7 +991,7 @@ class _TaskLineState extends State<TaskLine> {
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     final t = widget.task;
-    if (t.fromPublier) return VideoLine(t, showPrio: widget.showPrio);
+    if (t.fromPublier) return VideoLine(t, showPrio: widget.showPrio, avant: widget.avant);
     final k = typeOf(t);
     final (icon, c) = taskLook(t);
     final done = store.isDone(t);
@@ -1286,8 +1036,9 @@ class _TaskLineState extends State<TaskLine> {
       InkWell(
         onTap: () => setState(() => open = !open),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 5, 12, 5),
+          padding: EdgeInsets.fromLTRB(widget.avant == null ? 8 : 0, 5, 12, 5),
           child: Row(children: [
+            ?widget.avant,
             IconButton(
               onPressed: validate,
               icon: Icon(

@@ -1,10 +1,13 @@
 <script>
   // Ce qu'on fait d'une tâche ouverte, en icônes : la mettre dans Today, lui prévoir un jour, la modifier.
-  // Pleine, l'icône dit que c'est déjà le cas. Même rangée que Gestes (lib/prevoir.dart).
+  // Pleine, l'icône dit que c'est déjà le cas. Dans un jour, elle prend une heure. Même rangée que Gestes (lib/prevoir.dart).
   import Icone from './Icone.svelte';
   import Prevoir from './Prevoir.svelte';
   import Theme from './Theme.svelte';
-  import { app, ymd, dateOf, repeats, pressing, pickedToday, toggleToday, putOn } from './store.svelte.js';
+  import Heure from './Heure.svelte';
+  import { app, ymd, dateOf, repeats, pressing, pickedToday, putOn, hm } from './store.svelte.js';
+  import { aPlacer, heureLe } from './heures.js';
+  import { poserLe } from './journee.js';
   let { t, said = null, onedit = null } = $props(); // onedit absent : elle se modifie ailleurs
   const short = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
   const cap = (x) => x[0].toUpperCase() + x.slice(1);
@@ -13,25 +16,28 @@
   const planned = $derived(!repeats(t) && t.pickedOn > ymd(new Date(app.now)));
   let planning = $state(false);
   let theming = $state(null); // le jour dont on choisit le thème
+  let hour = $state(null); // le jour où elle va, dont on choisit l'heure
   // La ligne change de boîte : on dit où elle est partie, avec de quoi revenir en arrière. Elle s'en va
   // avec ce composant, alors tout est lu avant.
-  function move(act) {
-    const task = t, say = said, before = t.pickedOn;
-    act(task);
-    const today = ymd(new Date(app.now));
-    const where = task.pickedOn === today ? 'Today' : task.pickedOn > today ? cap(short.format(dateOf(task.pickedOn))) : 'To do';
-    say?.(`${where} : ${task.title}`, () => putOn(task, before ? dateOf(before) : null));
+  function out() {
+    const task = t, day = dateOf(t.pickedOn), at = heureLe(t, day);
+    putOn(task, null);
+    said?.(`To do : ${task.title}`, () => poserLe(task, day, at));
+  }
+  function placed(undo) {
+    const task = t, say = said, d = dateOf(task.pickedOn);
+    say?.(`${ymd(d) === ymd(new Date(app.now)) ? 'Today' : cap(short.format(d))}, ${hm(heureLe(task, d))} : ${task.title}`, undo);
   }
   function choose(d) {
     planning = false;
-    repeats(t) ? (theming = d) : move((task) => putOn(task, d));
+    repeats(t) ? (theming = d) : d ? (hour = d) : out();
   }
 </script>
 
 <div class="acts">
   {#if !repeats(t) && moves}
     {@const on = pickedToday(t)}
-    <button class:on style="--c: var(--accent); --on: var(--on-accent)" onclick={() => move(toggleToday)} aria-pressed={on}
+    <button class:on style="--c: var(--accent); --on: var(--on-accent)" onclick={() => (on ? out() : (hour = new Date(app.now)))} aria-pressed={on}
       title={on ? 'Remettre dans To do' : 'Mettre dans Today'} aria-label={on ? 'Remettre dans To do' : 'Mettre dans Today'}><Icone k="wb_sunny" /></button>
   {/if}
   {#if repeats(t) || moves}
@@ -40,6 +46,7 @@
   {#if onedit}<button onclick={onedit} title="Modifier la tâche" aria-label="Modifier la tâche"><Icone k="edit" /></button>{/if}
 </div>
 {#if planning}<Prevoir {t} {choose} close={() => (planning = false)} />{/if}
+{#if hour}<Heure x={aPlacer(t, hour)} jour={hour} pose close={() => (hour = null)} fait={placed} />{/if}
 {#if theming}<Theme {t} day={theming} close={() => (theming = null)} />{/if}
 
 <style>
