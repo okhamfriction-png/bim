@@ -105,6 +105,8 @@
     <button class="logo" class:spin={refreshing} onclick={refresh} disabled={refreshing}
       title="Synchroniser puis recharger toute la page" aria-label="Rafraîchir Bim">bim <i>↻</i></button>
     <span class="date">{fmtDate.format(now)}</span>
+    <!-- L'heure qu'il est, en évidence, comme Horloge (lib/horloge.dart). -->
+    <time class="heure" title="L'heure qu'il est">{now.getHours()}h{String(now.getMinutes()).padStart(2, '0')}</time>
     <button class="pts" onclick={() => focus('kpi')}
       title="Points de la semaine · +{todayPts} aujourd'hui · {tokens.left > 0 ? `${tokens.left} jeton${tokens.left > 1 ? 's' : ''} bonus à dépenser` : `jeton bonus : ${tokens.progress} / ${BONUS_EVERY} pts de rue`}">
       <!-- Le nombre, puis le ballon : « 3 ballons ». Pas de mot, le ballon dit ce qu'on compte. -->
@@ -214,6 +216,7 @@
   @keyframes turn { to { transform: rotate(360deg); } }
   .date { display: inline-block; font-weight: 800; font-size: 16px; }
   .date::first-letter { text-transform: uppercase; }
+  .heure { font-weight: 900; font-size: 26px; line-height: 1; letter-spacing: -.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   /* Les points de la semaine : un chiffre vert, un ballon. */
   .pts { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px 5px 13px; border-radius: 99px;
          background: color-mix(in srgb, var(--ok) 13%, var(--card)); font-size: 14px; font-weight: 800;
@@ -293,14 +296,15 @@
     .block { min-height: 360px; }
   }
   /* Écran étroit : l'en-tête tient en deux lignes nettes — le logo et les icônes, puis la date
-     face aux points. Le point de synchro reste seul, sans son libellé. */
+     et l'heure face aux points. Le point de synchro reste seul, sans son libellé. */
   @media (max-width: 760px) {
     header { gap: 9px; padding: 10px 12px; flex-wrap: wrap; }
     .logo { order: 1; }
     .grow { order: 2; }
     .sync { order: 3; }
     .ico { order: 4; }
-    .date { order: 5; flex: 1 1 calc(100% - 130px); font-size: 15px; }
+    .date { order: 5; flex: 1 1 calc(100% - 220px); font-size: 15px; }
+    .heure { order: 5; font-size: 23px; }
     .pts { order: 6; }
     .unlinked { margin: 0 12px 12px; }
     main { padding: 0 12px 10px; }

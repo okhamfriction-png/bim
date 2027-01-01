@@ -12,6 +12,7 @@ import 'ajout.dart';
 import 'evenement.dart';
 import 'google.dart';
 import 'heures.dart';
+import 'horloge.dart';
 import 'huit.dart';
 import 'icones.dart';
 import 'idees.dart';
@@ -34,9 +35,7 @@ class Journee extends StatefulWidget {
   State<Journee> createState() => _JourneeState();
 }
 
-class _JourneeState extends State<Journee> {
-  late final Timer minute;
-
+class _JourneeState extends State<Journee> with ChaqueMinute {
   // Chaque rang (une ligne, une heure libre) et l'heure où il commence, dans l'ordre de l'écran.
   final cles = <String, GlobalKey>{};
   List<(String, int)> rangs = const [];
@@ -50,18 +49,14 @@ class _JourneeState extends State<Journee> {
   OverlayEntry? ombre;
   Timer? defile;
 
+  /// Le créneau en cours avance avec l'heure, sauf pendant qu'on tient une ligne.
   @override
-  void initState() {
-    super.initState();
-    // Le créneau en cours avance avec l'heure.
-    minute = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted && prise == null) setState(() {});
-    });
+  void minutePassee() {
+    if (prise == null) super.minutePassee();
   }
 
   @override
   void dispose() {
-    minute.cancel();
     defile?.cancel();
     ombre?.remove();
     super.dispose();

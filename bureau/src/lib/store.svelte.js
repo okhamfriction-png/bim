@@ -59,10 +59,13 @@ export const app = $state({
   },
 });
 
+// L'heure change à la minute près, même après une veille : on regarde chaque seconde, rien ne bouge entre deux.
+const minute = (t) => Math.floor(t / 60000);
 setInterval(() => {
+  if (minute(Date.now()) === minute(app.now)) return;
   app.now = Date.now();
   startDay();
-}, 60000);
+}, 1000);
 
 /** À l'ouverture de la page. */
 export function startDay() {

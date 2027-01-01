@@ -6,6 +6,7 @@ import 'ajout.dart';
 import 'consignes.dart';
 import 'courses.dart';
 import 'google.dart';
+import 'horloge.dart';
 import 'kpi.dart';
 import 'panier.dart';
 import 'rangs.dart';
@@ -198,7 +199,13 @@ class _ShellState extends State<Shell> {
               child: Column(children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 10, 8, 6),
-                  child: Row(children: [
+                  // Petit écran : les boutons se serrent pour laisser l'heure lisible.
+                  child: Theme(
+                    data: Theme.of(context).copyWith(
+                        materialTapTargetSize: MediaQuery.sizeOf(context).width < 400
+                            ? MaterialTapTargetSize.shrinkWrap
+                            : null),
+                    child: Row(children: [
                     // Le logo rafraîchit tout : synchro, puis rechargement de la page sur le web.
                     Tooltip(
                       message: 'Rafraîchir Bim',
@@ -241,10 +248,17 @@ class _ShellState extends State<Shell> {
                     const SizedBox(width: 10),
                     // Où en est la semaine, en un chiffre ; un appui mène au détail.
                     WeekPoints(onTap: () => go(3)),
-                    const Spacer(),
+                    // L'heure qu'il est, en évidence ; elle se resserre si la place manque.
+                    const Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 2),
+                        child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: Horloge())),
+                      ),
+                    ),
                     if (consignes.all.isNotEmpty)
                       IconButton(
                         tooltip: 'Consignes à l\'agent',
+                        visualDensity: VisualDensity.compact,
                         onPressed: () => Navigator.of(context)
                             .push(MaterialPageRoute(builder: (_) => const ConsignesPage())),
                         icon: Icon(Icons.smart_toy_rounded, color: p.sub),
@@ -252,12 +266,14 @@ class _ShellState extends State<Shell> {
                     if (tab == 2 && notes.unlocked)
                       IconButton(
                         tooltip: 'Nouvelle note',
+                        visualDensity: VisualDensity.compact,
                         onPressed: () => sheet(context, const NoteSheet()),
                         icon: Icon(Icons.add_circle, color: p.ink, size: 30),
                       ),
                     if (tab == 0)
                       IconButton(
                         tooltip: 'Récap des tâches à venir',
+                        visualDensity: VisualDensity.compact,
                         onPressed: () => openRecap(context),
                         icon: Icon(Icons.event_note_rounded, color: p.ink, size: 27),
                       ),
@@ -271,10 +287,12 @@ class _ShellState extends State<Shell> {
                     ),
                     IconButton(
                       tooltip: 'Réglages',
+                      visualDensity: VisualDensity.compact,
                       onPressed: () => sheet(context, const SyncSheet()),
                       icon: Icon(Icons.settings_rounded, color: p.sub),
                     ),
-                  ]),
+                    ]),
+                  ),
                 ),
                 const ConsignesBanner(),
                 Expanded(
