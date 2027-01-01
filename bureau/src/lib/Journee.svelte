@@ -47,8 +47,6 @@
     app.ui.folded = plie ? l.filter((x) => x !== 'today') : [...l, 'today'];
     saveUi();
   }
-  const jour = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric' });
-  const cap = (s) => s[0].toUpperCase() + s.slice(1);
   const h2 = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
   const couleur = (x) => (x.sorte === 'google' && x.sujet === 'evenement' ? colorOf(x.fiche.a) : lookColor(sujet(x)));
   const sujet = (x) => (x.sorte === 'rappel' ? reminderLook(x.fiche) : x.sujet);
@@ -236,8 +234,8 @@
 <section class="card" class:glisse={prise}>
   <div class="top">
     <button class="name" onclick={fold} aria-expanded={!plie} title={plie ? 'Ouvrir' : 'Refermer'}>
-      <b><Icone k="wb_sunny" c="var(--accent)" /> Today</b><span class="count">{cap(jour.format(now))}</span></button>
-    <button class="library" onclick={idees} aria-label="Idées" title="Toutes les idées et archives"><Icone k="lightbulb" c="#e9a217" /> <span>Idées</span></button>
+      <b><Icone k="wb_sunny" c="var(--accent)" /> Today</b></button>
+    <button class="library" onclick={idees} aria-label="Idées" title="Idées"><Icone k="lightbulb" c="#e9a217" /></button>
     <!-- Ce qui dure toute la journée (Jour de l'an, congés) : à lire, rien à y faire. Un clic ouvre sa fiche. -->
     {#if entieres.length}<span class="entiers">{#each entieres as x (x.cle)}
       <button style="--c: {couleur(x)}" onclick={() => ouvrir(x)} title={x.nom}><Icone k={x.sujet} c={couleur(x)} /> <span>{x.nom}</span></button>
@@ -296,8 +294,7 @@
   .glisse * { cursor: grabbing; }
   .top { display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 14px; background: var(--soft); }
   .name { flex: 0 0 auto; display: flex; align-items: center; gap: 9px; padding: 4px 0; text-align: left; }
-  .count { font-weight: 800; color: var(--sub); white-space: nowrap; }
-  .library { display: flex; align-items: center; gap: 3px; flex: none; margin: 0 auto 0 6px; padding: 7px 9px; min-height: 36px; border: 1px solid #dca52775; border-radius: 12px; background: #fbbf241a; font-weight: 700; font-size: 13px; }
+  .library { display: grid; place-items: center; flex: none; width: 36px; height: 36px; margin: 0 auto 0 6px; border: 1px solid #dca52775; border-radius: 12px; background: #fbbf241a; font-size: 15px; }
   .entiers { flex: 1; min-width: 0; display: flex; gap: 6px; padding: 0 6px; }
   .entiers button { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 12px 6px 10px; border-radius: 99px; font-size: 13.5px; line-height: 1.2; font-weight: 700;
                     background: color-mix(in srgb, var(--c) 13%, var(--card)); }
@@ -307,7 +304,7 @@
   @media (max-width: 620px) { .top { flex-wrap: wrap; } .entiers { order: -1; flex: 1 0 100%; flex-wrap: wrap; padding: 4px 0; } }
   .tool { font-size: 16px; line-height: 1; padding: 6px 7px; border-radius: 8px; }
   .tool:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
-  @media (max-width: 420px) { .library span { display: none; } .top { padding: 5px 3px; gap: 2px; } .tool { padding: 6px; } }
+  @media (max-width: 420px) { .top { padding: 5px 3px; gap: 2px; } .tool { padding: 6px; } }
   .decaler { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1.5px solid var(--line); border-radius: 99px; font-size: 13.5px; font-weight: 800; background: var(--card); }
   .decaler:hover { border-color: var(--accent); }
   .decaler.plein { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }

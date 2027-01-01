@@ -2,7 +2,9 @@
 import 'package:bim/consignes.dart';
 import 'package:bim/horloge.dart';
 import 'package:bim/main.dart';
+import 'package:bim/models.dart' show shortMonths;
 import 'package:bim/store.dart';
+import 'package:bim/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -22,6 +24,12 @@ void main() {
     expect([for (final (h, m) in [(0, 5), (9, 0), (14, 52)]) heureHorloge(DateTime(2027, 1, 1, h, m))], ['00:05', '09:00', '14:52']);
   });
 
+  test('la date en toutes lettres, abrégée si la place manque', () {
+    expect(dateHorloge(DateTime(2027, 1, 1)), ('Vendredi', '1er janvier'));
+    expect(dateHorloge(DateTime(2027, 9, 22)), ('Mercredi', '22 septembre'));
+    expect(dateHorloge(DateTime(2027, 9, 22), court: true), ('Mer.', '22 ${shortMonths[8]}'));
+  });
+
   for (final width in [320.0, 340.0, 360.0, 411.0, 703.0]) {
     // Sur un tout petit écran, l'icône des consignes ne tenait déjà pas avec les autres.
     for (final avecConsignes in [false, true]) {
@@ -34,8 +42,18 @@ void main() {
         final avant = heureHorloge(DateTime.now());
         await tester.pumpWidget(const BimApp());
         await tester.pump(const Duration(seconds: 1));
-        final dit = tester.widget<Text>(find.descendant(of: find.byType(Horloge), matching: find.byType(Text))).data;
-        expect([avant, heureHorloge(DateTime.now())], contains(dit));
+        final dit = [
+          for (final t in tester.widgetList<Text>(find.descendant(of: find.byType(Horloge), matching: find.byType(Text))))
+            t.data!
+        ];
+        expect([avant, heureHorloge(DateTime.now())], contains(dit.first));
+        // La date à côté de l'heure, et plus dans Today.
+        final courte = tester.widget<Horloge>(find.byType(Horloge)).court;
+        final (jour, date) = dateHorloge(DateTime.now(), court: courte);
+        expect(dit.skip(1), [jour, date]);
+        if (width >= 411 && !avecConsignes) expect(courte, isFalse);
+        final n = DateTime.now();
+        expect(find.text('${cap(dayNames[n.weekday - 1].substring(0, 3))}. ${n.day}'), findsNothing);
         final h = tester.getRect(find.byType(Horloge));
         final logo = tester.getRect(find.byTooltip('Rafraîchir Bim'));
         final points = tester.getRect(find.byKey(const ValueKey('points-semaine')));

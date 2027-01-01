@@ -3,7 +3,7 @@
 # port 8795 (entrée « bim-essai » de launch.json), sur 127.0.0.1 seulement : la copie y vide le navigateur à chaque
 # construction, alors « localhost » renvoie à l'adresse de Marouane (bin/local.sh), où sa liaison reste.
 # À supprimer une fois la version publiée.
-set -e
+set -e -o pipefail
 cd "$(dirname "$0")/.."; export PATH="$HOME/development/flutter/bin:$PATH"
 flutter build web --release --output build/essai-web < /dev/null | tail -2
 (cd bureau && npx vite build --outDir ../build/essai-bureau --emptyOutDir < /dev/null 2>&1 | tail -1)

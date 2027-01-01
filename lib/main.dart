@@ -246,10 +246,13 @@ class _ShellState extends State<Shell> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    const Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: FittedBox(fit: BoxFit.scaleDown, child: Horloge()),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, place) => Align(
+                          alignment: Alignment.centerLeft,
+                          child: FittedBox(
+                              fit: BoxFit.scaleDown, child: Horloge(court: place.maxWidth < 150)),
+                        ),
                       ),
                     ),
                     if (consignes.all.isNotEmpty)

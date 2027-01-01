@@ -80,7 +80,8 @@
   // Tout en haut : où en est la semaine, en un chiffre.
   const weekPts = $derived(valueWeek());
   const todayPts = $derived(valueToday());
-  const fmtDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const fmtJour = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
+  const fmtMois = new Intl.DateTimeFormat('fr-FR', { month: 'long' });
   // Une vue à la fois, choisie par les quatre icônes du bas.
   const TABS = [['jour', 'Ordre du jour'], ['agenda', 'Agenda'], ['notes', 'Notes'], ['kpi', 'Statistiques']];
   const view = $derived(TABS.some(([k]) => k === app.ui.focus) ? app.ui.focus : 'jour');
@@ -105,9 +106,11 @@
     <div class="cote">
       <button class="logo" class:spin={refreshing} onclick={refresh} disabled={refreshing}
         title="Synchroniser puis recharger toute la page" aria-label="Rafraîchir Bim">bim <i>↻</i></button>
-      <span class="date">{fmtDate.format(now)}</span>
-      <!-- L'heure qu'il est, en évidence, comme Horloge (lib/horloge.dart). -->
-      <time class="heure" title="L'heure qu'il est">{String(now.getHours()).padStart(2, '0')}:{String(now.getMinutes()).padStart(2, '0')}</time>
+      <!-- L'heure qu'il est et la date, ici et nulle part ailleurs, comme Horloge (lib/horloge.dart). -->
+      <time class="quand">
+        <span class="heure">{String(now.getHours()).padStart(2, '0')}:{String(now.getMinutes()).padStart(2, '0')}</span>
+        <span class="date"><b>{fmtJour.format(now)}</b> <small>{now.getDate() === 1 ? '1er' : now.getDate()} {fmtMois.format(now)}</small></span>
+      </time>
     </div>
     <div class="cote fin">
       <!-- Vert, tout va bien : un clic resynchronise. Rouge : il ouvre de quoi relier. -->
@@ -214,9 +217,11 @@
   .logo:hover i { transform: rotate(60deg); transition: transform .2s; }
   .logo.spin i { animation: turn .7s linear infinite; }
   @keyframes turn { to { transform: rotate(360deg); } }
-  .date { display: inline-block; font-weight: 800; font-size: 16px; }
-  .date::first-letter { text-transform: uppercase; }
-  .heure { font-weight: 700; font-size: 21px; padding-left: 16px; border-left: 1px solid var(--line); line-height: 1; letter-spacing: -.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .quand { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+  .heure { font-weight: 800; font-size: 32px; line-height: 1; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+  .date { display: grid; line-height: 1.2; }
+  .date b { font-size: 16px; font-weight: 800; text-transform: capitalize; }
+  .date small { font-size: 14px; font-weight: 600; color: var(--sub); }
   .stats { position: relative; }
   .pts { position: absolute; top: -4px; right: -5px; min-width: 22px; box-sizing: border-box;
     background: #10764b; color: white; font-family: inherit;
@@ -293,17 +298,18 @@
     main { overflow: auto; }
     .block { min-height: 360px; }
   }
-  /* Écran étroit : l'en-tête tient en deux lignes nettes — le logo et les icônes, puis la
-     date face à l'heure. */
   @media (max-width: 760px) {
-    header { gap: 9px; padding: 10px 12px; flex-wrap: wrap; }
-    .cote { display: contents; }
-    .logo { order: 1; margin-right: auto; }
-    .sync { order: 3; }
-    .ico { order: 4; }
-    .date { order: 5; flex: 1 1 calc(100% - 110px); font-size: 15px; }
-    .heure { order: 6; font-size: 19px; border: 0; }
+    header { gap: 9px; padding: 10px 12px; }
+    .cote { gap: 9px; }
     .unlinked { margin: 0 12px 12px; }
     main { padding: 0 12px 10px; }
+  }
+  /* Écran étroit : l'en-tête tient en deux lignes nettes — le logo et les icônes, puis l'heure et la date. */
+  @media (max-width: 480px) {
+    header { flex-wrap: wrap; }
+    .cote { display: contents; }
+    .logo { margin-right: auto; }
+    .quand { order: 1; flex: 1 0 100%; }
+    .heure { font-size: 28px; }
   }
 </style>

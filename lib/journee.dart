@@ -211,7 +211,6 @@ class _JourneeState extends State<Journee> with ChaqueMinute {
               child: PanelHead('Today',
                   icon: Icons.wb_sunny_rounded,
                   color: p.accent,
-                  count: '${cap(dayNames[now.weekday - 1].substring(0, 3))}. ${now.day}',
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                     IconButton(
                       tooltip: 'Idées',

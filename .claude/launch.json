@@ -14,15 +14,8 @@
       "port": 8799
     },
     {
-      "name": "bim-bureau",
-      "runtimeExecutable": "python3",
-      "runtimeArgs": [
-        "-m",
-        "http.server",
-        "8798",
-        "--directory",
-        "bureau/dist"
-      ],
+      "name": "bim-local",
+      "url": "http://localhost:8798",
       "port": 8798
     },
     {
