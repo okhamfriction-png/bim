@@ -7,6 +7,7 @@ import 'package:bim/journee.dart';
 import 'package:bim/models.dart';
 import 'package:bim/store.dart';
 import 'package:bim/tout.dart';
+import 'package:bim/ui.dart' show hm;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -181,8 +182,6 @@ void main() {
     expect(find.text('1 h de travail'), findsWidgets);
     await tester.tap(find.byIcon(Icons.more_time_rounded).first);
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(HeureStrip), const Offset(6000, 0));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('7 h').last);
     await tester.pump();
     await tester.tap(find.text('Mettre à 7 h'));
@@ -190,6 +189,52 @@ void main() {
     // Sans heure jusque-là, celle-ci devient son habitude.
     expect((a.heure, a.heures.length), (420, 0));
     expect(find.text('2 h de travail'), findsWidgets);
+  });
+
+  for (final width in [340.0, 411.0, 703.0]) {
+    ecran('toutes les heures se voient d\'un coup, jusqu\'à la fin de la journée ($width px)', (tester) async {
+      final a = revient('Montage', 8 * 60), b = revient('Trame', 21 * 60, duree: 90);
+      await montrer(tester, [a, b]);
+      await tester.tap(find.byIcon(Icons.drag_handle_rounded).first);
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = Size(width, 860);
+      await tester.pumpAndSettle();
+      final grille = find.byType(HeureGrille), ecran = Offset.zero & Size(width, 860);
+      Finder heure(int h) => find.descendant(of: grille, matching: find.text(hm(h)));
+      for (var h = 6 * 60; h < 24 * 60; h += 30) {
+        final r = tester.getRect(heure(h));
+        expect(ecran.contains(r.topLeft) && ecran.contains(r.bottomRight), isTrue, reason: hm(h));
+      }
+      // Trois heures par rangée : 6 h, 9 h et 21 h se suivent de haut en bas.
+      expect({for (final h in [6, 9, 21]) tester.getCenter(heure(h * 60)).dx.round()}.length, 1);
+      final dits = find.bySemanticsLabel(RegExp('déjà pris'));
+      expect(dits, findsNWidgets(3)); // 21 h, 21 h 30 et 22 h
+      await tester.tap(heure(23 * 60 + 30));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mettre à 23 h 30'));
+      await tester.pumpAndSettle();
+      expect(a.heures[today], 23 * 60 + 30);
+    }, width: width);
+  }
+
+  ecran('sur un petit écran, le bouton reste sous la main ; une heure au quart garde sa place', (tester) async {
+    final a = revient('Montage', 8 * 60 + 15);
+    await montrer(tester, [a]);
+    await tester.tap(find.byIcon(Icons.drag_handle_rounded).first);
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(360, 520);
+    await tester.pumpAndSettle();
+    final quart = find.descendant(of: find.byType(HeureGrille), matching: find.text('8 h 15'));
+    expect(quart, findsOneWidget);
+    expect(tester.getRect(find.byType(FilledButton).last).bottom, lessThanOrEqualTo(520));
+    await tester.tap(find.descendant(of: find.byType(HeureGrille), matching: find.text('9 h')));
+    await tester.pumpAndSettle();
+    expect(find.text('Mettre à 9 h'), findsOneWidget);
+    await tester.tap(quart);
+    await tester.pumpAndSettle();
+    expect(find.text('Mettre à 8 h 15'), findsOneWidget);
+    await tester.tap(find.byTooltip('Fermer'));
+    await tester.pumpAndSettle();
   });
 
   ecran('une ligne d\'agenda se coche et s\'en va, comme une tâche', (tester) async {
@@ -275,10 +320,6 @@ void main() {
     await tester.tap(find.text('Décaler'));
     await tester.pumpAndSettle();
     expect(find.byType(DecalerSheet), findsOneWidget);
-    await tester.drag(find.byType(HeureStrip), const Offset(3000, 0));
-    await tester.pumpAndSettle();
-    await tester.drag(find.byType(HeureStrip), const Offset(-500, 0));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('11 h'));
     await tester.pumpAndSettle();
     expect(find.text('Je commence à 11 h'), findsOneWidget);

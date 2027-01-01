@@ -5,6 +5,7 @@ import 'package:bim/models.dart';
 import 'package:bim/store.dart';
 import 'package:bim/themes.dart';
 import 'package:bim/tout.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -178,6 +179,17 @@ void main() {
   Finder croix(String nom) => find.descendant(
       of: find.ancestor(of: find.text(nom), matching: find.byType(InkWell)).first,
       matching: find.byTooltip('Retirer de ce jour'));
+
+  testWidgets('À venir : les jours glissent aussi à la souris', (tester) async {
+    await monter(tester, const Avenir());
+    final jours = find.descendant(of: find.byType(Avenir), matching: find.byType(ListView));
+    double place() => tester.state<ScrollableState>(find.descendant(of: jours, matching: find.byType(Scrollable))).position.pixels;
+    expect(place(), 0);
+    await tester.drag(jours, const Offset(-250, 0), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(place(), greaterThan(150));
+    await tester.pump(const Duration(seconds: 3));
+  });
 
   testWidgets('À venir : une idée et une heure pour demain, puis on retire l’idée', (tester) async {
     final t = micro();

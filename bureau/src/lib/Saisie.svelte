@@ -115,7 +115,7 @@
         <button type="button" class:on={box === 'todo'} onclick={() => (box = 'todo')}>To do</button>
       </div>
     {/if}
-    {#if box === 'today'}<Heures bind:value={at} prises={heuresPrises(la)} />{/if}
+    {#if box === 'today'}<Heures bind:value={at} prises={heuresPrises(la)} plie />{/if}
     {#if box === 'todo'}
       <div class="prios">
         {#each PRIO as name, i}

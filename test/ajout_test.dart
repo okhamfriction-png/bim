@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:bim/ajout.dart';
 import 'package:bim/avenir.dart';
 import 'package:bim/heures.dart';
+import 'package:bim/huit.dart';
 import 'package:bim/main.dart';
 import 'package:bim/models.dart';
 import 'package:bim/rappels.dart';
@@ -99,6 +100,28 @@ void main() {
     expect(Store.stays(t), isFalse);
     // Le bloc ne s'est pas refermé sous le doigt.
     expect(store.openSections.contains('plie-today'), isFalse);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('son heure tient sur une ligne ; un appui montre toutes les heures, un autre la choisit', (tester) async {
+    await open(tester);
+    await tester.tap(find.byTooltip('Nouvelle tâche du jour'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'virement théâtre');
+    final grille = find.byType(HeureGrille);
+    Finder heure(String h) => find.descendant(of: grille, matching: find.text(h));
+    final h = hm(heureLibre(const [], DateTime.now()));
+    expect(heure('À $h'), findsOneWidget);
+    expect(heure('23 h 30'), findsNothing);
+    await tester.tap(heure('À $h'));
+    await tester.pumpAndSettle();
+    await tester.tap(heure('23 h 30'));
+    await tester.pumpAndSettle();
+    expect(heure('À 23 h 30'), findsOneWidget);
+    expect(heure('6 h'), findsNothing);
+    await tester.tap(find.text('Ajouter'));
+    await tester.pumpAndSettle();
+    expect(store.tasks.single.heureLe(DateTime.now()), 23 * 60 + 30);
     await tester.pump(const Duration(seconds: 5));
   });
 

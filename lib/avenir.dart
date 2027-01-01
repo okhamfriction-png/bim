@@ -2,6 +2,7 @@
 // et on pose un thème sur chaque tâche : « lundi, le micro-trottoir sur ce sujet ». Le « + » ajoute au
 // jour choisi une tâche qui n'y vient pas d'habitude, ou une tâche du To do ; la croix en retire une de ce
 // jour-là seulement. Le matin venu, tout est dans Today, avec son thème. Même section au bureau (bureau/src/lib/Avenir.svelte).
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -143,14 +144,18 @@ class _AvenirState extends State<Avenir> {
             if (open) ...[
               SizedBox(
                 height: 74,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  itemCount: joursAvenir(),
-                  separatorBuilder: (_, i) =>
-                      // Un peu d'air entre deux semaines.
-                      SizedBox(width: demain(i).weekday == 7 ? 14 : 5),
-                  itemBuilder: (context, i) => _jour(p, demain(i)),
+                // À la souris aussi, la ligne se fait glisser : sans ça, un navigateur s'arrête aux premiers jours.
+                child: ScrollConfiguration(
+                  behavior: ScrollConfiguration.of(context).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    itemCount: joursAvenir(),
+                    separatorBuilder: (_, i) =>
+                        // Un peu d'air entre deux semaines.
+                        SizedBox(width: demain(i).weekday == 7 ? 14 : 5),
+                    itemBuilder: (context, i) => _jour(p, demain(i)),
+                  ),
                 ),
               ),
               Padding(
@@ -424,6 +429,28 @@ class _ThemeSheetState extends State<ThemeSheet> {
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
+    final theme = TextField(
+      controller: champ,
+      autofocus: proposes.isEmpty && !widget.avecHeure,
+      minLines: 1,
+      maxLines: 3,
+      keyboardType: TextInputType.text,
+      textInputAction: TextInputAction.done,
+      textCapitalization: TextCapitalization.sentences,
+      onChanged: (_) => setState(() {}),
+      onSubmitted: (_) => plusieurs ? ajouter() : (ecrit.isEmpty || widget.avecHeure ? null : choisir([ecrit])),
+      decoration: InputDecoration(
+        hintText: 'Thème',
+        errorText: dejaFaite ? 'Cette idée est déjà faite' : null,
+        prefixIcon: const Icon(Icons.lightbulb_rounded, color: _ampoule, size: 22),
+        suffixIcon: plusieurs && ecrit.isNotEmpty
+            ? IconButton(
+                tooltip: 'Ajouter un autre thème',
+                onPressed: ajouter,
+                icon: const Icon(Icons.add_circle_rounded))
+            : null,
+      ),
+    );
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
         TypeDot.of(t, size: 34),
@@ -441,36 +468,19 @@ class _ThemeSheetState extends State<ThemeSheet> {
             tooltip: 'Fermer', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
       ]),
       const SizedBox(height: 10),
-      if (widget.avecHeure) ...[
-        HeureStrip(heure, (h) => setState(() => heure = h), prises: heuresPrises(jour, sauf: ligne.cle)),
-        const SizedBox(height: 12),
-      ],
-      TextField(
-        controller: champ,
-        autofocus: proposes.isEmpty && !widget.avecHeure,
-        minLines: 1,
-        maxLines: 3,
-        keyboardType: TextInputType.text,
-        textInputAction: TextInputAction.done,
-        textCapitalization: TextCapitalization.sentences,
-        onChanged: (_) => setState(() {}),
-        onSubmitted: (_) => plusieurs ? ajouter() : (ecrit.isEmpty || widget.avecHeure ? null : choisir([ecrit])),
-        decoration: InputDecoration(
-          hintText: 'Thème',
-          errorText: dejaFaite ? 'Cette idée est déjà faite' : null,
-          prefixIcon: const Icon(Icons.lightbulb_rounded, color: _ampoule, size: 22),
-          suffixIcon: plusieurs && ecrit.isNotEmpty
-              ? IconButton(
-                  tooltip: 'Ajouter un autre thème',
-                  onPressed: ajouter,
-                  icon: const Icon(Icons.add_circle_rounded))
-              : null,
-        ),
-      ),
-      const SizedBox(height: 4),
+      if (!widget.avecHeure) ...[theme, const SizedBox(height: 4)],
+      // Avec l'heure, tout défile ensemble : les heures ne prennent pas la place des idées.
       Flexible(
         child: SingleChildScrollView(
-          child: Column(children: [for (final i in proposes) _idee(p, i)]),
+          child: Column(children: [
+            if (widget.avecHeure) ...[
+              HeureGrille(heure, (h) => setState(() => heure = h), prises: heuresPrises(jour, sauf: ligne.cle)),
+              const SizedBox(height: 12),
+              theme,
+              const SizedBox(height: 4),
+            ],
+            for (final i in proposes) _idee(p, i),
+          ]),
         ),
       ),
       if (part)

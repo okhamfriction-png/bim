@@ -182,7 +182,7 @@ Future<void> deplacerLigne(BuildContext context, Ligne x) async {
   final jour = await sheet<String>(context, JourSheet(x));
   if (jour == null || !ecran.mounted) return;
   final d = dateOf(jour);
-  final r = await sheet<Reglage>(ecran, HeureSheet(x, d, pose: true));
+  final r = await sheet<Reglage>(ecran, HeureSheet(x, d, pose: true), fixe: true);
   if (r == null) return;
   final m = store.deplacer(x, d, r.heure, duree: r.duree, travail: r.travail);
   sayUndo(says, ditMise(m, x.nom, quand: jour == ymd(DateTime.now()) ? '' : '${shortDay(d)}, '), m.undo);

@@ -69,7 +69,7 @@
     <h2>{t.title}<small>{cap(long.format(day))}</small></h2>
     <button class="x" aria-label="Fermer" onclick={close}>✕</button>
   </header>
-  {#if fait}<Heures bind:value={at} prises={heuresPrises(lines, own.cle)} />{/if}
+  {#if fait}<div class="heure"><Heures bind:value={at} prises={heuresPrises(lines, own.cle)} /></div>{/if}
   <form onsubmit={(e) => { e.preventDefault(); several ? another() : written && !fait && save([written]); }}>
     <Icone k="lightbulb" c="#e9a217" />
     <input aria-label="Thème" bind:this={field} bind:value={line} placeholder="Thème" autocapitalize="sentences" />
@@ -115,6 +115,7 @@
   button { cursor: pointer; font-size: 14px; font-weight: 700; }
   button:disabled { opacity: .5; cursor: default; }
   .x { border: none; background: none; }
+  .heure { margin-bottom: 12px; }
   form { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; font-size: 19px; }
   input { flex: 1; min-width: 0; font-size: 16px; }
   .known { margin: 0 0 8px; font-size: 13px; color: var(--p0); }
@@ -128,7 +129,8 @@
   .mark { flex: none; width: 18px; height: 18px; border: 2px solid var(--sub); border-radius: 50%; box-sizing: border-box; }
   .square .mark { border-radius: 5px; }
   .on .mark { border-color: #8b5cf6; background: #8b5cf6; box-shadow: inset 0 0 0 3px var(--card); }
-  footer { position: sticky; bottom: 0; display: flex; justify-content: flex-end; padding: 10px 0 0; background: var(--card); }
+  /* Il couvre aussi la marge du bas : rien ne dépasse dessous quand la liste défile. */
+  footer { position: sticky; bottom: -16px; margin-bottom: -16px; display: flex; justify-content: flex-end; padding: 10px 0 16px; background: var(--card); }
   .action { background: var(--ink); color: var(--card); }
   .both { flex-direction: column; gap: 10px; }
   .both label { display: flex; align-items: center; justify-content: space-between; font-weight: 700; cursor: pointer; }

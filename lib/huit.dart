@@ -275,86 +275,119 @@ Future<void> reglerLigne(BuildContext context, Ligne x, DateTime jour) async {
 
 // ---- L'heure ----
 
-/// Les demi-heures de la journée, sur une ligne qui glisse ; un point sous celles qui sont déjà prises.
-class HeureStrip extends StatefulWidget {
-  final int? value;
+/// Les demi-heures de la journée, toutes sous les yeux : trois heures par rangée, de 6 h à 23 h 30, et un point sous
+/// celles qui sont déjà prises. `plie` : là où l'heure n'est qu'un détail, elle tient sur une ligne qui s'ouvre d'un
+/// appui. Même grille que Heures.svelte.
+class HeureGrille extends StatefulWidget {
+  final int value;
   final Set<int> prises;
+  final bool plie;
   final ValueChanged<int> onChanged;
-  const HeureStrip(this.value, this.onChanged, {this.prises = const {}, super.key});
+  const HeureGrille(this.value, this.onChanged, {this.prises = const {}, this.plie = false, super.key});
   @override
-  State<HeureStrip> createState() => _HeureStripState();
+  State<HeureGrille> createState() => _HeureGrilleState();
 }
 
-class _HeureStripState extends State<HeureStrip> {
-  static const _debut = 6 * 60, _large = 70.0;
-  // L'heure choisie arrive sous les yeux, avec celle d'avant.
-  late final glisse = ScrollController(
-      initialScrollOffset: max(0, ((widget.value ?? 9 * 60) - _debut) / 30 - 1.4) * _large);
+class _HeureGrilleState extends State<HeureGrille> {
+  static const _debut = 6 * 60, _parRang = 6;
+  late bool ouvert = !widget.plie;
+  // Posée au quart d'heure, ou avant 6 h : elle a sa place à elle en tête, et la garde si on en essaie une autre.
+  late final int? dehors = widget.value < _debut || widget.value % 30 != 0 ? widget.value : null;
 
-  @override
-  void dispose() {
-    glisse.dispose();
-    super.dispose();
+  void choisir(int h) {
+    HapticFeedback.selectionClick();
+    if (widget.plie) setState(() => ouvert = false);
+    widget.onChanged(h);
   }
 
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
-    // Une heure posée au quart d'heure garde sa place dans la ligne.
-    final v = widget.value;
-    final heures = [
-      for (var h = _debut; h < 24 * 60; h += 30) ...[
-        h,
-        if (v != null && v > h && v < h + 30) v,
-      ],
-      if (v != null && v < _debut) v,
-    ]..sort();
-    return SizedBox(
-      height: 52,
-      child: ListView.builder(
-        controller: glisse,
-        scrollDirection: Axis.horizontal,
-        itemExtent: _large,
-        itemCount: heures.length,
-        itemBuilder: (context, i) {
-          final h = heures[i], on = h == v, pleine = h % 60 == 0;
-          return Semantics(
-            button: true,
-            selected: on,
-            label: hm(h),
-            excludeSemantics: true,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                HapticFeedback.selectionClick();
-                widget.onChanged(h);
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                decoration: BoxDecoration(
-                    color: on ? p.accent : null,
-                    border: Border.all(color: on ? p.accent : p.line, width: 1.5),
-                    borderRadius: BorderRadius.circular(14)),
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text(hm(h),
-                      maxLines: 1,
-                      style: TextStyle(
-                          fontSize: pleine ? 15.5 : 13,
-                          fontWeight: pleine ? FontWeight.w900 : FontWeight.w700,
-                          color: on ? p.onAccent : (pleine ? p.ink : p.sub))),
-                  const SizedBox(height: 3),
-                  Container(
-                      width: 5,
-                      height: 5,
-                      decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: widget.prises.contains(h) ? (on ? p.onAccent : _ambre) : Colors.transparent)),
-                ]),
+    final rangs = [
+      if (dehors != null) [dehors!],
+      for (var h = _debut; h < 24 * 60; h += 30 * _parRang) [for (var i = 0; i < _parRang; i++) h + 30 * i],
+    ];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (widget.plie) _ligne(p),
+      if (ouvert)
+        for (final (i, rang) in rangs.indexed)
+          Padding(
+            padding: EdgeInsets.only(top: i > 0 || widget.plie ? 6 : 0),
+            child: Row(spacing: 5, children: [
+              for (var k = 0; k < _parRang; k++)
+                Expanded(child: k < rang.length ? _case(p, rang[k]) : const SizedBox()),
+            ]),
+          ),
+    ]);
+  }
+
+  Widget _ligne(Pal p) => Semantics(
+        button: true,
+        expanded: ouvert,
+        label: 'À ${hm(widget.value)}. Changer l\'heure',
+        excludeSemantics: true,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () {
+            // Le clavier laisse la place aux heures.
+            FocusScope.of(context).unfocus();
+            setState(() => ouvert = !ouvert);
+          },
+          child: Container(
+            height: 46,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+                border: Border.all(color: p.line, width: 1.5), borderRadius: BorderRadius.circular(12)),
+            child: Row(children: [
+              Icon(Icons.schedule_rounded, size: 21, color: p.accent),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text('À ${hm(widget.value)}',
+                    style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: p.ink)),
               ),
+              Icon(ouvert ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 22, color: p.sub),
+            ]),
+          ),
+        ),
+      );
+
+  Widget _case(Pal p, int h) {
+    final on = h == widget.value, pleine = h % 60 == 0, prise = widget.prises.contains(h ~/ 30 * 30);
+    return Semantics(
+      button: true,
+      selected: on,
+      label: '${hm(h)}${prise ? ', déjà pris' : ''}',
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => choisir(h),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          decoration: BoxDecoration(
+              color: on ? p.accent : null,
+              border: Border.all(color: on ? p.accent : p.line, width: 1.5),
+              borderRadius: BorderRadius.circular(12)),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(hm(h),
+                  maxLines: 1,
+                  style: TextStyle(
+                      fontSize: pleine ? 15.5 : 13,
+                      height: 1.2,
+                      fontWeight: pleine ? FontWeight.w900 : FontWeight.w700,
+                      color: on ? p.onAccent : (pleine ? p.ink : p.sub))),
             ),
-          );
-        },
+            const SizedBox(height: 3),
+            Container(
+                width: 5,
+                height: 5,
+                decoration: BoxDecoration(
+                    shape: BoxShape.circle, color: prise ? (on ? p.onAccent : _ambre) : Colors.transparent)),
+          ]),
+        ),
       ),
     );
   }
@@ -420,33 +453,40 @@ class _HeureSheetState extends State<HeureSheet> {
         if (departs.isNotEmpty) Corbeille(departs, avant: () => Navigator.pop(context)),
         IconButton(tooltip: 'Fermer', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
       ]),
-      titre('À quelle heure'),
-      HeureStrip(heure, (h) => setState(() => heure = h), prises: heuresPrises(jour, sauf: x.cle)),
-      if (!rappel) ...[
-        titre('Combien de temps'),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final d in {30, 60, 90, 120, 180, x.duree}.where((d) => d > 0).toList()..sort())
-            Pick(dur(d), duree == d, () => setState(() => duree = d), side: 12),
-        ]),
-        // Un bloc fixe le dit par son nom : rien à retenir pour lui.
-        if (x.sorte != Sorte.bloc) ...[
-          const SizedBox(height: 8),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            value: travail,
-            onChanged: (v) => setState(() => travail = v),
-            title: Text('Compte dans les ${dur(journeePleine)} de travail',
-                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: p.ink)),
-          ),
-        ],
-      ],
-      if (x.tache?.repeats == true) ...[
-        const SizedBox(height: 6),
-        Segmented({'jour': auj ? 'Aujourd\'hui' : shortDay(widget.jour), 'toujours': 'Chaque fois'},
-            toujours ? 'toujours' : 'jour', (v) => setState(() => toujours = v == 'toujours'),
-            expand: true),
-      ],
-      const SizedBox(height: 16),
+      // Le nom et le bouton restent là ; sur un petit écran, le reste défile entre les deux.
+      Flexible(
+        child: SingleChildScrollView(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            titre('À quelle heure'),
+            HeureGrille(heure, (h) => setState(() => heure = h), prises: heuresPrises(jour, sauf: x.cle)),
+            if (!rappel) ...[
+              titre('Combien de temps'),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final d in {30, 60, 90, 120, 180, x.duree}.where((d) => d > 0).toList()..sort())
+                  Pick(dur(d), duree == d, () => setState(() => duree = d), side: 12),
+              ]),
+              // Un bloc fixe le dit par son nom : rien à retenir pour lui.
+              if (x.sorte != Sorte.bloc) ...[
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: travail,
+                  onChanged: (v) => setState(() => travail = v),
+                  title: Text('Compte dans les ${dur(journeePleine)} de travail',
+                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: p.ink)),
+                ),
+              ],
+            ],
+            if (x.tache?.repeats == true) ...[
+              const SizedBox(height: 6),
+              Segmented({'jour': auj ? 'Aujourd\'hui' : shortDay(widget.jour), 'toujours': 'Chaque fois'},
+                  toujours ? 'toujours' : 'jour', (v) => setState(() => toujours = v == 'toujours'),
+                  expand: true),
+            ],
+          ]),
+        ),
+      ),
+      const SizedBox(height: 12),
       FilledButton(
           onPressed: () => Navigator.pop<Reglage>(
               context, (heure: heure, duree: duree, travail: travail, toujours: toujours)),
@@ -459,7 +499,7 @@ class _HeureSheetState extends State<HeureSheet> {
 Future<void> reglerHeure(BuildContext context, Ligne x, DateTime jour) async {
   HapticFeedback.selectionClick();
   final says = ScaffoldMessenger.of(context);
-  final r = await sheet<Reglage>(context, HeureSheet(x, jour));
+  final r = await sheet<Reglage>(context, HeureSheet(x, jour), fixe: true);
   if (r == null) return;
   VoidCallback? retour;
   if (r.duree != x.duree || r.travail != x.travail) {
@@ -486,7 +526,7 @@ String ditMise(Mise m, String nom, {String quand = '', bool toujours = false}) {
 
 /// Pose une tâche simple un jour, à l'heure qu'il choisit ; null s'il a refermé sans choisir.
 Future<Mise?> poserAvecHeure(BuildContext context, Task t, DateTime jour) async {
-  final r = await sheet<Reglage>(context, HeureSheet(aPlacer(t, jour), jour, pose: true));
+  final r = await sheet<Reglage>(context, HeureSheet(aPlacer(t, jour), jour, pose: true), fixe: true);
   if (r == null) return null;
   final (jourAvant, heureAvant) = (t.pickedOn, t.heures[t.pickedOn]);
   final retour = r.duree != (t.duree ?? (t.call ? 30 : 60)) || r.travail != t.travail
@@ -546,7 +586,7 @@ class _DecalerSheetState extends State<DecalerSheet> {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 13.5, color: p.sub)),
       ),
-      HeureStrip(heure, (h) => setState(() => heure = h)),
+      HeureGrille(heure, (h) => setState(() => heure = h)),
       const SizedBox(height: 12),
       Container(
         decoration: BoxDecoration(border: Border.all(color: p.line), borderRadius: BorderRadius.circular(14)),

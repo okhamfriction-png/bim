@@ -239,7 +239,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                 expand: true),
           if (now) ...[
             if (!placed) const SizedBox(height: 12),
-            HeureStrip(heure, (h) => setState(() => heure = h), prises: heuresPrises(jour)),
+            HeureGrille(heure, (h) => setState(() => heure = h), prises: heuresPrises(jour), plie: true),
             const SizedBox(height: 14),
           ],
           if (later) ...[

@@ -85,5 +85,5 @@
   .seg { display: flex; margin-top: 10px; background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 2px; }
   .seg button { flex: 1; padding: 7px; border-radius: 8px; font-weight: 800; color: var(--sub); }
   .seg button.on { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
-  .ok { margin-top: 16px; padding: 11px; font-size: 15px; font-weight: 800; }
+  .ok { position: sticky; bottom: 12px; box-shadow: 0 0 0 12px var(--card); margin-top: 16px; padding: 11px; font-size: 15px; font-weight: 800; }
 </style>
