@@ -1,19 +1,22 @@
 <script>
   // Today : la journée, heure par heure. Les tâches et l'agenda ne font qu'une liste : chaque ligne a son heure et
-  // se coche. On prend une ligne et on la pose à une autre heure ; un clic sur son heure ouvre le choix précis. En
-  // tête, ce qui n'a pas encore d'heure, et le compte des huit heures. Même liste que lib/journee.dart.
+  // se coche. On prend une ligne et on la pose à une autre heure ; un clic sur son heure ouvre le choix précis ; à
+  // droite, le calendrier la met un autre jour, cette fois-ci seulement. En tête, ce qui n'a pas encore d'heure, et le
+  // compte des huit heures. Une ligne reste basse : sa poignée de durée ne vient qu'au survol. Même liste que
+  // lib/journee.dart.
   import Icone from './Icone.svelte';
   import Pastille from './Pastille.svelte';
   import Plus from './Plus.svelte';
   import Huit from './Huit.svelte';
   import Heure from './Heure.svelte';
   import Decaler from './Decaler.svelte';
-  import { app, saveUi, hm, repeats, repeatSay, toggleReminder, removeReminder, changeEvent } from './store.svelte.js';
+  import { app, saveUi, hm, repeats, toggleReminder, removeReminder, changeEvent } from './store.svelte.js';
   import { refusals, hush, colorOf } from './google.svelte.js';
   import { lookColor, reminderLook, telUrl } from './types.js';
   import { etirable, dur, placee, poser as mise, ditMise, finDe, premiereDe, seCoche } from './heures.js';
   import Nom from './Nom.svelte';
-  import { etirer, journee, mettre, cocherLigne } from './journee.js';
+  import Deplacer from './Deplacer.svelte';
+  import { etirer, journee, mettre, cocherLigne, seDeplace } from './journee.js';
   // tache : la ligne d'une tâche, celle du To do, avec son heure devant. ouvrir : la fiche d'un bloc, d'un événement
   // ou d'un rappel. garder : la tâche dont les réglages sont ouverts ne s'en va pas.
   let { tache, garder = null, said, ouvrir, ajouter, idees, historique } = $props();
@@ -50,6 +53,7 @@
 
   let regle = $state(null); // la ligne dont on choisit l'heure
   let decale = $state(false);
+  let ailleurs = $state(null); // la ligne qu'on met un autre jour
   const regler = (x) => (['google', 'bloc', 'repere'].includes(x.sorte) || x.debut === -2 ? ouvrir(x) : (regle = x));
   function cocher(x) {
     if (x.sorte !== 'rappel') return said(`Fait : ${x.nom}`, cocherLigne(x));
@@ -188,15 +192,21 @@
     {:else}<b class:passe={finDe(x) <= m && x.debut < m}>{h2(x.debut)}</b>{/if}
   </button>
   {#if etirable(x)}
-    <button class="tirer" title="Glisser pour ajuster la durée" aria-label={'Durée de ' + x.nom}
+    <button class="tirer" class:prise={taille?.x.cle === x.cle} title="Glisser pour ajuster la durée" aria-label={'Durée de ' + x.nom}
       onpointerdown={(e)=>saisir(e,x)} onpointermove={allonger} onpointerup={poser}
       onlostpointercapture={()=>taille=null} onpointercancel={()=>taille=null}
       onclick={(e)=>{e.stopPropagation(); if(!e.detail) regler(x);}}
       onkeydown={(e)=>{if(['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault(); appliquer(x,Math.max(15,x.duree+(e.key==='ArrowDown'?15:-15)));}}}>
-      {taille?.x.cle===x.cle ? dur(taille.minutes) : '═'}
+      <i>{taille?.x.cle===x.cle ? dur(taille.minutes) : ''}</i>
     </button>
   {/if}
   </div>
+{/snippet}
+
+{#snippet autreJour(x)}
+  {#if seDeplace(x)}<button class="cal" onclick={() => (x.sorte === 'google' ? ouvrir(x, true) : (ailleurs = x))}
+    title="Mettre un autre jour" aria-label="Mettre un autre jour : {x.nom}"><Icone k="calendar_month" /></button>
+  {:else}<span class="cal"></span>{/if}
 {/snippet}
 
 {#snippet uneLigne(x)}
@@ -204,7 +214,8 @@
     data-debut={placee(x) ? x.debut : null} style="--c: {couleur(x)}" onpointerdown={(e) => appui(e, x)} role="presentation">
     {#if x.tache}
       {#snippet avant()}{@render heure(x)}{/snippet}
-      {@render tache(x.tache, avant, placee(x) ? x.duree : 0)}
+      {#snippet apres()}{@render autreJour(x)}{/snippet}
+      {@render tache(x.tache, avant, placee(x) ? x.duree : 0, apres)}
     {:else}
       <div class="ligne">
         {@render heure(x)}
@@ -214,8 +225,8 @@
           <span class="noms"><Nom duree={placee(x) ? x.duree : 0}>{x.nom}</Nom>{#if x.detail}<small>{x.detail}</small>{/if}</span>
         </button>
         {#if x.fiche?.tel}<a class="tel" href={telUrl(x.fiche.tel)} title="Appeler {x.fiche.tel}"><Icone k="call" /></a>{/if}
-        {#if x.fiche?.repeat}<span class="rep" title={repeatSay(x.fiche)}><Icone k="autorenew" /></span>{/if}
         {#if x.sorte === 'rappel'}<button class="x" onclick={() => removeReminder(x.fiche)} aria-label="Supprimer le rappel" title="Supprimer">×</button>{/if}
+        {@render autreJour(x)}
       </div>
     {/if}
   </div>
@@ -257,12 +268,23 @@
     <b>{prend == null ? '…' : hm(prend)}</b><Pastille k={sujet(prise)} c={couleur(prise)} /><span>{prise.nom}</span></div>
 {/if}
 {#if regle}{#key regle}<Heure x={regle} jour={now} close={() => (regle = null)} {said} />{/key}{/if}
+{#if ailleurs}{#key ailleurs}<Deplacer x={ailleurs} close={() => (ailleurs = null)} {said} />{/key}{/if}
 {#if decale}<Decaler jour={now} close={() => (decale = false)} {said} />{/if}
 
 <style>
-  .cadran { flex:none; width:56px; }
-  .tirer { display:block; width:100%; min-height:32px; touch-action:none; user-select:none; cursor:ns-resize; font-weight:800; font-size:13px; color:var(--sub); border-radius:8px; }
-  .tirer:hover,.tirer:active { background:var(--soft); color:var(--accent); }
+  .cadran { position: relative; flex: none; width: 56px; }
+  /* La poignée de la durée : au bas de l'heure, sans rien prendre en hauteur. Elle vient quand on survole la ligne. */
+  .tirer { position: absolute; z-index: 1; left: 0; right: 0; bottom: -4px; height: 13px; display: grid; place-items: center;
+           touch-action: none; user-select: none; cursor: ns-resize; opacity: 0; }
+  .tirer i { min-width: 24px; height: 3.5px; border-radius: 99px; background: var(--sub); }
+  .rang:hover .tirer, .tirer:focus-visible, .tirer.prise { opacity: 1; }
+  .tirer:hover i { background: var(--accent); }
+  .tirer.prise i { height: auto; padding: 2px 8px; font-style: normal; font-size: 12.5px; line-height: 1.3; font-weight: 800; white-space: nowrap;
+                   background: var(--accent); color: var(--on-accent); }
+  /* Au doigt, pas de survol : elle se voit toujours, un peu plus haute. */
+  @media (hover: none) { .h { padding-bottom: 12px; min-height: 44px; } .tirer { height: 20px; opacity: 1; } }
+  .cal { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-size: 17px; line-height: 1; color: var(--sub); }
+  button.cal:hover, button.cal:focus-visible { color: #8b5cf6; background: color-mix(in srgb, #8b5cf6 16%, transparent); }
 
   .card { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--card); flex: none; padding: 10px 10px 13px 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, .04); }
   .glisse { cursor: grabbing; user-select: none; }
@@ -281,8 +303,8 @@
   .rang.on { background: color-mix(in srgb, var(--c) 12%, transparent); box-shadow: inset 4px 0 0 var(--c); }
   .rang.tenue { opacity: .3; }
   .rang.visee, .libre.visee { background: color-mix(in srgb, var(--accent) 28%, transparent); }
-  .ligne { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border-top: 1px solid var(--line); }
-  .h { flex: none; width: 56px; min-height: 38px; padding: 0 0 0 9px; display: flex; flex-direction: column; justify-content: center; text-align: left; border-radius: 10px; }
+  .ligne { display: flex; align-items: center; gap: 8px; padding: 2px 8px 2px 4px; border-top: 1px solid var(--line); }
+  .h { flex: none; width: 56px; min-height: 34px; padding: 0 0 0 9px; display: flex; flex-direction: column; justify-content: center; text-align: left; border-radius: 10px; }
   .h:hover { background: color-mix(in srgb, var(--sub) 12%, transparent); }
   .h b { font-size: 14px; line-height: 1.2; font-weight: 900; white-space: nowrap; }
   .h b.passe { color: var(--sub); }
@@ -291,11 +313,10 @@
   .h .red { color: var(--p0); }
   .ou { font-size: 19px; line-height: 1; color: #f59e0b; }
   .check { width: 28px; height: 28px; border-radius: 50%; color: var(--c); font-size: 20px; line-height: 1; flex: none; }
-  .qui { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 5px 0; text-align: left; }
+  .qui { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 2px 0; text-align: left; }
   .noms { min-width: 0; display: flex; flex-direction: column; }
   .noms small { font-size: 12.5px; line-height: 1.3; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tel { text-decoration: none; font-size: 15px; }
-  .rep { color: var(--sub); }
   .x { color: var(--sub); font-size: 18px; opacity: .5; }
   .x:hover { opacity: 1; }
   .libre { width: 100%; height: 26px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px 0 13px; border-top: 1px solid var(--line);

@@ -830,6 +830,66 @@ class Store extends ChangeNotifier {
     );
   }
 
+  /// Change une date ou un rappel de l'agenda ; un réglage à null s'en va.
+  void _changer(Object? id, Map<String, dynamic> valeurs) {
+    final x = schedule.events.where((x) => x['id'] == id).firstOrNull;
+    if (x == null) return;
+    valeurs.forEach((k, v) => v == null ? x.remove(k) : x[k] = v);
+    x['at'] = nowMs();
+    _saveSchedule();
+  }
+
+  /// Met une ligne d'agenda un autre jour, à une heure, cette fois-ci seulement : un bloc garde son créneau et ses
+  /// autres jours, une date laisse sa place en creux, un rappel qui revient repart à son passage suivant. Une date ne
+  /// se recopie jamais : la fusion ne garde que celles du dépôt. Même retour que `mettre`.
+  Mise deplacer(Ligne x, DateTime d, int heure, {int? duree, bool? travail}) {
+    final jour = ymd(d), long = duree ?? x.duree, compte = travail ?? x.travail;
+    var cle = x.cle;
+    final VoidCallback retour;
+    if (x.bloc case final o?) {
+      move(o, jour, heure, duree: long);
+      retour = () => move(o, o.date, o.start, duree: o.end - o.start);
+    } else {
+      final e = x.fiche!, id = e['id'];
+      Map<String, dynamic> avant(List<String> l) => {for (final k in l) k: e[k]};
+      if (x.sorte == Sorte.date) {
+        final la = avant(['date', 'start', 'start0', 'date0', 'duree', 'travail']), chez = e['date0'] ?? e['date'];
+        _changer(id, {
+          'date': jour,
+          'start': heure,
+          'start0': e['start0'] ?? e['start'],
+          'date0': jour == chez ? null : chez,
+          'duree': jour == la['date'] && long == x.duree ? la['duree'] : long,
+          'travail': compte == x.travail ? la['travail'] : compte,
+        });
+        retour = () => _changer(id, la);
+      } else if ('${e['repeat'] ?? ''}'.isNotEmpty) {
+        final la = avant(['date']);
+        final seul = saveReminder(null, '${e['label']}', d, heure, genre: e['genre'] as String?, tel: e['tel'] as String?);
+        cle = 'r:${seul['id']}';
+        _changer(id, {'date': nextPass(e)});
+        retour = () {
+          removeReminder(seul);
+          _changer(id, la);
+        };
+      } else {
+        final la = avant(['date', 'start', 'done']);
+        _changer(id, {'date': jour, 'start': heure, 'done': false});
+        retour = () => _changer(id, la);
+      }
+    }
+    final ici = journee(d).where((y) => y.cle == cle).firstOrNull;
+    final m = ici == null ? null : mettre(ici, d, heure);
+    return (
+      heure: m?.heure ?? heure,
+      suite: m?.suite ?? const [],
+      undo: () {
+        m?.undo();
+        retour();
+      }
+    );
+  }
+
   /// Une ligne de la journée change d'heure, ce jour-là. Un événement Google et un repère ne se
   /// déplacent pas d'ici. Une tâche qui revient et n'avait pas d'heure la garde pour les fois suivantes.
   /// Rend de quoi revenir en arrière.
@@ -2072,19 +2132,21 @@ class Store extends ChangeNotifier {
     return d;
   }
 
-  /// Un rappel coché disparaît ; s'il revient, il repart à son passage suivant. Coché en
-  /// retard, il saute les passages déjà derrière nous.
+  /// Le passage suivant d'un rappel qui revient, sans ceux qui sont déjà derrière nous.
+  static String nextPass(Map<String, dynamic> e) {
+    final repeat = '${e['repeat']}', days = reminderDays(e), dom = reminderDom(e);
+    final today = ymd(DateTime.now());
+    var n = nextDate(dateOf('${e['date']}'), repeat, days: days, dom: dom);
+    for (var i = 0; i < 400 && ymd(n).compareTo(today) < 0; i++) {
+      n = nextDate(n, repeat, days: days, dom: dom);
+    }
+    return ymd(n);
+  }
+
+  /// Un rappel coché disparaît ; s'il revient, il repart à son passage suivant.
   void toggleReminder(Map<String, dynamic> e) {
-    final repeat = '${e['repeat'] ?? ''}';
-    final day = '${e['date'] ?? ''}';
-    if (repeat.isNotEmpty && e['done'] != true && day.isNotEmpty) {
-      final days = reminderDays(e), dom = reminderDom(e);
-      final today = ymd(DateTime.now());
-      var n = nextDate(dateOf(day), repeat, days: days, dom: dom);
-      for (var i = 0; i < 400 && ymd(n).compareTo(today) < 0; i++) {
-        n = nextDate(n, repeat, days: days, dom: dom);
-      }
-      e['date'] = ymd(n);
+    if ('${e['repeat'] ?? ''}'.isNotEmpty && e['done'] != true && '${e['date'] ?? ''}'.isNotEmpty) {
+      e['date'] = nextPass(e);
       e['done'] = false;
       e['lastDone'] = nowMs();
     } else {
@@ -2221,7 +2283,7 @@ class Store extends ChangeNotifier {
   /// ligne (la fusion réunit les déplacements, le retrait reviendrait du dépôt) : on la remplace.
   void unskipDay(Occ o) {
     schedule.moves.removeWhere((m) => m['key'] == o.key);
-    schedule.moves.add({'key': o.key, 'toDate': o.date, 'toStart': o.start, 'at': nowMs()});
+    schedule.moves.add({'key': o.key, 'toDate': o.date, 'toStart': o.start, 'duree': o.end - o.start, 'at': nowMs()});
     _touchBlocks();
   }
 
@@ -2236,9 +2298,10 @@ class Store extends ChangeNotifier {
   }
 
   /// Déplace un bloc dans la même semaine (entretien de mission à son heure).
-  void move(Occ o, String toDate, int toStart) {
+  /// Met un bloc ailleurs, cette fois-là : `duree` absente, il garde celle de son créneau.
+  void move(Occ o, String toDate, int toStart, {int? duree}) {
     schedule.moves.removeWhere((m) => m['key'] == o.key);
-    schedule.moves.add({'key': o.key, 'toDate': toDate, 'toStart': toStart, 'at': nowMs()});
+    schedule.moves.add({'key': o.key, 'toDate': toDate, 'toStart': toStart, 'duree': ?duree, 'at': nowMs()});
     _saveSchedule();
   }
 

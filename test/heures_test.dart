@@ -297,6 +297,92 @@ void main() {
       expect(store.schedule.events.first.containsKey('start0'), isFalse);
     });
 
+    // ---- Un autre jour, cette fois-ci seulement ----
+    DateTime plus(int n) => DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day + n);
+    final demain = plus(1), dem = ymd(demain);
+    List<(String, int?, int)> lues([DateTime? d]) => [for (final x in store.journee(d)) (x.nom, x.debut, x.duree)];
+    List<Map<String, dynamic>> sansDate() =>
+        [for (final e in store.schedule.events) {...e}..remove('at')];
+
+    test('un bloc fixe mis demain : il quitte aujourd\'hui, son créneau et les autres jours restent', () {
+      store.schedule.blocks.add(Block(id: 'b', days: [DateTime.now().weekday], start: 600, end: 690, label: 'Musculation'));
+      store.schedule.events.addAll([
+        {'id': 'a', 'date': auj, 'start': 540, 'label': 'Point'},
+        {'id': 'z', 'date': auj, 'start': 840, 'label': 'Pause'},
+        {'id': 'm', 'date': dem, 'start': 1020, 'label': 'Tri'},
+      ]);
+      final avant = lues(), la = lues(demain), bloc = '${store.schedule.blocks.first.toJson()}';
+      final m = store.deplacer(ligne('Musculation'), demain, 1020, duree: 60);
+      // « Point » durait jusqu'à elle : rien ne change.
+      expect(lues(), [('Point', 540, 60), ('Pause', 840, 60)]);
+      expect(lues(demain), [('Musculation', 1020, 60), ('Tri', 1080, 60)]);
+      expect((m.heure, m.suite.length, m.suite.first), (1020, 1, ('Tri', 1080)));
+      expect('${store.schedule.blocks.first.toJson()}', bloc);
+      expect(lues(plus(7)), [('Musculation', 600, 90)]);
+      m.undo();
+      expect((lues().toString(), lues(demain).toString()), (avant.toString(), la.toString()));
+    });
+
+    test('une date mise demain : sa voisine garde sa durée, rien ne se recopie, et elle peut revenir', () {
+      store.schedule.events.addAll([
+        {'id': 'a', 'date': auj, 'start': 540, 'label': 'Point'},
+        {'id': 'b', 'date': auj, 'start': 600, 'label': 'Tri'},
+        {'id': 'c', 'date': dem, 'start': 840, 'label': 'Relance'},
+        {'id': 'd', 'date': dem, 'start': 960, 'label': 'Pause'},
+      ]);
+      final avant = sansDate(), la = lues(demain);
+      final m = store.deplacer(ligne('Tri'), demain, 900, duree: 30);
+      expect(lues(), [('Point', 540, 60)]);
+      expect([for (final x in lues(demain)) (x.$1, x.$3)], [('Relance', 120), ('Tri', 30), ('Pause', 60)]);
+      expect(store.schedule.events.length, 4);
+      // La copie du dépôt, plus ancienne, ne la ramène pas.
+      store.mergeSchedule(Schedule(events: [for (final e in avant) {...e}]));
+      expect(lues(), [('Point', 540, 60)]);
+      // Revenue chez elle, elle n'a plus rien d'une déplacée.
+      final r = store.deplacer(store.journee(demain).firstWhere((x) => x.nom == 'Tri'), DateTime.now(), 720);
+      final tri = store.schedule.events.firstWhere((e) => e['id'] == 'b');
+      expect((tri['date'], tri['date0'], ligne('Tri').debut), (auj, null, 720));
+      r.undo();
+      m.undo();
+      expect([for (final e in sansDate()) e..removeWhere((_, v) => v == null)], avant);
+      expect(lues(demain), la);
+    });
+
+    test('un rappel mis demain ; s\'il revient, seule cette fois-ci bouge', () {
+      Map<String, dynamic> rappel(String id, Map<String, dynamic> plus) =>
+          {'id': id, 'date': auj, 'start': 900, 'label': id, 'rappel': true, 'done': false, ...plus};
+      store.schedule.events.addAll([
+        rappel('Noémie', {'date': ymd(plus(-2))}),
+        rappel('Loyer', {'repeat': 'semaine', 'days': [DateTime.now().weekday]}),
+      ]);
+      expect(ligne('Noémie').debut, -2); // en retard
+      final un = store.deplacer(ligne('Noémie'), demain, 960), deux = store.deplacer(ligne('Loyer'), demain, 900);
+      expect(lues(), isEmpty);
+      expect(lues(demain), [('Loyer', 900, 0), ('Noémie', 960, 0)]);
+      expect(store.schedule.events.firstWhere((e) => e['id'] == 'Loyer')['date'], ymd(plus(7)));
+      expect(store.journee(demain).first.fiche!['repeat'], isNull);
+      deux.undo();
+      un.undo();
+      expect(lues(), [('Noémie', -2, 0), ('Loyer', 900, 0)]);
+      expect(lues(demain), isEmpty);
+    });
+
+    test('l\'heure proposée ailleurs : la sienne si elle est libre, sinon la prochaine où elle tient', () {
+      store.schedule.events.addAll([
+        {'id': 'a', 'date': auj, 'start': 540, 'duree': 60, 'label': 'Point'},
+        {'id': 'b', 'date': auj, 'start': 840, 'duree': 60, 'label': 'Tri'},
+        {'id': 'c', 'date': dem, 'start': 540, 'duree': 90, 'label': 'Relance'},
+      ]);
+      expect(heureAilleurs(store.journee(demain), ligne('Tri'), demain), 840);
+      expect(heureAilleurs(store.journee(demain), ligne('Point'), demain), 660);
+      // Deux heures n'entrent pas dans un trou d'une heure ; une journée pleine garde son heure à elle.
+      Ligne x(int debut, int duree, {bool fixe = false}) => Ligne(Sorte.date, 'x$debut', 'x', debut, duree, fixe: fixe);
+      final deux = Ligne(Sorte.date, 'p', 'Point', 540, 120);
+      expect(heureAilleurs([x(540, 60), x(660, 60, fixe: true)], deux, demain), 720);
+      expect(heureAilleurs([x(480, 60), x(600, 60, fixe: true)], deux, demain), 660);
+      expect(heureAilleurs([x(480, 960)], ligne('Tri'), demain), 840);
+    });
+
     test('une ligne d\'agenda se coche : faite, dans l\'historique, sans point pour le repos', () {
       store.schedule.events.addAll([
         {'id': 'a', 'date': auj, 'start': 480, 'label': '🏋️ Musculation'},

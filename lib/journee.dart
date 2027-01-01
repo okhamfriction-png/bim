@@ -16,6 +16,7 @@ import 'huit.dart';
 import 'icones.dart';
 import 'idees.dart';
 import 'models.dart';
+import 'prevoir.dart';
 import 'rappels.dart';
 import 'store.dart';
 import 'tout.dart';
@@ -292,10 +293,11 @@ class _JourneeState extends State<Journee> {
     final tenue = prise?.cle == x.cle;
     final visee = prise != null && !tenue && x.placee && _vise(x.cle, x.debut!);
     final passe = x.placee && x.fin <= m && x.debut! < m;
-    final cadran = _Heure(x, enCours: enCours, passe: passe, onTap: () => reglerLigne(context, x, DateTime.now()));
-    final heure = etirable(x)
-        ? Column(mainAxisSize: MainAxisSize.min, children: [cadran, _Poignee(x)])
-        : cadran;
+    void regler() => reglerLigne(context, x, DateTime.now());
+    final tirer = etirable(x);
+    final cadran = _Heure(x, enCours: enCours, passe: passe, haut: tirer ? 30 : 44, onTap: regler);
+    final heure = tirer ? Column(mainAxisSize: MainAxisSize.min, children: [cadran, _Poignee(x, onTap: regler)]) : cadran;
+    final apres = AutreJour(x);
     return GestureDetector(
       key: cle(x.cle),
       onLongPressStart: (d) => prendre(x, d),
@@ -314,8 +316,8 @@ class _JourneeState extends State<Journee> {
                       : null,
               border: enCours ? Border(left: BorderSide(color: c, width: 4)) : null),
           child: x.tache != null
-              ? TaskLine(x.tache!, key: ValueKey(x.tache!.id), avant: heure, duree: x.placee ? x.duree : 0, onDone: () {})
-              : LigneAgenda(x, avant: heure),
+              ? TaskLine(x.tache!, key: ValueKey(x.tache!.id), avant: heure, duree: x.placee ? x.duree : 0, apres: apres, onDone: () {})
+              : LigneAgenda(x, avant: heure, apres: apres),
         ),
       ),
     );
@@ -326,8 +328,9 @@ class _JourneeState extends State<Journee> {
 class _Heure extends StatelessWidget {
   final Ligne x;
   final bool enCours, passe;
+  final double haut; // plus bas quand la poignée de la durée vient dessous
   final VoidCallback onTap;
-  const _Heure(this.x, {required this.enCours, required this.passe, required this.onTap});
+  const _Heure(this.x, {required this.enCours, required this.passe, required this.haut, required this.onTap});
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
@@ -341,7 +344,7 @@ class _Heure extends StatelessWidget {
         onTap: x.debut == -2 ? () => openReminder(context, event: x.fiche) : onTap,
         child: SizedBox(
           width: 54,
-          height: 42,
+          height: haut,
           child: Padding(
             padding: const EdgeInsets.only(left: 10),
             child: Column(
@@ -448,8 +451,8 @@ class _BoutonDecaler extends StatelessWidget {
 /// Une ligne d'agenda, avec l'allure d'une tâche : sa case, son icône, son nom.
 class LigneAgenda extends StatelessWidget {
   final Ligne x;
-  final Widget avant;
-  const LigneAgenda(this.x, {required this.avant, super.key});
+  final Widget avant, apres; // son heure, et son calendrier
+  const LigneAgenda(this.x, {required this.avant, required this.apres, super.key});
 
   void cocher(BuildContext context) {
     HapticFeedback.mediumImpact();
@@ -471,7 +474,7 @@ class LigneAgenda extends StatelessWidget {
     return InkWell(
       onTap: () => rappel ? openReminder(context, event: x.fiche) : reglerLigne(context, x, DateTime.now()),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(0, 5, 12, 5),
+        padding: margeJour,
         child: Row(children: [
           avant,
           if (x.secoche)
@@ -503,12 +506,7 @@ class LigneAgenda extends StatelessWidget {
             ]),
           ),
           if (rappel) CallButton(x.fiche!),
-          if (rappel && '${x.fiche!['repeat'] ?? ''}'.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(left: 6),
-              child: Icon(Icons.autorenew_rounded,
-                  semanticLabel: reminderRepeatSay(x.fiche!), size: 16, color: p.sub),
-            ),
+          apres,
         ]),
       ),
     );
@@ -562,9 +560,11 @@ class _Ombre extends StatelessWidget {
   }
 }
 
+/// Sous l'heure, de quoi allonger ou raccourcir la ligne en glissant. Un simple appui ouvre le réglage de l'heure.
 class _Poignee extends StatefulWidget {
   final Ligne x;
-  const _Poignee(this.x);
+  final VoidCallback onTap;
+  const _Poignee(this.x, {required this.onTap});
   @override
   State<_Poignee> createState() => _PoigneeState();
 }
@@ -598,6 +598,7 @@ class _PoigneeState extends State<_Poignee> {
       onDecrease: x.duree > 15 ? () => appliquer(max(15,x.duree - 15)) : null,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
         onLongPress: () {},
         onVerticalDragDown: (d) => origine = d.globalPosition.dy,
         onVerticalDragStart: (_) {
@@ -617,8 +618,8 @@ class _PoigneeState extends State<_Poignee> {
           setState(() { prise = null; minutes = null; });
         },
         onVerticalDragCancel: () => setState(() { prise = null; minutes = null; }),
-        child: SizedBox(width: 54, height: 32, child: Center(child: n == null
-            ? Icon(Icons.drag_handle_rounded, size: 22, color: Pal.of(context).sub)
+        child: SizedBox(width: 54, height: 18, child: Center(child: n == null
+            ? Icon(Icons.drag_handle_rounded, size: 18, color: Pal.of(context).sub)
             : FittedBox(child: Text(dur(n),style: TextStyle(color: couleur, fontWeight: FontWeight.w800))))),
       ),
     );

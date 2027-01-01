@@ -108,13 +108,15 @@ export const cleGoogle = (e, jour) => `g:${e.a}|${e.u}|${jour}|${e.s}`;
  *  aujourd'hui ») gardent leur ligne d'agenda pour elles, sinon elle reviendrait. `cochees` : les lignes cochées. */
 export function composerJour(d, { agenda, restent, faites = [], retirees = [], google = [], rappels = [], cochees = new Set() }) {
   const jour = ymd(d);
-  const brut = agenda.filter((x) => x.type !== 'repere')
+  const brut = agenda.filter((x) => x.type === 'bloc' || x.type === 'date')
     .map((x) => ({ ...x, bloc: x.type === 'bloc' ? x : null, prises: [], heuresPrises: false }))
     .sort((a, b) => a.origine - b.origine);
-  // Une date n'a pas de fin : elle dure jusqu'à la ligne suivante, là où l'agenda les avait mises.
+  // Une date n'a pas de fin : elle dure jusqu'à la ligne suivante, là où l'agenda les avait mises. Ce qui est parti
+  // ailleurs compte encore, ce qui vient d'un autre jour ne compte pas : les autres lignes ne changent pas de durée.
+  const bornes = agenda.filter((x) => x.type !== 'repere' && !x.venu).map((x) => x.origine);
   const duree = (x) => {
     if (x.duree != null) return x.duree;
-    const suite = brut.filter((y) => y.origine > x.origine).map((y) => y.origine);
+    const suite = bornes.filter((o) => o > x.origine);
     return suite.length ? Math.min(DUREE_MAX, Math.min(...suite) - x.origine) : 60;
   };
 
@@ -337,18 +339,24 @@ export function cascade(lignes, x, minutes) {
   const [heures, bout] = suivre(lignes, x, x.debut, x.debut, fin);
   return bout > 1440 ? null : heures;
 }
-/** L'heure à proposer : celle qu'elle a déjà ce jour-là, sinon celle d'aujourd'hui si la place est libre, sinon la
- *  prochaine de libre. */
+/** Où poser une ligne dans un autre jour : à [h], son heure à elle, si la place y est ; sinon à la première heure où
+ *  elle tient sans rien pousser. La journée est pleine : [h] quand même, et la suite se décale. */
+function heureVoulue(la, x, h, d, now) {
+  const croise = (y, n) => y.cle !== x.cle && placee(y) && !y.faite && y.duree > 0 && y.debut < n + x.duree && finDe(y) > n;
+  if (h != null) {
+    const p = poser(la, x, h);
+    if (p.heure === h && !p.suite.size && !la.some((y) => y.fixe && croise(y, h))) return h;
+  }
+  for (let n = ymd(d) === ymd(now) ? now.getHours() + 1 : 9; n <= 21; n++) if (!la.some((y) => croise(y, n * 60))) return n * 60;
+  return h ?? heureLibre(la, d, now);
+}
+/** L'heure à proposer pour une tâche : celle qu'elle a déjà ce jour-là, sinon celle d'aujourd'hui si la place y est. */
 export function heureProposee(la, auj, t, d, now) {
   const dans = (l) => l.find((x) => x.cle === `t:${t.id}` && placee(x))?.debut;
-  const deja = dans(la), ici = dans(auj);
-  if (deja != null) return deja;
-  if (ici != null) {
-    const p = poser(la, aPlacer(t, d), ici);
-    if (p.heure === ici && !p.suite.size) return ici;
-  }
-  return heureLibre(la, d, now);
+  return dans(la) ?? heureVoulue(la, aPlacer(t, d), dans(auj), d, now);
 }
+/** La même chose pour une ligne d'agenda qui change de jour. */
+export const heureAilleurs = (la, x, d, now) => heureVoulue(la, x, placee(x) ? x.debut : x.fiche?.start, d, now);
 /** « 14 h : Défi social · Ben à 15 h 15 » : où va la ligne, et ce qu'elle a poussé. `quand` : son jour. */
 export function ditMise({ heure, suite }, nom, { quand = '', toujours = false } = {}) {
   const court = (s) => sansEmoji(s).split(' · ')[0].trim();

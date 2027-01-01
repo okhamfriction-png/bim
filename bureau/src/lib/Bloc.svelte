@@ -4,7 +4,7 @@
   import Icone from './Icone.svelte';
   import {
     blockOf, blocksNamed, saveBlock, removeBlocks, restoreBlocks, skipDay, unskipDay,
-    daysSay, weekSay, weekLabel, kidsWeek, hm, dateOf, mondayOf, addDays, weekOf,
+    moveBlock, moveOf, daysSay, weekSay, weekLabel, kidsWeek, hm, dateOf, mondayOf, addDays, weekOf,
   } from './store.svelte.js';
 
   let { id, orig = null, close, said = () => {} } = $props();
@@ -23,6 +23,8 @@
   const NAMES = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
   const fmtDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const same = $derived(b ? blocksNamed(b.label) : []);
+  const mis = moveOf(id, orig); // mis ailleurs cette fois-là : c'est de ce jour-là qu'on parle
+  const le = mis?.toDate || orig;
   const ok = $derived(label.trim() && days.length && (!fixed || mins(end) > mins(start)));
   // Avec ou sans enfants : la semaine A est-elle celle des enfants ? On regarde un lundi de chaque.
   const anchorA = $derived.by(() => {
@@ -45,10 +47,11 @@
   }
   function drop(what) {
     // Figé avant de fermer : « Annuler » arrive quand la fiche n'est plus là.
-    const bid = id, day = orig, name = b.label;
+    const bid = id, day = orig, name = b.label, m = mis;
     if (what === 'jour') {
       skipDay(bid, day);
-      said(`« ${name} » retiré le ${fmtDay.format(dateOf(day))}`, () => unskipDay(bid, day));
+      said(`« ${name} » retiré le ${fmtDay.format(dateOf(le))}`,
+        () => (m?.toDate ? moveBlock(bid, day, m.toDate, m.toStart, m.duree) : unskipDay(bid, day)));
     } else {
       const ids = what === 'tous' ? same.map((x) => x.id) : [bid];
       const gone = removeBlocks(ids);
@@ -69,7 +72,7 @@
     <div class="drop">
       {#if orig}
         <button type="button" onclick={() => drop('jour')}>
-          <b>Seulement le {fmtDay.format(dateOf(orig))}</b><span>Les autres jours, il reste</span>
+          <b>Seulement le {fmtDay.format(dateOf(le))}</b><span>Les autres jours, il reste</span>
         </button>
       {/if}
       <button type="button" class="red" onclick={() => drop('bloc')}>

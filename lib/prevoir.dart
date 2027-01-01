@@ -1,12 +1,15 @@
 // Ce qu'on fait d'une tâche ouverte, en icônes : la mettre dans Today, lui prévoir un jour, la modifier.
 // « Prévoir » ouvre un petit calendrier, d'aujourd'hui à la fin du mois d'après : un appui sur un jour
 // l'y pose à une heure, et elle entre d'elle-même dans Today ce matin-là. Une tâche qui revient y prend aussi un
-// thème. « Passer à demain » fait la même chose en un geste.
-// Même chose au bureau (Gestes.svelte et Prevoir.svelte, bureau/src/lib).
+// thème. « Passer à demain » fait la même chose en un geste. Dans Today, chaque ligne porte ce calendrier au bout,
+// blocs fixes compris : il la met un autre jour, cette fois-ci seulement.
+// Même chose au bureau (Gestes.svelte, Deplacer.svelte et Prevoir.svelte, bureau/src/lib).
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'avenir.dart';
+import 'evenement.dart';
+import 'google.dart';
 import 'heures.dart';
 import 'huit.dart';
 import 'models.dart';
@@ -86,7 +89,8 @@ bool resteAujourdhui(Task t) {
 class Gestes extends StatelessWidget {
   final Task task;
   final VoidCallback? onEdit; // null : elle se modifie ailleurs (une vidéo de Publier)
-  const Gestes(this.task, {this.onEdit, super.key});
+  final bool calendrier; // faux : sa ligne le porte déjà, dans la journée
+  const Gestes(this.task, {this.onEdit, this.calendrier = true, super.key});
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
@@ -99,7 +103,7 @@ class Gestes extends StatelessWidget {
       if (resteAujourdhui(t))
         RoundAct(Icons.arrow_forward_rounded, 'Passer à demain', const Color(0xFF0EA5E9),
             () => passerADemain(context, t), size: 42),
-      if (t.repeats || seDeplace(t))
+      if (calendrier && (t.repeats || seDeplace(t)))
         RoundAct(Icons.calendar_month_rounded, 'Prévoir un jour', violetAvenir, () => prevoirJour(context, t),
             fill: t.jourPose.isEmpty ? null : violetAvenir, size: 42),
       if (onEdit != null) RoundAct(Icons.edit_rounded, 'Modifier la tâche', p.sub, onEdit!, size: 42),
@@ -148,7 +152,7 @@ Future<void> prevoirJour(BuildContext context, Task t) async {
   final says = ScaffoldMessenger.of(context);
   // La ligne peut changer de boîte pendant ce temps : le thème s'ouvre depuis l'écran, pas depuis elle.
   final ecran = Navigator.of(context, rootNavigator: true).context;
-  final jour = await sheet<String>(context, JourSheet(t));
+  final jour = await sheet<String>(context, JourSheet(aPlacer(t, DateTime.now())));
   if (jour == null) return;
   if (jour.isEmpty) {
     final avant = _place(t);
@@ -158,22 +162,68 @@ Future<void> prevoirJour(BuildContext context, Task t) async {
   if (ecran.mounted) await mettreUnJour(ecran, says, t, dateOf(jour), quitte: true);
 }
 
-/// Le calendrier : le reste du mois en cours, et le mois d'après. Rend le jour choisi (aaaa-mm-jj),
-/// vide pour l'en retirer.
+/// Peut-on mettre cette ligne un autre jour ? Un repère ne se déplace pas ; un événement Google, seulement si on peut
+/// le modifier.
+bool ligneSeDeplace(Ligne x) => switch (x.sorte) {
+      Sorte.tache => x.tache!.repeats || seDeplace(x.tache!),
+      Sorte.google => agendas.edits(x.fiche!),
+      Sorte.repere => false,
+      Sorte.bloc || Sorte.date || Sorte.rappel => true,
+    };
+
+/// Met une ligne de la journée un autre jour, cette fois-ci seulement : son créneau habituel et ses autres jours ne
+/// bougent pas.
+Future<void> deplacerLigne(BuildContext context, Ligne x) async {
+  if (x.tache != null) return prevoirJour(context, x.tache!);
+  HapticFeedback.selectionClick();
+  if (x.sorte == Sorte.google) return openEvent(context, event: x.fiche);
+  final says = ScaffoldMessenger.of(context);
+  final ecran = Navigator.of(context, rootNavigator: true).context;
+  final jour = await sheet<String>(context, JourSheet(x));
+  if (jour == null || !ecran.mounted) return;
+  final d = dateOf(jour);
+  final r = await sheet<Reglage>(ecran, HeureSheet(x, d, pose: true));
+  if (r == null) return;
+  final m = store.deplacer(x, d, r.heure, duree: r.duree, travail: r.travail);
+  sayUndo(says, ditMise(m, x.nom, quand: jour == ymd(DateTime.now()) ? '' : '${shortDay(d)}, '), m.undo);
+}
+
+/// Le calendrier au bout d'une ligne de Today. Là où il ne peut rien, sa place reste vide.
+class AutreJour extends StatelessWidget {
+  final Ligne ligne;
+  const AutreJour(this.ligne, {super.key});
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: 38,
+        height: 40,
+        child: !ligneSeDeplace(ligne)
+            ? null
+            : IconButton(
+                tooltip: 'Mettre un autre jour',
+                onPressed: () => deplacerLigne(context, ligne),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 38, height: 40),
+                style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                icon: Icon(Icons.calendar_month_rounded, size: 20, color: Pal.of(context).sub)),
+      );
+}
+
+/// Le calendrier : le reste du mois en cours, et le mois d'après, pour une tâche ou une ligne de la journée. Rend le
+/// jour choisi (aaaa-mm-jj), vide pour l'en retirer.
 class JourSheet extends StatelessWidget {
-  final Task task;
+  final Ligne ligne;
   final DateTime? now; // les essais fixent le jour
-  const JourSheet(this.task, {this.now, super.key});
+  const JourSheet(this.ligne, {this.now, super.key});
 
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
-    final t = task, n = now ?? DateTime.now(), today = ymd(n);
+    final t = ligne.tache, n = now ?? DateTime.now(), today = ymd(n);
     Widget jour(DateTime? d) {
       if (d == null) return const SizedBox(height: 46);
       final k = ymd(d);
       final passe = k.compareTo(today) < 0;
-      final on = t.repeats ? t.prepareeLe(d) : t.pickedOn == k && !passe;
+      final on = t != null && (t.repeats ? t.prepareeLe(d) : t.pickedOn == k && !passe);
       return Semantics(
         button: !passe,
         enabled: !passe,
@@ -221,15 +271,15 @@ class JourSheet extends StatelessWidget {
 
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
-        TypeDot.of(t, size: 34),
+        t == null ? TypeDot(ligne.sujet, size: 34) : TypeDot.of(t, size: 34),
         const SizedBox(width: 11),
         Expanded(
-          child: Text(t.title,
+          child: Text(ligne.nom,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 18, height: 1.2, fontWeight: FontWeight.w900, color: p.ink)),
         ),
-        if (t.jourPose.isNotEmpty)
+        if (t != null && t.jourPose.isNotEmpty)
           IconButton(
               tooltip: 'Retirer de ce jour',
               onPressed: () => Navigator.pop(context, ''),

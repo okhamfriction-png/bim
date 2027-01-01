@@ -1,15 +1,16 @@
 <script>
   // Un événement Google : quand, où, quel compte, de quoi rejoindre la visio, le modifier ou le
   // supprimer. Comme openGoogle sur le téléphone (lib/evenement.dart).
+  import { untrack } from 'svelte';
   import Icone from './Icone.svelte';
   import { dateOf, hm } from './store.svelte.js';
-  import { colorOf, deleteEvent, nameOf, waits, writes } from './google.svelte.js';
+  import { colorOf, deleteEvent, edits, nameOf, waits, writes } from './google.svelte.js';
   import { whole } from './gestes.js';
   import { GENRES, eventGenre, eventLook, isPhone, telUrl, mapsUrl, routeUrl } from './types.js';
   import Edition from './Edition.svelte';
 
-  let { event: e, close, said = () => {} } = $props();
-  let editing = $state(false);
+  let { event: e, modifier = false, close, said = () => {} } = $props(); // modifier : droit à la saisie, pour changer son jour
+  let editing = $state(untrack(() => modifier));
   let leaving = $state(false); // « Supprimer » pressé : on demande avant
   const w = $derived(whole(e));
   const long = (d) => dateOf(d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -60,7 +61,7 @@
       <div class="actions">
         {#if can}<button class="btn no" onclick={() => (leaving = true)}>Supprimer</button><span class="grow"></span>{/if}
         <button class="btn" onclick={close}>Fermer</button>
-        {#if can && e.i !== 2}<button class="btn" onclick={() => (editing = true)}><Icone k="edit" /> Modifier</button>{/if}
+        {#if edits(e)}<button class="btn" onclick={() => (editing = true)}><Icone k="edit" /> Modifier</button>{/if}
         {#if visio}
           <a class="btn primary" href={e.v} target="_blank" rel="noreferrer">Rejoindre la visio</a>
         {:else if place && tel}

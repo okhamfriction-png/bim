@@ -198,13 +198,58 @@ void main() {
     ]);
     expect(find.text('Lecture'), findsOneWidget);
     expect(find.text('coucher à 22 h'), findsOneWidget);
-    await tester.tap(find.descendant(of: find.ancestor(of: find.text('Lecture'), matching: find.byType(LigneAgenda)), matching: find.byType(IconButton)));
+    await tester.tap(find.descendant(of: find.ancestor(of: find.text('Lecture'), matching: find.byType(LigneAgenda)), matching: find.byType(IconButton)).first);
     await tester.pumpAndSettle();
     expect(find.text('Lecture'), findsNothing);
     await tester.tap(find.text('Annuler'));
     await tester.pumpAndSettle();
     expect(find.text('Lecture'), findsOneWidget);
   });
+
+  ecran('une ligne reste basse, et ne dit qu\'elle revient qu\'une fois ouverte', (tester) async {
+    await montrer(tester, [revient('Montage', 22 * 60)], [
+      {'start': 23 * 60, 'label': '📖 Lecture'}
+    ]);
+    final today = find.byWidgetPredicate((w) => w is TaskLine && w.apres != null);
+    expect(tester.getSize(today).height, lessThanOrEqualTo(54));
+    expect(tester.getSize(find.byType(LigneAgenda).first).height, lessThanOrEqualTo(54));
+    expect(find.descendant(of: today, matching: find.byIcon(Icons.autorenew_rounded)), findsNothing);
+    await tester.tap(find.descendant(of: today, matching: find.text('Montage')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: today, matching: find.text('Tous les jours')), findsOneWidget);
+    // Un seul calendrier : celui de la ligne.
+    expect(find.descendant(of: today, matching: find.byIcon(Icons.calendar_month_rounded)), findsOneWidget);
+    // Un simple appui sur la poignée ouvre le réglage.
+    await tester.tap(find.byIcon(Icons.drag_handle_rounded).first);
+    await tester.pumpAndSettle();
+    expect(find.byType(HeureSheet), findsOneWidget);
+    await tester.tap(find.byTooltip('Fermer'));
+    await tester.pumpAndSettle();
+  });
+
+  for (final width in [340.0, 411.0]) {
+    ecran('le calendrier au bout d\'un bloc fixe le met demain, cette fois-ci seulement ($width px)', (tester) async {
+      final demain = DateTime(now.year, now.month, now.day + 1);
+      store.schedule.blocks.add(Block(id: 'b', days: [now.weekday], start: 22 * 60, end: 23 * 60, label: 'Musculation'));
+      await montrer(tester, [revient('Montage', 20 * 60)]);
+      final bloc = find.ancestor(of: find.text('Musculation'), matching: find.byType(LigneAgenda));
+      await tester.tap(find.descendant(of: bloc, matching: find.byTooltip('Mettre un autre jour')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey(ymd(demain))));
+      await tester.pumpAndSettle();
+      // La même heure, puisqu'elle est libre ; rien à retenir de plus pour un bloc.
+      expect(find.byType(SwitchListTile), findsNothing);
+      await tester.tap(find.text('Mettre à 22 h'));
+      await tester.pumpAndSettle();
+      bool y(DateTime d) => store.journee(d).any((x) => x.nom == 'Musculation');
+      expect((y(now), y(demain), y(DateTime(now.year, now.month, now.day + 7))), (false, true, true));
+      expect(store.schedule.blocks.single.days, [now.weekday]);
+      expect(find.text('${shortDay(demain)}, 22 h : Musculation'), findsOneWidget);
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+      expect((y(now), y(demain)), (true, false));
+    }, width: width);
+  }
 
   ecran('huit heures : le compte est bon ; en dessous, l\'alerte dit ce qui manque', (tester) async {
     await montrer(tester, [revient('Montage', 8 * 60, duree: 300), revient('Trame', 14 * 60, duree: 180)]);

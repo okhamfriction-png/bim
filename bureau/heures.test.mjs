@@ -286,6 +286,68 @@ test('d’aujourd’hui à demain : l’heure et le thème suivent, même hors d
   S.prevoirA(x, demain, 600);
   assert.deepEqual([x.meta.aussi, S.dueOn(x, demain), S.dueOn(x, now)], [[cle], true, true]);
 });
+// ---- Un autre jour, cette fois-ci seulement ----
+const demain = S.addDays(now, 1), dem = S.ymd(demain);
+const leJour = (d, nom) => S.journee(d).find((x) => x.nom === nom);
+const lues = (d) => S.journee(d).map((x) => [x.nom, x.debut, x.duree]);
+
+test('un bloc fixe mis demain : il quitte aujourd’hui, son créneau et les autres jours restent', () => {
+  const bloc = { id: 'b', week: '*', days: [now.getDay() || 7], start: 600, end: 690, label: 'Musculation' };
+  pose([], { since: 0, blocks: [bloc], events: [event('a', 540, 'Point'), event('z', 840, 'Pause'), { ...event('m', 1020, 'Tri'), date: dem }] });
+  const avant = lues(now), la = lues(demain);
+  assert.equal(S.seDeplace(de('Musculation')), true);
+  const m = S.deplacer(de('Musculation'), demain, 1020, { duree: 60 });
+  assert.deepEqual(lues(now), [['Point', 540, 60], ['Pause', 840, 60]]); // « Point » durait jusqu'à elle : rien ne change
+  assert.deepEqual(lues(demain), [['Musculation', 1020, 60], ['Tri', 1080, 60]]);
+  assert.deepEqual([m.heure, m.suite], [1020, [['Tri', 1080]]]);
+  assert.deepEqual({ ...S.app.doc.schedule.blocks[0] }, bloc);
+  assert.deepEqual(lues(S.addDays(now, 7)), [['Musculation', 600, 90]]);
+  m.undo();
+  assert.deepEqual([lues(now), lues(demain)], [avant, la]);
+});
+test('une date mise demain : sa voisine garde sa durée, rien ne se recopie, et elle peut revenir', () => {
+  pose([], { events: [event('a', 540, 'Point'), event('b', 600, 'Tri'), { ...event('c', 840, 'Relance'), date: dem }, { ...event('d', 960, 'Pause'), date: dem }] });
+  const avant = JSON.stringify(S.app.doc.schedule.events.map(({ at, ...e }) => e)), la = lues(demain);
+  const m = S.deplacer(de('Tri'), demain, 900, { duree: 30 });
+  assert.deepEqual(lues(now), [['Point', 540, 60]]);
+  assert.deepEqual(lues(demain).map(([n, , long]) => [n, long]), [['Relance', 120], ['Tri', 30], ['Pause', 60]]);
+  assert.equal(S.app.doc.schedule.events.length, 4);
+  // Revenue chez elle, elle n'a plus rien d'une déplacée.
+  const r = S.deplacer(leJour(demain, 'Tri'), now, 720);
+  assert.deepEqual([S.app.doc.schedule.events[1].date, 'date0' in S.app.doc.schedule.events[1], de('Tri').debut], [auj, false, 720]);
+  r.undo();
+  m.undo();
+  assert.deepEqual([JSON.stringify(S.app.doc.schedule.events.map(({ at, ...e }) => e)), lues(demain)], [avant, la]);
+});
+test('un rappel mis demain ; s’il revient, seule cette fois-ci bouge', () => {
+  const rappel = (id, plus) => ({ id, date: auj, start: 900, label: id, rappel: true, done: false, ...plus });
+  pose([], { events: [rappel('Noémie', { date: S.ymd(S.addDays(now, -2)) }), rappel('Loyer', { repeat: 'semaine', days: [now.getDay() || 7] })] });
+  assert.equal(de('Noémie').debut, -2); // en retard
+  const un = S.deplacer(de('Noémie'), demain, 960), deux = S.deplacer(de('Loyer'), demain, 900);
+  assert.deepEqual([lues(now), lues(demain)], [[], [['Loyer', 900, 0], ['Noémie', 960, 0]]]);
+  assert.equal(S.app.doc.schedule.events[1].date, S.ymd(S.addDays(now, 7)));
+  assert.equal(leJour(demain, 'Loyer').fiche.repeat, undefined);
+  deux.undo();
+  un.undo();
+  assert.deepEqual([lues(now), lues(demain)], [[['Noémie', -2, 0], ['Loyer', 900, 0]], []]);
+});
+test('l’heure proposée ailleurs : la sienne si elle est libre, sinon la prochaine où elle tient', () => {
+  pose([], { events: [{ ...event('a', 540, 'Point'), duree: 60 }, { ...event('b', 840, 'Tri'), duree: 60 }, { ...event('c', 540, 'Relance'), date: dem, duree: 90 }] });
+  assert.equal(S.heureAilleurs(S.journee(demain), de('Tri'), demain, now), 840);
+  assert.equal(S.heureAilleurs(S.journee(demain), de('Point'), demain, now), 660);
+  // Deux heures n'entrent pas dans un trou d'une heure ; une journée pleine garde son heure à elle.
+  const la = (...l) => l.map(([debut, duree, fixe], i) => ({ sorte: 'date', cle: `x${i}`, nom: 'x', debut, duree, fixe: !!fixe }));
+  const deux = { ...de('Point'), duree: 120 };
+  assert.equal(S.heureAilleurs(la([540, 60], [660, 60, true]), deux, demain, now), 720);
+  assert.equal(S.heureAilleurs(la([480, 60], [600, 60, true]), deux, demain, now), 660);
+  assert.equal(S.heureAilleurs(la([480, 960]), de('Tri'), demain, now), 840);
+});
+test('ce qui ne change pas de jour : un appel, un repère, un événement qu’on ne peut pas modifier', () => {
+  pose([simple('Appeler Ben', { domain: 'Mission', call: true }), revient('Défi', { heure: 600 })],
+    { since: 0, blocks: [{ id: 'h', week: '*', days: [1, 2, 3, 4, 5, 6, 7], start: 510, end: 510, label: 'École', fixed: false }] });
+  assert.deepEqual(['Défi', 'École', 'Appeler Ben'].map((n) => S.seDeplace(de(n))), [true, false, false]);
+  assert.equal(S.seDeplace({ sorte: 'google', fiche: { a: 'inconnu', u: 'x' } }), false);
+});
 test('ce qui a été poussé se dit en une ligne', () => {
   assert.equal(S.ditMise({ heure: 840, suite: [['Ben', 915]] }, '🎯 Défi social · Vlog'), '14 h : Défi social · Ben à 15 h 15');
   assert.equal(S.ditMise({ heure: 840, suite: [] }, 'Ben', { quand: 'Ven. 1 janv., ' }), 'Ven. 1 janv., 14 h : Ben');

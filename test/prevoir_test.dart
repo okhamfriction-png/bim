@@ -157,7 +157,7 @@ void main() {
   testWidgets('un jour passé ne se choisit pas', (tester) async {
     final t = add('Étendre le linge');
     await tester.pumpWidget(MaterialApp(
-        home: Scaffold(body: SingleChildScrollView(child: JourSheet(t, now: DateTime(2026, 12, 31))))));
+        home: Scaffold(body: SingleChildScrollView(child: JourSheet(aPlacer(t, DateTime(2026, 12, 31)), now: DateTime(2026, 12, 31))))));
     await tester.tap(find.byKey(const ValueKey('2026-12-30')), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(find.byType(JourSheet), findsOneWidget);

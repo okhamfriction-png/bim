@@ -940,7 +940,9 @@ const on = (b, day) =>
 
 /** Ce qu'il y a un jour donné : blocs fixes (déplacés ou raccourcis), dates ponctuelles, repères. `cle` les
  *  désigne ; `origine` est l'heure où l'agenda les avait mis, avant qu'il ne les déplace. Une date retirée
- *  (`fiche.retire`) y est encore : composerJour ne la montre pas. */
+ *  (`fiche.retire`) y est encore : composerJour ne la montre pas. Ce qui est parti un autre jour laisse sa place en
+ *  creux (une date comme retirée, un bloc `parti`), et `venu` dit ce qui vient d'un autre jour : les lignes d'à côté
+ *  gardent ainsi leur durée. */
 export function dayItems(day) {
   const s = sched();
   const d = ymd(day);
@@ -950,7 +952,7 @@ export function dayItems(day) {
   const out = [];
   const cut = (b, end) => {
     for (const e of events) {
-      if (e.date === d && e.blockId === b.id && e.cutEnd != null && e.cutEnd < end) return e.cutEnd;
+      if ((e.date0 ?? e.date) === d && e.blockId === b.id && e.cutEnd != null && e.cutEnd < end) return e.cutEnd;
     }
     return end;
   };
@@ -962,10 +964,12 @@ export function dayItems(day) {
     const at = s.checks?.[`${b.id}|${orig}`];
     const tenu = at != null && at <= dateOf(d).getTime() + start * 60000 + 15 * 60000;
     out.push({ type: 'bloc', cle: `b:${b.id}|${orig}`, id: b.id, orig, start, end, duree: end - start,
-      origine: orig === d ? b.start : start, label: labelOf(b, orig), tenu });
+      origine: orig === d ? b.start : start, venu: orig !== d, label: labelOf(b, orig), tenu });
   };
   for (const b of blocks.filter((b) => b.fixed !== false && on(b, day))) {
-    if (moves.some((m) => m.key === `${b.id}|${d}`)) continue;
+    const parti = moves.find((m) => m.key === `${b.id}|${d}`);
+    if (parti?.toDate && parti.toDate !== d) out.push({ type: 'parti', start: b.start, origine: b.start });
+    if (parti) continue;
     const end = cut(b, b.end);
     if (end > b.start) bloc(b, d, b.start, end);
   }
@@ -975,9 +979,10 @@ export function dayItems(day) {
     // Sa durée d'origine, sauf s'il avait été raccourci ce jour-là.
     if (b) bloc(b, orig, m.toStart, m.toStart + (m.duree ?? b.end - b.start));
   }
-  for (const e of events.filter((e) => e.date === d && e.tag !== true && e.rappel !== true)) {
-    out.push({ type: 'date', cle: `e:${e.id}`, start: e.start, end: e.start + (e.duree ?? 60), duree: e.duree ?? null,
-      origine: e.start0 ?? e.start, label: e.label, fiche: e });
+  for (const e of events.filter((e) => (e.date === d || e.date0 === d) && e.tag !== true && e.rappel !== true)) {
+    const start = e.date === d ? e.start : e.start0 ?? e.start;
+    out.push({ type: 'date', cle: `e:${e.id}`, start, end: start + (e.duree ?? 60), duree: e.duree ?? null,
+      origine: e.start0 ?? e.start, venu: e.date === d && !!e.date0, label: e.label, fiche: e.date === d ? e : { ...e, retire: true } });
   }
   for (const b of blocks.filter((b) => b.fixed === false && on(b, day))) {
     out.push({ type: 'repere', id: b.id, start: b.start, end: b.start, label: b.label });
@@ -1031,7 +1036,9 @@ export function restoreBlocks(blocks) {
   sc.blocks = [...(sc.blocks ?? []), ...blocks.filter((b) => !have.has(b.id))];
   touchBlocks();
 }
-/** Met un bloc à une autre heure ce jour-là, sans changer sa durée. */
+/** Où un bloc a été mis cette fois-là, s'il a bougé. */
+export const moveOf = (id, orig) => $state.snapshot((sched().moves ?? []).find((m) => m.key === `${id}|${orig}`)) ?? null;
+/** Met un bloc à une autre heure, ou un autre jour, cette fois-là. */
 export function moveBlock(id, orig, day, start, duree) {
   const sc = app.doc.schedule;
   const key = `${id}|${orig}`;
@@ -1227,14 +1234,17 @@ export function repeatSay(e) {
   if (e.repeat === 'an') return 'Chaque année';
   return '';
 }
-/** Un rappel coché disparaît ; s'il revient, il repart à son passage suivant. Coché en
- *  retard, il saute les passages déjà derrière nous. */
+/** Le passage suivant d'un rappel qui revient, sans ceux qui sont déjà derrière nous. */
+export function nextPass(e) {
+  const today = ymd(new Date(app.now));
+  let n = nextDate(dateOf(e.date), e.repeat, e.days, e.dom);
+  for (let i = 0; i < 400 && ymd(n) < today; i++) n = nextDate(n, e.repeat, e.days, e.dom);
+  return ymd(n);
+}
+/** Un rappel coché disparaît ; s'il revient, il repart à son passage suivant. */
 export function toggleReminder(e) {
   if (e.repeat && !e.done && e.date) {
-    const today = ymd(new Date(app.now));
-    let n = nextDate(dateOf(e.date), e.repeat, e.days, e.dom);
-    for (let i = 0; i < 400 && ymd(n) < today; i++) n = nextDate(n, e.repeat, e.days, e.dom);
-    e.date = ymd(n);
+    e.date = nextPass(e);
     e.done = false;
     e.lastDone = Date.now();
   } else {

@@ -72,6 +72,10 @@ class Agendas extends ChangeNotifier {
   bool writes(String id) => states[id] is Map && states[id]['ecrit'] == true;
   List<Map<String, dynamic>> get writable => [for (final a in all) if (writes('${a['id']}')) a];
 
+  /// Peut-on le modifier d'ici ? Son agenda s'écrit, rien n'attend déjà, et personne d'autre ne l'organise.
+  bool edits(Map<String, dynamic> e) =>
+      writes('${e['a']}') && '${e['u'] ?? ''}'.isNotEmpty && !waits(e) && e['i'] != 2;
+
   /// Cet événement attend-il le Mac ?
   bool waits(Map<String, dynamic> e) =>
       pending.any((g) => e['u'] == 'geste-${g['id']}' || (e['u'] == g['u'] && e['a'] == g['a']));
@@ -121,13 +125,15 @@ class Agendas extends ChangeNotifier {
   static String _same(String name, num start) => '${name.trim().toLowerCase()}|${start.toInt()}';
 
   /// Les événements d'un jour, les journées entières d'abord. Ceux que Bim porte déjà (même nom,
-  /// même heure) ne sont pas montrés deux fois.
+  /// même heure) ne sont pas montrés deux fois, même s'il les a mis ailleurs depuis : ils y sont partis.
   List<Map<String, dynamic>> on(DateTime day) {
     final d = ymd(day);
     final ids = {for (final a in all) a['id']};
     final mine = {
-      for (final e in store.schedule.datesOn(day))
-        _same('${e['label']}', e['start'] as num)
+      for (final e in store.schedule.datesOn(day)) ...{
+        _same('${e['label']}', e['start'] as num),
+        _same('${e['label']}', (e['start0'] ?? e['start']) as num),
+      }
     };
     return [
       for (final e in events)

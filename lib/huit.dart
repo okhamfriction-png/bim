@@ -370,7 +370,7 @@ Set<int> heuresPrises(List<Ligne> l, {String sauf = ''}) => {
 
 typedef Reglage = ({int heure, int duree, bool travail, bool toujours});
 
-/// À quelle heure, combien de temps, et si ça compte dans les huit heures. `pose` : la tâche n'est pas encore dans
+/// À quelle heure, combien de temps, et si ça compte dans les huit heures. `pose` : la ligne n'est pas encore dans
 /// ce jour, elle n'a pas à en partir.
 class HeureSheet extends StatefulWidget {
   final Ligne ligne;
@@ -384,11 +384,12 @@ class HeureSheet extends StatefulWidget {
 class _HeureSheetState extends State<HeureSheet> {
   late final jour = store.journee(widget.jour);
   Ligne get x => widget.ligne;
-  late int heure = x.placee
-      ? x.debut!
-      : x.tache == null
-          ? heureLibre(jour, widget.jour)
-          : heureProposee(jour, store.journee(), x.tache!, widget.jour);
+  late int heure = switch (x.tache) {
+    null when widget.pose => heureAilleurs(jour, x, widget.jour),
+    _ when x.placee => x.debut!,
+    null => heureLibre(jour, widget.jour),
+    final t => heureProposee(jour, store.journee(), t, widget.jour),
+  };
   late int duree = x.duree;
   late bool travail = x.travail;
   // Sans heure à elle, ce qu'il choisit devient son habitude.
@@ -427,14 +428,17 @@ class _HeureSheetState extends State<HeureSheet> {
           for (final d in {30, 60, 90, 120, 180, x.duree}.where((d) => d > 0).toList()..sort())
             Pick(dur(d), duree == d, () => setState(() => duree = d), side: 12),
         ]),
-        const SizedBox(height: 8),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          value: travail,
-          onChanged: (v) => setState(() => travail = v),
-          title: Text('Compte dans les ${dur(journeePleine)} de travail',
-              style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: p.ink)),
-        ),
+        // Un bloc fixe le dit par son nom : rien à retenir pour lui.
+        if (x.sorte != Sorte.bloc) ...[
+          const SizedBox(height: 8),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: travail,
+            onChanged: (v) => setState(() => travail = v),
+            title: Text('Compte dans les ${dur(journeePleine)} de travail',
+                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: p.ink)),
+          ),
+        ],
       ],
       if (x.tache?.repeats == true) ...[
         const SizedBox(height: 6),

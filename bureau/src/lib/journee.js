@@ -2,9 +2,10 @@
 // l'agenda. Le calcul est dans heures.js. Comme lib/store.dart (« La journée, heure par heure »).
 import {
   app, ymd, addDays, dateOf, repeats, isDone, skippedOn, todayTasks, plannedOn, stays, remindersNow, remindersOn, dayItems,
-  dueOn, touch, addLine, remove, putBack, canSkip, dropDay, deadlineOf, removeReminder, moveBlock, changeEvent, putOn,
+  dueOn, touch, addLine, remove, putBack, canSkip, dropDay, deadlineOf, pressing, removeReminder, saveReminder, nextPass, moveBlock, moveOf,
+  changeEvent, putOn,
 } from './store.svelte.js';
-import { googleOn } from './google.svelte.js';
+import { googleOn, edits } from './google.svelte.js';
 import { aPlacer, cascade, composerJour, decaler, compteCommeTravail, heuresDe, nomEtDetail, placee, poser } from './heures.js';
 import { sansAccents } from './types.js';
 import { setThemes } from './themes.js';
@@ -153,6 +154,43 @@ export function prevoirA(t, d, heure, themes = [], quitte = null) {
   }
   touch(t);
   const m = mettre(aPlacer(t, d), d, heure, false);
+  return { heure, suite: [], ...m, undo: () => { m?.undo(); retour(); } };
+}
+
+/** Peut-on mettre cette ligne un autre jour ? Un appel ou une échéance du jour sont dans Today d'office ; un repère
+ *  ne se déplace pas ; un événement Google, seulement si on peut le modifier. */
+export const seDeplace = (x) => (x.tache ? repeats(x.tache) || (!x.tache.call && !pressing(x.tache))
+  : x.sorte === 'google' ? edits(x.fiche) : x.sorte !== 'repere');
+
+/** Met une ligne d'agenda un autre jour, à une heure, cette fois-ci seulement : un bloc garde son créneau et ses autres
+ *  jours, une date laisse sa place en creux, un rappel qui revient repart à son passage suivant. Une date ne se recopie
+ *  jamais : la fusion ne garde que celles du dépôt. Même retour que `mettre`. */
+export function deplacer(x, d, heure, { duree = x.duree, travail = x.travail } = {}) {
+  const jour = ymd(d);
+  let cle = x.cle, retour;
+  if (x.sorte === 'bloc') {
+    const { id, orig, start, end } = x.bloc;
+    const la = moveOf(id, orig)?.toDate ?? orig;
+    moveBlock(id, orig, jour, heure, duree);
+    retour = () => moveBlock(id, orig, la, start, end - start);
+  } else if (x.sorte === 'date') {
+    const { id, date, start, start0, date0, duree: d0, travail: t0 } = x.fiche, chez = date0 ?? date;
+    changeEvent(id, { date: jour, start: heure, start0: start0 ?? start, date0: jour === chez ? undefined : chez,
+      duree: jour === date && duree === x.duree ? d0 : duree, travail: travail === x.travail ? t0 : travail });
+    retour = () => changeEvent(id, { date, start, start0, date0, duree: d0, travail: t0 });
+  } else {
+    const { id, date, start, done, repeat, label, genre = null, tel = null } = x.fiche;
+    if (repeat) {
+      const seul = saveReminder(null, label, d, heure, '', { genre, tel });
+      cle = `r:${seul.id}`;
+      changeEvent(id, { date: nextPass(x.fiche) });
+      retour = () => { removeReminder(seul); changeEvent(id, { date }); };
+    } else {
+      changeEvent(id, { date: jour, start: heure, done: false });
+      retour = () => changeEvent(id, { date, start, done });
+    }
+  }
+  const ici = journee(d).find((y) => y.cle === cle), m = ici && mettre(ici, d, heure);
   return { heure, suite: [], ...m, undo: () => { m?.undo(); retour(); } };
 }
 

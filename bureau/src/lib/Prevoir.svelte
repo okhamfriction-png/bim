@@ -1,20 +1,22 @@
 <script>
   // Prévoir un jour : le reste du mois en cours et le mois d'après. Un clic sur un jour y pose la tâche ;
-  // elle y prend son heure, et son thème si elle revient. Même calendrier que JourSheet (lib/prevoir.dart).
+  // elle y prend son heure, et son thème si elle revient. `x` : une ligne de la journée, tâche ou pas.
+  // Même calendrier que JourSheet (lib/prevoir.dart).
   import { onMount } from 'svelte';
   import Icone from './Icone.svelte';
   import Pastille from './Pastille.svelte';
   import { app, ymd, repeats, prepared, kidsWeek, weekName } from './store.svelte.js';
   import { themePlanned } from './themes.js';
   import { monthsAhead } from './calendrier.js';
-  let { t, choose, close } = $props(); // choose(jour) ; null pour l'en retirer
+  let { x, choose, close } = $props(); // choose(jour) ; null pour l'en retirer
+  const t = $derived(x.tache);
   const LETTERS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
   const month = new Intl.DateTimeFormat('fr-FR', { month: 'long' });
   const long = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const cap = (x) => x[0].toUpperCase() + x.slice(1);
   const now = $derived(new Date(app.now));
   const today = $derived(ymd(now));
-  const chosen = (d) => (repeats(t) ? themePlanned(t, d) : t.pickedOn === ymd(d) && ymd(d) >= today);
+  const chosen = (d) => (!t ? false : repeats(t) ? themePlanned(t, d) : t.pickedOn === ymd(d) && ymd(d) >= today);
   let dialog;
   onMount(() => dialog.showModal());
 </script>
@@ -22,9 +24,9 @@
 <dialog bind:this={dialog} aria-label="Prévoir un jour" oncancel={close} onclick={(e) => e.target === dialog && close()}>
   <div class="in">
     <header>
-      <Pastille {t} size={34} />
-      <h2>{t.title}</h2>
-      {#if !repeats(t) && t.pickedOn > today}
+      {#if t}<Pastille {t} size={34} />{:else}<Pastille k={x.sujet} size={34} />{/if}
+      <h2>{x.nom}</h2>
+      {#if t && !repeats(t) && t.pickedOn > today}
         <button class="x off" onclick={() => choose(null)} title="Retirer de ce jour" aria-label="Retirer de ce jour"><Icone k="event_busy" /></button>
       {/if}
       <button class="x" aria-label="Fermer" onclick={close}>✕</button>

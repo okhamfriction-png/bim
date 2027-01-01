@@ -44,11 +44,12 @@
   const cap = (x) => (x ? x[0].toUpperCase() + x.slice(1) : x);
 
   let shown = $state(null); // l'événement Google dont on lit le détail
+  let editer = $state(false); // … ou qu'on modifie tout de suite, pour changer son jour
   let rappel = $state(null); // le rappel dont la fiche est ouverte
   let block = $state(null); // { id, orig } : le bloc fixe ouvert
   /** Une ligne de la journée qui n'est pas une tâche : sa propre fiche. */
-  function ouvrir(x) {
-    if (x.sorte === 'google') shown = x.fiche;
+  function ouvrir(x, modifier = false) {
+    if (x.sorte === 'google') [shown, editer] = [x.fiche, modifier];
     else if (x.sorte === 'rappel') rappel = x.fiche;
     else block = { id: x.bloc.id, orig: x.bloc.orig };
   }
@@ -168,7 +169,7 @@
   <!-- Les séries d'au moins sept jours, en évidence -->
   <Rangs />
   <!-- 1. Today : la journée, heure par heure -->
-  {#snippet tache(t, avant, duree)}{@render row(t, 'today', avant, duree)}{/snippet}
+  {#snippet tache(t, avant, duree, apres)}{@render row(t, 'today', avant, duree, apres)}{/snippet}
   <Journee {tache} {garder} {said} {ouvrir} ajouter={(h) => { heure = h; adding = 'today'; }} idees={() => (library = true)} historique={() => (past = true)} />
 
   <Avenir {said} {ouvrir} />
@@ -225,9 +226,9 @@
   </section>
 
   {/each}
-  {#snippet row(t, box, avant = null, duree = 0)}
+  {#snippet row(t, box, avant = null, duree = 0, apres = null)}
     {#if fromPublier(t)}
-      <Video {t} {said} {avant} {duree} open={open === t.id} flip={() => (open = open === t.id ? null : t.id)} />
+      <Video {t} {said} {avant} {duree} {apres} open={open === t.id} flip={() => (open = open === t.id ? null : t.id)} />
     {:else}
       {@const k = typeOf(t)}
       {@const look = lookOf(t)}
@@ -249,13 +250,13 @@
             </span>
           {/if}
           {#if counts(t)}<span class="when">{countOn(t, now)}{countGoal(t) ? `/${countGoal(t)}` : ''}</span>{/if}
-          <!-- Ouverte, son rythme et sa priorité se lisent juste dessous : la place va à la corbeille. -->
-          {#if repeats(t) && open !== t.id}<span class="when" title="Elle revient {repeatLabel(t)}"><Icone k="autorenew" /></span>{/if}
           {#if (t.subs ?? []).length && !counts(t)}<span class="when">{subsDoneOn(t, now)}/{(t.subs ?? []).length}</span>{/if}
-          <!-- Plusieurs priorités à la fois : chaque ligne dit la sienne. Dans la journée, c'est l'heure qui compte. -->
+          <!-- Plusieurs priorités à la fois : chaque ligne dit la sienne, sauf ouverte, où elle se lit juste dessous. Dans la
+               journée, c'est l'heure qui compte. Son rythme ne se lit qu'ouverte. -->
           {#if open !== t.id && box === 'todo'}<span class="p" class:p0={prioOf(t) === 0} style="--c: var(--p{prioOf(t)})">{PRIO[prioOf(t)]}</span>{/if}
         </button>
         {#if open === t.id}<Corbeille {t} {said} />{/if}
+        {@render apres?.()}
       </div>
       {#if open === t.id && editing === t.id}
         <!-- Sa fiche : titre, type, sous-tâches, rythme, compte, points. -->
@@ -274,7 +275,7 @@
               <button class:on={prioOf(t) === p} style="--c: var(--p{p})" aria-pressed={prioOf(t) === p} onclick={() => rank(t, p)}>{name}</button>
             {/each}
             <span class="gap"></span>
-            <Gestes {t} {said} onedit={() => { writing = ''; editing = t.id; }} />
+            <Gestes {t} {said} calendrier={!apres} onedit={() => { writing = ''; editing = t.id; }} />
           </div>
           <!-- Ce que la tâche porte elle-même : le script du jour, son hook, sa description. -->
           {#if writing === t.id + '|'}
@@ -375,7 +376,7 @@
 {:else if adding}<Saisie into={adding} {heure} close={() => { adding = ''; heure = null; }} rappel={() => (adding = 'rappel')} {said} {edit} />{/if}
 {#if rappel}{#key rappel.id}<Rappel event={rappel} close={() => (rappel = null)} done={said} />{/key}{/if}
 {#if past}<Historique close={() => (past = false)} />{/if}
-{#if shown}<Evenement event={shown} close={() => (shown = null)} {said} />{/if}
+{#if shown}<Evenement event={shown} modifier={editer} close={() => (shown = null)} {said} />{/if}
 {#if block}{#key block}<Bloc id={block.id} orig={block.orig} close={() => (block = null)} {said} />{/key}{/if}
 
 <style>
@@ -383,7 +384,8 @@
 
 
   .task .lbl {font-size:14px;font-weight:600}
-  .row.task.avant{padding-left:4px}
+  .row.task.avant{padding:2px 8px 2px 4px}
+  .row.task.avant .line{padding:2px 0}
   .theme{display:block;font-size:12.5px;line-height:1.3;font-weight:500;color:var(--sub);overflow:hidden;text-overflow:ellipsis}
   .topic{display:flex;align-items:center;gap:7px;margin:6px 0 8px;padding:4px 0;border:none;background:none;color:inherit;font:inherit;font-size:14px;font-weight:700;text-align:left;cursor:pointer}
   @media(max-width:480px){.row.task .line{gap:6px}.row.task + .body{padding:10px 12px}.menu label{min-height:40px}}

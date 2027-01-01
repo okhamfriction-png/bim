@@ -973,6 +973,9 @@ class DeadlineChip extends StatelessWidget {
   }
 }
 
+/// Ce qui entoure une ligne de la journée : le moins possible, pour en voir le plus.
+const margeJour = EdgeInsets.fromLTRB(0, 2, 4, 2);
+
 /// Une tâche sur une ligne : case, pastille de type, titre. Un appui la déplie en lecture.
 class TaskLine extends StatefulWidget {
   final Task task;
@@ -980,8 +983,9 @@ class TaskLine extends StatefulWidget {
   final bool showPrio; // son étiquette de priorité au bout de la ligne
   final Widget? avant; // son heure, dans la journée
   final int duree; // le temps qu'elle y prend, en minutes
+  final Widget? apres; // son calendrier, au bout de la ligne
   const TaskLine(this.task,
-      {required this.onDone, this.showPrio = false, this.avant, this.duree = 0, super.key});
+      {required this.onDone, this.showPrio = false, this.avant, this.duree = 0, this.apres, super.key});
   @override
   State<TaskLine> createState() => _TaskLineState();
 }
@@ -994,7 +998,9 @@ class _TaskLineState extends State<TaskLine> {
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     final t = widget.task;
-    if (t.fromPublier) return VideoLine(t, showPrio: widget.showPrio, avant: widget.avant, duree: widget.duree);
+    if (t.fromPublier) {
+      return VideoLine(t, showPrio: widget.showPrio, avant: widget.avant, duree: widget.duree, apres: widget.apres);
+    }
     final k = typeOf(t);
     final (icon, c) = taskLook(t);
     final done = store.isDone(t);
@@ -1039,7 +1045,7 @@ class _TaskLineState extends State<TaskLine> {
       InkWell(
         onTap: () => setState(() => open = !open),
         child: Padding(
-          padding: EdgeInsets.fromLTRB(widget.avant == null ? 8 : 0, 5, 12, 5),
+          padding: widget.avant == null ? const EdgeInsets.fromLTRB(8, 5, 12, 5) : margeJour,
           child: Row(children: [
             ?widget.avant,
             IconButton(
@@ -1084,13 +1090,6 @@ class _TaskLineState extends State<TaskLine> {
                         fontWeight: FontWeight.w900,
                         color: done ? const Color(0xFF16A34A) : p.sub)),
               ),
-            // Ouverte, son rythme et sa priorité se lisent juste dessous : la place va à la corbeille.
-            if (t.repeats && !open)
-              Padding(
-                padding: const EdgeInsets.only(left: 6),
-                child: Icon(Icons.autorenew_rounded,
-                    semanticLabel: 'Récurrente', size: 16, color: p.sub),
-              ),
             if (t.subs.isNotEmpty && !t.counts)
               Padding(
                 padding: const EdgeInsets.only(left: 6),
@@ -1104,10 +1103,12 @@ class _TaskLineState extends State<TaskLine> {
                 padding: const EdgeInsets.only(left: 6),
                 child: Icon(Icons.priority_high_rounded, size: 18, color: prioColors[0]),
               ),
+            // Ouverte, son rythme et sa priorité se lisent juste dessous : la place va à la corbeille.
             if (open)
               TaskBin(t)
             else if (widget.showPrio)
               Padding(padding: const EdgeInsets.only(left: 8), child: PrioChip(t.prio)),
+            ?widget.apres,
           ]),
         ),
       ),
@@ -1141,7 +1142,7 @@ class _TaskLineState extends State<TaskLine> {
                       sayUndo(ScaffoldMessenger.of(context), '${prioNames[i]} : ${t.title}',
                           () => store.setPrio(t, was));
                     }, tight: true),
-                    Gestes(t, onEdit: () async {
+                    Gestes(t, calendrier: widget.apres == null, onEdit: () async {
                       await sheet(context, TaskSheet(task: t));
                       if (mounted) setState(() {});
                       widget.onDone();

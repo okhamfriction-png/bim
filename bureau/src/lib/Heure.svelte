@@ -1,5 +1,5 @@
 <script>
-  // À quelle heure, combien de temps, et si ça compte dans les huit heures. `pose` : la tâche n'est pas encore dans
+  // À quelle heure, combien de temps, et si ça compte dans les huit heures. `pose` : la ligne n'est pas encore dans
   // ce jour, elle y entre à l'heure choisie. Dit ce qui a changé, avec de quoi revenir en arrière. Même fiche que
   // HeureSheet (lib/huit.dart).
   import { onMount, untrack } from 'svelte';
@@ -7,14 +7,15 @@
   import Heures from './Heures.svelte';
   import Corbeille from './Corbeille.svelte';
   import { app, ymd, hm, repeats } from './store.svelte.js';
-  import { heureLibre, heureProposee, heuresPrises, placee, dur, poser, ditMise, JOURNEE_PLEINE } from './heures.js';
-  import { departsLigne, journee, mettre, mettreLe, reglerDuree, reglerDate } from './journee.js';
+  import { heureAilleurs, heureLibre, heureProposee, heuresPrises, placee, dur, poser, ditMise, JOURNEE_PLEINE } from './heures.js';
+  import { departsLigne, deplacer, journee, mettre, mettreLe, reglerDuree, reglerDate } from './journee.js';
   let { x, jour, pose = false, close, said = () => {}, fait = null } = $props(); // fait(mise) : après l'avoir posée, à la place du message
   // Tout est lu à l'ouverture : la ligne bouge avec ce qu'on choisit.
   const l = untrack(() => x), d = untrack(() => jour);
   const la = untrack(() => journee(d));
   const now = untrack(() => new Date(app.now));
-  let heure = $state(placee(l) ? l.debut : l.tache ? heureProposee(la, journee(now), l.tache, d, now) : heureLibre(la, d, now));
+  const ailleurs = untrack(() => pose && !l.tache); // une ligne d'agenda qui change de jour
+  let heure = $state(ailleurs ? heureAilleurs(la, l, d, now) : placee(l) ? l.debut : l.tache ? heureProposee(la, journee(now), l.tache, d, now) : heureLibre(la, d, now));
   let duree = $state(l.duree);
   let travail = $state(l.travail);
   const revient = !!l.tache && repeats(l.tache);
@@ -32,9 +33,9 @@
     e.preventDefault();
     const change = l.sorte !== 'rappel' && (duree !== l.duree || travail !== l.travail);
     const dire = fait; // lu avant de refermer : il dit de quelle tâche et de quel jour on parle
-    const retour = !change ? null : l.tache ? reglerDuree(l.tache, duree, travail, d) : reglerDate(l.fiche, duree, travail);
+    const retour = !change || ailleurs ? null : l.tache ? reglerDuree(l.tache, duree, travail, d) : reglerDate(l.fiche, duree, travail);
     close();
-    const m = pose ? mettreLe(l.tache, d, heure) : mettre(l, d, heure, toujours);
+    const m = ailleurs ? deplacer(l, d, heure, { duree, travail }) : pose ? mettreLe(l.tache, d, heure) : mettre(l, d, heure, toujours);
     if (!m) return;
     const undo = () => { m.undo(); retour?.(); };
     if (dire) return dire({ ...m, undo });
@@ -53,7 +54,8 @@
     {#if l.sorte !== 'rappel'}
       <h3>Combien de temps</h3>
       <div class="durees">{#each durees as n}<button type="button" class:on={duree === n} aria-pressed={duree === n} onclick={() => (duree = n)}>{dur(n)}</button>{/each}</div>
-      <label><span>Compte dans les {dur(JOURNEE_PLEINE)} de travail</span><input type="checkbox" role="switch" bind:checked={travail} /></label>
+      <!-- Un bloc fixe le dit par son nom : rien à retenir pour lui. -->
+      {#if l.sorte !== 'bloc'}<label><span>Compte dans les {dur(JOURNEE_PLEINE)} de travail</span><input type="checkbox" role="switch" bind:checked={travail} /></label>{/if}
     {/if}
     {#if revient}
       <div class="seg">

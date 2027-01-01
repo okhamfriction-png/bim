@@ -16,7 +16,7 @@
     const [nom,...reste] = x.split('\n');
     return titres.has(nom.trim()) ? [nom.trim(),reste.join('\n')] : ['',x];
   }));
-  let { t, open, flip, said, avant = null, duree = 0 } = $props(); // avant, duree : son heure et sa durée, dans la journée
+  let { t, open, flip, said, avant = null, duree = 0, apres = null } = $props(); // dans la journée : son heure et sa durée, puis son calendrier
   let script = $state(false);
   // Posée un jour à venir, elle attend dans To do : son jour se lit sur sa ligne.
   const short = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -41,6 +41,7 @@
     {#if !open && !avant}<span class="p" class:p0={prioOf(t) === 0} style="--c: var(--p{prioOf(t)})">{PRIO[prioOf(t)]}</span>{/if}
   </button>
   {#if open}<Corbeille {t} {said} />{/if}
+  {@render apres?.()}
 </div>
 {#if open}
   <div class="body" style="--c: {color}">
@@ -77,12 +78,11 @@
         <main>{@render trame()}</main>
       </dialog>
     {/if}
-    {#if tuning}<VideoReglages {t} {said} />{/if}
+    {#if tuning}<VideoReglages {t} {said} calendrier={!apres} />{/if}
   </div>
 {/if}
 
 <style>
-  .row.avant { padding-left: 4px; }
   dialog{position:fixed;inset:0;width:100%;height:100dvh;max-width:none;max-height:none;background:#10131a;color:white;padding:0;border:0;margin:0;overscroll-behavior:contain}
   header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 5%;position:sticky;top:0;background:#171d29}
   header span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -103,6 +103,8 @@
             mask: radial-gradient(circle, transparent 5.6px, #000 6.4px); -webkit-mask: radial-gradient(circle, transparent 5.6px, #000 6.4px); }
   .line { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; border: none; font: inherit;
           color: inherit; text-align: left; cursor: pointer; padding: 5px 0; }
+  .row.avant { padding: 2px 8px 2px 4px; }
+  .row.avant .line { padding: 2px 0; }
   .names { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .names small { font-size: 12.5px; line-height: 1.3; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .p { font-size: 12px; font-weight: 900; padding: 2px 8px; border-radius: 6px; flex: none;

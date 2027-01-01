@@ -48,6 +48,8 @@ export const writes = (id) => !!google.states[id]?.ecrit;
 export const writable = () => agendas().filter((a) => writes(a.id));
 /** Cet événement attend-il le Mac ? */
 export const waits = (e) => google.pending.some((g) => e.u === `geste-${g.id}` || (e.u === g.u && e.a === g.a));
+/** Peut-on le modifier d'ici ? Son agenda s'écrit, rien n'attend déjà, et personne d'autre ne l'organise. */
+export const edits = (e) => writes(e.a) && !!e.u && !waits(e) && e.i !== 2;
 /** Les changements que Google a refusés ces deux derniers jours, tant qu'il ne les a pas lus. */
 export const refusals = () => Object.entries(google.answers)
   .filter(([id, r]) => !r.ok && !google.hushed.includes(id) && app.now - (r.le ?? 0) < 2 * 86400000)
@@ -75,15 +77,15 @@ export const deleteEvent = (e, rest = false) => gesture({ op: 'suppr', ...on(e, 
 
 const same = (name, start) => `${String(name).trim().toLowerCase()}|${start}`;
 
-/** Les événements d'un jour, les journées entières d'abord. Ceux que Bim porte déjà (même nom,
- *  même heure) ne sont pas montrés deux fois. */
+/** Les événements d'un jour, les journées entières d'abord. Ceux que Bim porte déjà (même nom, même heure) ne sont
+ *  pas montrés deux fois, même s'il les a mis ailleurs depuis : ils y sont partis. */
 export function googleOn(day) {
   const d = ymd(day);
   const ids = new Set(agendas().map((a) => a.id));
   const mine = new Set(
     (app.doc.schedule?.events ?? [])
-      .filter((e) => e.date === d && !e.deleted && e.tag !== true && e.rappel !== true)
-      .map((e) => same(e.label, e.start)));
+      .filter((e) => (e.date === d || e.date0 === d) && !e.deleted && e.tag !== true && e.rappel !== true)
+      .flatMap((e) => [same(e.label, e.start), same(e.label, e.start0 ?? e.start)]));
   return shown
     .filter((e) => e.d === d && ids.has(e.a) && !mine.has(same(e.t, e.s)))
     .sort((a, b) => (b.j ? 1 : 0) - (a.j ? 1 : 0) || a.s - b.s);

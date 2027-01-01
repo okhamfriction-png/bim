@@ -796,7 +796,7 @@ class Schedule {
     final out = <Occ>[];
     int cut(Block b, int end) {
       for (final e in events) {
-        if (e['date'] == d && e['blockId'] == b.id && e['cutEnd'] != null) {
+        if ((e['date0'] ?? e['date']) == d && e['blockId'] == b.id && e['cutEnd'] != null) {
           final c = (e['cutEnd'] as num).toInt();
           if (c < end) return c;
         }
@@ -820,6 +820,15 @@ class Schedule {
     return out..sort((a, b) => a.start.compareTo(b.start));
   }
 
+  /// L'heure des blocs de ce jour qu'il a mis un autre jour : leur place en creux.
+  List<int> partis(DateTime day) => [
+        for (final b in blocks)
+          if (b.fixed &&
+              _on(b, day) &&
+              moves.any((m) => m['key'] == '${b.id}|${ymd(day)}' && !const ['', null].contains(m['toDate']) && m['toDate'] != ymd(day)))
+            b.start
+      ];
+
   /// Les repères d'un jour (contraintes enfants) : affichés, jamais comptés.
   List<Block> hints(DateTime day) =>
       blocks.where((b) => !b.fixed && _on(b, day)).toList()
@@ -829,10 +838,19 @@ class Schedule {
   List<Map<String, dynamic>> eventsOn(DateTime day) =>
       datesOn(day).where((e) => e['retire'] != true).toList();
 
-  /// Les mêmes, avec celles qu'il a retirées.
-  List<Map<String, dynamic>> datesOn(DateTime day) => events
-      .where((e) => e['date'] == ymd(day) && e['tag'] != true && e['rappel'] != true)
-      .toList();
+  /// Les mêmes, avec celles qu'il a retirées, et celles qu'il a mises un autre jour (`date0` : d'où elles viennent),
+  /// comme retirées elles aussi.
+  List<Map<String, dynamic>> datesOn(DateTime day) {
+    final d = ymd(day);
+    return [
+      for (final e in events)
+        if (e['tag'] != true && e['rappel'] != true)
+          if (e['date'] == d)
+            e
+          else if (e['date0'] == d)
+            {...e, 'retire': true, 'start': e['start0'] ?? e['start']}
+    ];
+  }
 
   /// Les rappels d'un jour, par heure : des dates marquées `rappel`, montrées comme un repère
   /// à cocher (`done`) et non comme un créneau. Supprimé = `deleted`, sans date.

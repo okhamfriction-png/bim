@@ -189,15 +189,18 @@ List<Ligne> composerJour(
   final brut = <_Brut>[
     for (final o in agenda.occs(d))
       _Brut('b:${o.key}', agenda.labelOf(o), o.start, o.moved && o.origDate == jour ? o.block.start : o.start,
-          duree: o.end - o.start, bloc: o),
+          duree: o.end - o.start, bloc: o, venu: o.origDate != jour),
     for (final e in agenda.datesOn(d))
       _Brut('e:${e['id']}', '${e['label']}', (e['start'] as num).toInt(),
-          ((e['start0'] ?? e['start']) as num).toInt(), duree: (e['duree'] as num?)?.toInt(), date: e),
+          ((e['start0'] ?? e['start']) as num).toInt(),
+          duree: (e['duree'] as num?)?.toInt(), date: e, venu: e['date'] == jour && e['date0'] != null),
   ]..sort((a, b) => a.origine.compareTo(b.origine));
-  // Une date n'a pas de fin : elle dure jusqu'à la ligne suivante, là où l'agenda les avait mises.
+  // Une date n'a pas de fin : elle dure jusqu'à la ligne suivante, là où l'agenda les avait mises. Ce qui est parti
+  // ailleurs compte encore, ce qui vient d'un autre jour ne compte pas : les autres lignes ne changent pas de durée.
+  final bornes = [for (final x in brut) if (!x.venu) x.origine, ...agenda.partis(d)];
   int duree(_Brut x) {
     if (x.duree != null) return x.duree!;
-    final suite = [for (final y in brut) if (y.origine > x.origine) y.origine];
+    final suite = [for (final o in bornes) if (o > x.origine) o];
     return suite.isEmpty ? 60 : min(_dureeMax, suite.reduce(min) - x.origine);
   }
 
@@ -308,9 +311,10 @@ class _Brut {
   final int? duree;
   final Occ? bloc;
   final Map<String, dynamic>? date;
+  final bool venu; // il vient d'un autre jour
   bool heuresPrises = false; // une tâche a pris son « 7 h 30 … »
   bool get retiree => date?['retire'] == true;
-  _Brut(this.cle, this.nom, this.debut, this.origine, {this.duree, this.bloc, this.date});
+  _Brut(this.cle, this.nom, this.debut, this.origine, {this.duree, this.bloc, this.date, this.venu = false});
 }
 
 // ---- Les huit heures ----
@@ -485,15 +489,28 @@ Ligne aPlacer(Task t, DateTime jour) => Ligne(
     Sorte.tache, 't:${t.id}', t.title, t.heureLe(jour), t.duree ?? (t.call ? 30 : 60),
     tache: t, travail: t.travail);
 
-/// L'heure à proposer : celle qu'elle a déjà ce jour-là, sinon celle d'aujourd'hui si la place est libre, sinon
-/// la prochaine de libre.
-int heureProposee(List<Ligne> la, List<Ligne> auj, Task t, DateTime jour) {
-  int? dans(List<Ligne> l) => l.where((x) => x.cle == 't:${t.id}' && x.placee).firstOrNull?.debut;
-  final deja = dans(la), ici = dans(auj);
-  if (deja != null) return deja;
-  if (ici != null) {
-    final p = poser(la, aPlacer(t, jour), ici);
-    if (p.heure == ici && p.suite.isEmpty) return ici;
+/// Où poser une ligne dans un autre jour : à [h], son heure à elle, si la place y est ; sinon à la première heure où
+/// elle tient sans rien pousser. La journée est pleine : [h] quand même, et la suite se décale.
+int _heureVoulue(List<Ligne> la, Ligne x, int? h, DateTime jour, DateTime? now) {
+  final auj = now ?? DateTime.now();
+  bool croise(Ligne y, int n) =>
+      y.cle != x.cle && y.placee && !y.faite && y.duree > 0 && y.debut! < n + x.duree && y.fin > n;
+  if (h != null) {
+    final p = poser(la, x, h);
+    if (p.heure == h && p.suite.isEmpty && !la.any((y) => y.fixe && croise(y, h))) return h;
   }
-  return heureLibre(la, jour);
+  for (var n = ymd(jour) == ymd(auj) ? auj.hour + 1 : 9; n <= 21; n++) {
+    if (!la.any((y) => croise(y, n * 60))) return n * 60;
+  }
+  return h ?? heureLibre(la, jour, auj);
 }
+
+/// L'heure à proposer pour une tâche : celle qu'elle a déjà ce jour-là, sinon celle d'aujourd'hui si la place y est.
+int heureProposee(List<Ligne> la, List<Ligne> auj, Task t, DateTime jour, [DateTime? now]) {
+  int? dans(List<Ligne> l) => l.where((x) => x.cle == 't:${t.id}' && x.placee).firstOrNull?.debut;
+  return dans(la) ?? _heureVoulue(la, aPlacer(t, jour), dans(auj), jour, now);
+}
+
+/// La même chose pour une ligne d'agenda qui change de jour.
+int heureAilleurs(List<Ligne> la, Ligne x, DateTime jour, [DateTime? now]) =>
+    _heureVoulue(la, x, x.placee ? x.debut : (x.fiche?['start'] as num?)?.toInt(), jour, now);

@@ -30,7 +30,8 @@ class VideoLine extends StatefulWidget {
   final bool showPrio;
   final Widget? avant; // son heure, dans la journée
   final int duree; // le temps qu'elle y prend, en minutes
-  const VideoLine(this.task, {this.showPrio = false, this.avant, this.duree = 0, super.key});
+  final Widget? apres; // son calendrier, au bout de la ligne
+  const VideoLine(this.task, {this.showPrio = false, this.avant, this.duree = 0, this.apres, super.key});
   @override
   State<VideoLine> createState() => _VideoLineState();
 }
@@ -65,7 +66,7 @@ class _VideoLineState extends State<VideoLine> {
       InkWell(
         onTap: () => setState(() => open = !open),
         child: Padding(
-          padding: EdgeInsets.fromLTRB(widget.avant == null ? 8 : 0, 5, 12, 5),
+          padding: widget.avant == null ? const EdgeInsets.fromLTRB(8, 5, 12, 5) : margeJour,
           child: Row(children: [
             ?widget.avant,
             // À la place de la case : le chemin parcouru. Il avance tout seul.
@@ -107,6 +108,7 @@ class _VideoLineState extends State<VideoLine> {
               TaskBin(t)
             else if (widget.showPrio)
               Padding(padding: const EdgeInsets.only(left: 8), child: PrioChip(t.prio)),
+            ?widget.apres,
           ]),
         ),
       ),

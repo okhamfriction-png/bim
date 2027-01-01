@@ -3,7 +3,7 @@
   import Icone from './Icone.svelte';
   import Gestes from './Gestes.svelte';
   import { PRIO, prioOf, setPrio, remove, putBack } from './store.svelte.js';
-  let { t, said = null, onclose = () => {} } = $props();
+  let { t, said = null, onclose = () => {}, calendrier = true } = $props();
   function drop() {
     remove(t);
     onclose();
@@ -15,7 +15,7 @@
   {#each PRIO as name, p}
     <button class:on={prioOf(t) === p} style="--c: var(--p{p})" aria-pressed={prioOf(t) === p} onclick={() => setPrio(t, p)}>{name}</button>
   {/each}
-  <Gestes {t} {said} />
+  <Gestes {t} {said} {calendrier} />
   <button class="drop" onclick={drop} title="Retirer de Bim" aria-label="Retirer de Bim"><Icone k="delete" /></button>
 </div>
 
