@@ -4,6 +4,7 @@
 // contenu qui en parle (une story va dans « Story + prospects »), là où elle sera proposée le jour venu.
 // Sans tâche à elle (un vlog, une face cam), elle va chez YouTube, avec son icône.
 // Mêmes règles au bureau (bureau/src/lib/genres.js).
+import 'dart:ui' show VoidCallback;
 import 'file_idees.dart';
 import 'models.dart';
 import 'store.dart';
@@ -21,6 +22,28 @@ const genresIdee = <String, (String, String)>{
   'maxime': ('Maxime', 'maxime'),
   'youtube': ('YouTube', 'youtube'),
 };
+
+/// Les filtres de l'écran des idées : (nom, sujet de son icône, ses catégories). Un short en a plusieurs, qui se
+/// filtrent à leur tour.
+const formatsIdees = <String, (String, String, List<String>)>{
+  'short': ('Short', 'short', ['face', 'defi', 'impro', 'vlog', 'maxime']),
+  'story': ('Story', 'story', ['story']),
+  'micro': ('Micro-trottoir', 'micro', ['micro']),
+  'youtube': ('YouTube', 'youtube', ['youtube']),
+};
+
+/// Le filtre où se trouve une catégorie.
+String formatDe(String genre) =>
+    formatsIdees.entries.firstWhere((e) => e.value.$3.contains(genre)).key;
+
+/// Les tâches qui portent des idées, la plus importante d'abord.
+List<Task> carnetsIdees() => [
+  for (final t in store.tasks)
+    if (!t.deleted &&
+        t.meta['apercuIdees'] != true &&
+        (t.idees.isNotEmpty || (t.meta['formatIdees'] != null && (t.repeats || t.open))))
+      t,
+]..sort((a, b) => a.prio == b.prio ? a.rank.compareTo(b.rank) : a.prio.compareTo(b.prio));
 
 /// La catégorie dont parle une tâche ; null pour un montage, qui les prend toutes.
 String? genreDe(Task t) {
@@ -84,4 +107,16 @@ Task changerGenre(String texte, String genre, Task de) {
   t.meta['idees'] = [...t.idees, idee];
   store.touch(t);
   return t;
+}
+
+/// Met une idée de côté, ou la ressort des archives ; rend de quoi revenir.
+VoidCallback rangerIdee(Task t, Map<String, dynamic> i) {
+  final avant = t.ideeDe('${i['texte']}');
+  avant['etat'] == 'faite' ? t.restaurerIdee(avant['texte']) : t.archiverIdee(avant['texte']);
+  store.touch(t);
+  return () {
+    final ici = store.tasks.where((x) => x.id == t.id).firstOrNull ?? t;
+    ici.remettreIdee(avant);
+    store.touch(ici);
+  };
 }

@@ -33,7 +33,9 @@ extension IdeesTache on Task {
     return active;
   }
 
-  bool archiverIdee(String texte, String jour) {
+  /// Tournée ce `jour`-là. Sans jour, seulement mise de côté : elle ne compte pas comme faite, et décocher la
+  /// tâche ne la fait pas revenir.
+  bool archiverIdee(String texte, [String? jour]) {
     final list = idees;
     final item = list
         .where((i) => i['texte'] == texte && i['etat'] != 'faite')
@@ -41,7 +43,7 @@ extension IdeesTache on Task {
     if (item == null) return false;
     item['avantArchive'] = item['etat'];
     item['etat'] = 'faite';
-    item['realiseeLe'] = jour;
+    item[jour == null ? 'rangeeLe' : 'realiseeLe'] = jour ?? ymd(DateTime.now());
     meta['idees'] = list;
     return true;
   }
@@ -53,13 +55,20 @@ extension IdeesTache on Task {
         .firstOrNull;
     if (item == null) return;
     item['etat'] = item.remove('avantArchive') ?? 'reserve';
-    item.remove('realiseeLe');
+    item
+      ..remove('realiseeLe')
+      ..remove('rangeeLe');
     meta['idees'] = list;
   }
 
   /// Ce qui se relit dans les archives : pas une idée devenue vidéo, elle vit dans sa tâche.
   List<Map<String, dynamic>> get archivees =>
       idees.where((i) => i['etat'] == 'faite' && i['video'] == null).toList();
+
+  /// Remet une idée telle qu'elle était : c'est « Annuler ».
+  void remettreIdee(Map<String, dynamic> avant) => meta['idees'] = [
+    for (final i in idees) i['texte'] == avant['texte'] ? avant : i,
+  ];
 
   void avancerIdee(String jour, bool avant, bool fait) {
     if (!avant || fait || jour != ymd(DateTime.now())) return;

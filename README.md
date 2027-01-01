@@ -85,6 +85,14 @@ l'idée. C'est elle qui range : l'idée va dans la tâche de contenu qui en parl
 venu ; sans tâche à elle (vlog, face cam), elle va chez YouTube avec son icône. Une idée prévue un jour reste dans sa tâche. Dans les données, c'est
 `genre` sur l'idée (`meta.idees`) ; mêmes règles dans `lib/genres_idees.dart` et `bureau/src/lib/genres.js`.
 
+L'ampoule de Today ouvre toutes les idées, filtrées en haut : Tout, Short, Story, Micro-trottoir, YouTube ; Short se précise ensuite (face cam, défi, impro,
+vlog, maxime). Le bouton au bout de chaque ligne archive l'idée, ou la ressort des archives, avec « Annuler » à sa place. Mise de côté ainsi, elle porte
+`rangeeLe` et non `realiseeLe` : elle ne compte pas comme faite. Écran : `lib/carnet_idees.dart` et `bureau/src/lib/Carnet.svelte`.
+
+Une face cam a toujours la même trame, que Marouane remplit : besoin primaire, question, hook, le chat dans le four (le mystère laissé ouvert), thèse et
+antithèse en puces, sa conclusion, et du perso si besoin. Elle est gardée sur l'idée (`trame` : {case: texte}, un point par ligne) ; mêmes cases dans
+`lib/trame.dart` et `bureau/src/lib/trame.js`.
+
 ## Installer sur Android
 
 Télécharge l'APK : https://github.com/okhamfriction-png/bim/releases/latest/download/bim.apk

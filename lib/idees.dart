@@ -1,35 +1,82 @@
-import 'fiche.dart';
+import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'fiche.dart';
+import 'file_idees.dart';
+import 'genres_idees.dart';
+import 'icones.dart';
 import 'models.dart';
 import 'store.dart';
 import 'themes.dart';
-import 'file_idees.dart';
 import 'tout.dart';
-import 'genres_idees.dart';
-import 'icones.dart';
 import 'ui.dart';
-import 'package:flutter/services.dart';
+export 'carnet_idees.dart';
 export 'file_idees.dart';
 export 'genres_idees.dart';
 
+/// Dans une fiche, un message du bas de l'écran ne se verrait pas : l'idée rangée laisse sa place à « Annuler »,
+/// jusqu'au geste suivant.
+mixin RangeeIci<W extends StatefulWidget> on State<W> {
+  int? _place;
+  bool _ressortie = false;
+  VoidCallback? _revenir;
+
+  void ranger(Task t, Map<String, dynamic> i, int place) => setState(() {
+    _ressortie = i['etat'] == 'faite';
+    _revenir = rangerIdee(t, i);
+    _place = place;
+  });
+
+  void oublierRangee() => _place = null;
+
+  List<Widget> avecAnnuler(List<Widget> lignes) {
+    final place = _place;
+    if (place == null) return lignes;
+    final p = Pal.of(context);
+    return [...lignes]..insert(
+      min(place, lignes.length),
+      SizedBox(
+        height: 52,
+        child: Row(children: [
+          Icon(_ressortie ? Icons.unarchive_rounded : Icons.archive_rounded, size: 20, color: p.sub),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(_ressortie ? 'Remise dans les idées' : 'Archivée',
+                style: TextStyle(fontSize: 14, fontStyle: FontStyle.italic, color: p.sub)),
+          ),
+          TextButton(
+            onPressed: () => setState(() {
+              _revenir?.call();
+              _place = null;
+            }),
+            child: const Text('Annuler'),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Cocher une tâche de contenu : ce qu'on a tourné, pris dans ses idées ou écrit sur le moment.
 class Idees extends StatefulWidget {
-  final Task? task;
-  const Idees({super.key, this.task});
+  final Task task;
+  const Idees({super.key, required this.task});
   @override
   State<Idees> createState() => _IdeesState();
 }
 
-class _IdeesState extends State<Idees> {
+class _IdeesState extends State<Idees> with RangeeIci {
+  Task get t => widget.task;
   final jour = DateTime.now();
   // Ce qui était prévu aujourd'hui est déjà coché.
   late final videos = {
-    if (widget.task case final t? when t.faceCam)
+    if (t.faceCam)
       for (final i in t.suggestions) if (t.themesOn(jour).contains(i['texte'])) '${i['texte']}',
   };
   // Écrites ici, au moment de cocher : elles n'entrent dans la tâche qu'une fois validées.
   final neuves = <String>[];
   final champ = TextEditingController();
-  bool history = false, all = false;
+  bool all = false;
 
   @override
   void dispose() {
@@ -38,8 +85,8 @@ class _IdeesState extends State<Idees> {
   }
 
   /// Ce que dit le champ : une idée nouvelle, ou celle de la liste qui dit déjà la même chose.
-  /// Rien s'il est vide, ou si l'idée est déjà faite.
-  String? ecrite(Task t) {
+  /// Rien s'il est vide, ou si l'idée est dans les archives.
+  String? get ecrite {
     final deja = t.ideeDite(champ.text);
     if (deja != null) return deja['etat'] == 'faite' ? null : deja['texte'];
     final texte = ideePropre(champ.text);
@@ -47,8 +94,8 @@ class _IdeesState extends State<Idees> {
   }
 
   /// Une vidéo de plus dans la liste, déjà cochée ; le champ se vide pour la suivante.
-  void ajouter(Task t) {
-    final texte = ecrite(t);
+  void ajouter() {
+    final texte = ecrite;
     if (texte == null) return;
     setState(() {
       if (t.ideeDite(texte) == null && !neuves.contains(texte)) neuves.add(texte);
@@ -57,9 +104,8 @@ class _IdeesState extends State<Idees> {
     });
   }
 
-  void valider(Task t) {
-    final texte = ecrite(t);
-    final choix = {if (t.faceCam) ...videos, ?texte};
+  void valider() {
+    final choix = {if (t.faceCam) ...videos, ?ecrite};
     if (choix.isEmpty) return;
     var neuf = false;
     for (final x in choix) {
@@ -69,247 +115,138 @@ class _IdeesState extends State<Idees> {
     Navigator.pop(context, t.faceCam ? choix : choix.first);
   }
 
-  // La dernière idée rangée : l'écran y va, et elle s'éclaire un instant.
-  (String, String)? posee;
-  final la = GlobalKey();
-
-  void montrer(Task t, String texte) {
-    setState(() => posee = (t.id, texte));
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final c = la.currentContext;
-      if (c == null || !c.mounted) return;
-      Scrollable.ensureVisible(c,
-          alignment: .4, duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
-    });
-  }
-
-  Future<void> add(Task t) async {
-    final r = await sheet<(Task, String)>(context, NouvelleIdee(t));
-    if (r != null && mounted) montrer(r.$1, r.$2);
-  }
-
-  void ranger(Task t, String texte, String genre) {
-    final ou = changerGenre(texte, genre, t);
-    if (ou != t) montrer(ou, texte);
-  }
-
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: store,
-    builder: (ctx, _) {
-      final pick = widget.task;
-      final tasks = pick != null
-          ? [pick]
-          : store.tasks
-                .where(
-                  (t) =>
-                      !t.deleted &&
-                      t.meta['apercuIdees'] != true &&
-                      (t.idees.isNotEmpty ||
-                          (t.meta['formatIdees'] != null &&
-                              (t.repeats || t.open))),
-                )
-                .toList();
-      if (pick == null) {
-        tasks.sort(
-          (a, b) => a.prio == b.prio
-              ? a.rank.compareTo(b.rank)
-              : a.prio.compareTo(b.prio),
-        );
-      }
-      final tete = Row(
-        children: [
-          pick != null
-              ? TypeDot.of(pick, size: 32)
-              : const Icon(Icons.lightbulb_rounded, color: Color(0xFFE9A217), size: 28),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              pick?.title ?? 'Idées',
-              style: Theme.of(ctx).textTheme.titleLarge,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Fermer',
-            onPressed: () => Navigator.pop(ctx),
-            icon: const Icon(Icons.close),
-          ),
-        ],
-      );
-      if (pick != null) {
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    builder: (context, _) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
           children: [
-            tete,
-            const SizedBox(height: 8),
-            nouvelle(pick),
-            const SizedBox(height: 4),
-            Flexible(child: SingleChildScrollView(child: group(ctx, pick))),
-            const SizedBox(height: 8),
-            pied(pick),
+            TypeDot.of(t, size: 32),
+            const SizedBox(width: 10),
+            Expanded(child: Text(t.title, style: Theme.of(context).textTheme.titleLarge)),
+            IconButton(
+              tooltip: 'Fermer',
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.close),
+            ),
           ],
-        );
-      }
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          tete,
-          SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(value: false, label: Text('Idées')),
-              ButtonSegment(value: true, label: Text('Archives')),
-            ],
-            selected: {history},
-            onSelectionChanged: (v) => setState(() => history = v.first),
-          ),
-          if (history &&
-              !tasks.any((t) => t.archivees.isNotEmpty))
-            const Text('Aucune idée archivée.'),
-          for (final t in tasks) group(ctx, t),
-        ],
-      );
-    },
-  );
-
-  /// Ce qu'on a tourné n'était pas dans la liste : on l'écrit, et on valide.
-  Widget nouvelle(Task t) => TextField(
-    controller: champ,
-    minLines: 1,
-    maxLines: 3,
-    keyboardType: TextInputType.text,
-    textInputAction: TextInputAction.done,
-    textCapitalization: TextCapitalization.sentences,
-    onChanged: (_) => setState(() {}),
-    onSubmitted: (_) => t.faceCam ? ajouter(t) : valider(t),
-    decoration: InputDecoration(
-      hintText: 'Idée nouvelle',
-      errorText: t.ideeDite(champ.text)?['etat'] == 'faite' ? 'Cette idée est déjà faite' : null,
-      prefixIcon: const Icon(Icons.lightbulb_rounded, color: Color(0xFFE9A217), size: 22),
-      suffixIcon: t.faceCam && ecrite(t) != null
-          ? IconButton(
-              tooltip: 'Ajouter une autre vidéo',
-              onPressed: () => ajouter(t),
-              icon: const Icon(Icons.add_circle_rounded),
-            )
-          : null,
+        ),
+        const SizedBox(height: 8),
+        nouvelle(),
+        const SizedBox(height: 4),
+        Flexible(child: SingleChildScrollView(child: liste(context))),
+        const SizedBox(height: 8),
+        pied(),
+      ],
     ),
   );
 
-  Widget pied(Task t) {
-    final texte = ecrite(t);
+  /// Ce qu'on a tourné n'était pas dans la liste : on l'écrit, et on valide.
+  Widget nouvelle() {
+    final deja = t.ideeDite(champ.text);
+    return TextField(
+      controller: champ,
+      minLines: 1,
+      maxLines: 3,
+      keyboardType: TextInputType.text,
+      textInputAction: TextInputAction.done,
+      textCapitalization: TextCapitalization.sentences,
+      onChanged: (_) => setState(() {}),
+      onSubmitted: (_) => t.faceCam ? ajouter() : valider(),
+      decoration: InputDecoration(
+        hintText: 'Idée nouvelle',
+        errorText: deja?['etat'] != 'faite'
+            ? null
+            : deja?['realiseeLe'] == null
+            ? 'Cette idée est dans tes archives'
+            : 'Cette idée est déjà faite',
+        prefixIcon: const Icon(Icons.lightbulb_rounded, color: Color(0xFFE9A217), size: 22),
+        suffixIcon: t.faceCam && ecrite != null
+            ? IconButton(
+                tooltip: 'Ajouter une autre vidéo',
+                onPressed: ajouter,
+                icon: const Icon(Icons.add_circle_rounded),
+              )
+            : null,
+      ),
+    );
+  }
+
+  Widget pied() {
     if (t.faceCam) {
-      final n = {...videos, ?texte}.length;
+      final n = {...videos, ?ecrite}.length;
       return FilledButton(
-        onPressed: n == 0 ? null : () => valider(t),
+        onPressed: n == 0 ? null : valider,
         child: Text('Enregistrer · $n pt${n > 1 ? "s" : ""}'),
       );
     }
-    return texte != null
-        ? FilledButton(onPressed: () => valider(t), child: const Text('Enregistrer'))
+    return ecrite != null
+        ? FilledButton(onPressed: valider, child: const Text('Enregistrer'))
         : TextButton(
             onPressed: () => Navigator.pop(context, ''),
             child: const Text('Terminer sans archiver'),
           );
   }
 
-  Widget group(BuildContext ctx, Task t) {
-    final pick = widget.task != null;
+  Widget liste(BuildContext context) {
     final items = [
-      if (pick) for (final x in neuves) {'texte': x},
-      ...history
-          ? t.archivees
-          : (pick ? t.suggestionsLe(jour) : t.suggestions).where((i) => !neuves.contains(i['texte'])),
+      for (final x in neuves) {'texte': x},
+      ...t.suggestionsLe(jour).where((i) => !neuves.contains(i['texte'])),
     ];
-    if (history && items.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!pick)
-          Padding(
-            padding: const EdgeInsets.only(top: 18),
-            child: Row(children: [
-              TypeDot.of(t, size: 26),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  '${t.title} · ${items.length}',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ),
-            ]),
-          ),
-        for (final i in items.take(
-          pick && !t.faceCam && !all ? 3 : items.length,
-        ))
-          if (pick && t.faceCam)
-            CheckboxListTile(
-              key: ValueKey(i['texte']),
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: SujetIdee(i, t),
-              subtitle: sousIdee(ctx, i),
-              value: videos.contains(i['texte']),
-              onChanged: (v) => setState(() {
-                if (v == true) {
-                  videos.add(i['texte']);
-                } else {
-                  videos.remove(i['texte']);
-                }
-              }),
-            )
-          else
-            Eclair(
-              key: posee == (t.id, '${i['texte']}') ? la : ValueKey((t.id, i['texte'])),
-              actif: posee == (t.id, '${i['texte']}'),
-              child: ExpansionTile(
-                initiallyExpanded: pick && t.themesOn(jour).contains(i['texte']),
-                tilePadding: EdgeInsets.zero,
-                title: SujetIdee(i, t),
-                subtitle: sousIdee(ctx, i),
-                children: [
-                  Fiche(t, idea:i),
-                  if (!history && !pick)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(0, 4, 0, 14),
-                      child: GenresIdee(genreIdee(i, t), (g) => ranger(t, i['texte'], g)),
-                    ),
-                  if (history)
-                    TextButton(
-                      onPressed: () {
-                        t.restaurerIdee(i['texte']);
-                        store.touch(t);
-                      },
-                      child: const Text('Remettre dans les idées'),
-                    )
-                  else if (pick)
-                    FilledButton(
-                      onPressed: () => Navigator.pop(ctx, i['texte']),
-                      child: const Text('J’ai réalisé cette idée'),
-                    ),
-                ],
-              ),
-            ),
-        if (pick && !t.faceCam && items.length > 3)
+        ...avecAnnuler([
+          for (final (n, i) in items.take(t.faceCam || all ? items.length : 3).indexed)
+            t.faceCam ? aCocher(context, i, n) : aOuvrir(context, i, n),
+        ]),
+        if (!t.faceCam && items.length > 3)
           TextButton(
-            onPressed: () => setState(() => all = !all),
-            child: Text(
-              all
-                  ? 'Voir les trois premières'
-                  : 'Toutes les idées (${items.length})',
-            ),
-          ),
-        if (!history && !pick)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: () => add(t),
-              child: const Text('＋ Ajouter une idée'),
-            ),
+            onPressed: () => setState(() {
+              all = !all;
+              oublierRangee();
+            }),
+            child: Text(all ? 'Voir les trois premières' : 'Toutes les idées (${items.length})'),
           ),
       ],
     );
   }
+
+  Widget aCocher(BuildContext context, Map<String, dynamic> i, int n) => CheckboxListTile(
+    key: ValueKey(i['texte']),
+    contentPadding: EdgeInsets.zero,
+    controlAffinity: ListTileControlAffinity.leading,
+    title: SujetIdee(i, t),
+    subtitle: sousIdee(context, i, t),
+    value: videos.contains(i['texte']),
+    // Écrite à l'instant, elle n'est pas encore dans la liste : la décocher suffit.
+    secondary: neuves.contains(i['texte'])
+        ? null
+        : BoutonRanger(() {
+            videos.remove(i['texte']);
+            ranger(t, i, n);
+          }),
+    onChanged: (v) => setState(() => v == true ? videos.add(i['texte']) : videos.remove(i['texte'])),
+  );
+
+  Widget aOuvrir(BuildContext context, Map<String, dynamic> i, int n) => ExpansionTile(
+    key: ValueKey(i['texte']),
+    initiallyExpanded: t.themesOn(jour).contains(i['texte']),
+    tilePadding: EdgeInsets.zero,
+    title: SujetIdee(i, t),
+    subtitle: sousIdee(context, i, t),
+    trailing: BoutonRanger(() => ranger(t, i, n)),
+    children: [
+      Fiche(t, idea: i),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, i['texte']),
+        child: const Text('J’ai réalisé cette idée'),
+      ),
+    ],
+  );
 }
 
 /// Le sujet d'une idée, avec l'icône de sa catégorie quand la tâche ne la dit pas déjà.
@@ -413,111 +350,4 @@ class GenresIdee extends StatelessWidget {
       );
     },
   );
-}
-
-/// Une idée de vidéo : ce qu'elle est, et sa catégorie, qui la range au bon endroit.
-class NouvelleIdee extends StatefulWidget {
-  final Task de;
-  const NouvelleIdee(this.de, {super.key});
-  @override
-  State<NouvelleIdee> createState() => _NouvelleIdeeState();
-}
-
-class _NouvelleIdeeState extends State<NouvelleIdee> {
-  final champ = TextEditingController(), focus = FocusNode();
-  // « YouTube » les prend toutes : là, c'est à lui de dire laquelle.
-  late String? genre = switch (genreDe(widget.de)) { 'youtube' => null, final g => g };
-  String? erreur;
-  bool manque = false;
-
-  @override
-  void dispose() {
-    champ.dispose();
-    focus.dispose();
-    super.dispose();
-  }
-
-  void ajouter() {
-    final texte = ideePropre(champ.text), g = genre;
-    if (texte.isEmpty || g == null) {
-      HapticFeedback.heavyImpact();
-      setState(() {
-        erreur = texte.isEmpty ? 'Écris ton idée' : null;
-        manque = g == null;
-      });
-      focus.requestFocus();
-      return;
-    }
-    final t = noterIdee(texte, g, widget.de);
-    if (t == null) {
-      setState(() => erreur = 'Déjà dans tes idées');
-      focus.requestFocus();
-      return;
-    }
-    HapticFeedback.mediumImpact();
-    Navigator.pop(context, (t, texte));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Pal.of(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            const Icon(Icons.lightbulb_rounded, color: Color(0xFFE9A217), size: 26),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'Idée de vidéo',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: p.ink),
-              ),
-            ),
-            IconButton(
-              tooltip: 'Fermer',
-              onPressed: () => Navigator.pop(context),
-              icon: const Icon(Icons.close),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        TextField(
-          controller: champ,
-          focusNode: focus,
-          autofocus: true,
-          minLines: 1,
-          maxLines: 3,
-          keyboardType: TextInputType.text,
-          textInputAction: TextInputAction.done,
-          textCapitalization: TextCapitalization.sentences,
-          onChanged: (_) {
-            if (erreur != null) setState(() => erreur = null);
-          },
-          // La touche « OK » garde le clavier tant qu'il manque quelque chose.
-          onEditingComplete: ajouter,
-          decoration: InputDecoration(hintText: 'Écris ton idée ici', errorText: erreur),
-        ),
-        const SizedBox(height: 12),
-        GenresIdee(
-          genre,
-          (g) => setState(() {
-            genre = g;
-            manque = false;
-          }),
-        ),
-        if (manque)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              'Choisis sa catégorie',
-              style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.error),
-            ),
-          ),
-        const SizedBox(height: 12),
-        FilledButton(onPressed: ajouter, child: const Text('Ajouter')),
-      ],
-    );
-  }
 }

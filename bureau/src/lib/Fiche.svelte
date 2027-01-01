@@ -3,10 +3,14 @@
   // consignes du format sont là, repliés. Même fiche que lib/fiche.dart.
   import Icone from './Icone.svelte';
   import Pastille from './Pastille.svelte';
-  import { iconeIdee } from './genres.js';
-  import { instructions, ideaTitle, ideaLine } from './idees.js';
+  import Ranger from './Ranger.svelte';
+  import Trame from './Trame.svelte';
+  import { iconeIdee, rangerIdee } from './genres.js';
+  import { instructions, ideaTitle } from './idees.js';
   import { suggestionsOn } from './themes.js';
-  let { task, idea = null } = $props();
+  import { aTrame, sousIdee } from './trame.js';
+  // `ecrire` : sa trame s'ouvre tout de suite, prête à remplir.
+  let { task, idea = null, ecrire = false, said = () => {} } = $props();
   const items = $derived(idea ? [idea] : suggestionsOn(task, new Date()));
   const format = $derived(task.meta?.formatIdees);
   const note = $derived(instructions(task));
@@ -31,11 +35,14 @@
 {#snippet plan(i)}
   {#if format==='jeu'}<strong><Icone k="theatre" /> À jouer</strong>{/if}
   {#if i.texte!==ideaTitle(i)}{@render list(steps(i))}{/if}
+  {#if aTrame(i, task)}<Trame t={task} {i} {ecrire} />{/if}
   {#if format==='jeu'||format==='micro'}<strong><Icone k="video" /> Avant de filmer, demande l’accord pour la prise de vue et la diffusion.</strong>{/if}
 {/snippet}
 {#snippet ligne(i)}
   {@const k = iconeIdee(i, task)}
-  <details><summary>{#if k}<Pastille {k} size={22} /> {/if}{ideaTitle(i)}{#if ideaLine(i)}<small>{ideaLine(i)}</small>{/if}</summary>{@render plan(i)}</details>
+  {@const sous = sousIdee(i, task)}
+  <details class="idee"><summary><span>{#if k}<Pastille {k} size={22} /> {/if}{ideaTitle(i)}{#if sous}<small>{sous}</small>{/if}</span>
+    <Ranger onclick={() => said('Idée archivée', rangerIdee(task, i))} /></summary>{@render plan(i)}</details>
 {/snippet}
 {#if idea}
   {@render plan(idea)}
@@ -66,5 +73,8 @@
  details{border-top:1px solid var(--line)}
  details:first-child{border:0}
  summary :global(.dot){margin-right:6px;vertical-align:middle}
+ .idee summary{display:flex;align-items:center;gap:8px;padding:5px 0}
+ .idee summary::-webkit-details-marker{display:none}
+ .idee summary span{flex:1;min-width:0}
  summary{font-size:14px;cursor:pointer;font-weight:600;line-height:1.4;padding:11px 0}
 </style>

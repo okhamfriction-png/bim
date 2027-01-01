@@ -10,7 +10,8 @@
   import { app, planThemes, leftToday, dueOn, ymd, hm } from './store.svelte.js';
   import { aPlacer, heureProposee, heuresPrises, poser } from './heures.js';
   import { journee, prevoirA } from './journee.js';
-  import { faceCam, cleanIdea, sameIdea, ideaTitle, ideaLine } from './idees.js';
+  import { faceCam, cleanIdea, sameIdea, ideaTitle } from './idees.js';
+  import { sousIdee } from './trame.js';
   import { themeChoices, themesSet, themeDay, themesAreIdeas, themePlanned, ideaOf } from './themes.js';
   let { t, day, close, fait = null, quitte = false } = $props();
   const long = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -75,7 +76,7 @@
     <input aria-label="Thème" bind:this={field} bind:value={line} placeholder="Thème" autocapitalize="sentences" />
     {#if several && written}<button title="Ajouter un autre thème" aria-label="Ajouter un autre thème"><Icone k="add" /></button>{/if}
   </form>
-  {#if known}<p class="known">Cette idée est déjà faite</p>{/if}
+  {#if known}<p class="known">{twin.realiseeLe ? 'Cette idée est déjà faite' : 'Cette idée est dans tes archives'}</p>{/if}
   <ul>
     {#each choices as i (i.texte)}
       {@const on = chosen.includes(i.texte)}
@@ -83,7 +84,7 @@
       <li>
         <button class="idea" class:on class:square={several} aria-pressed={on} onclick={() => pick(i.texte)}>
           <i class="mark" aria-hidden="true"></i>
-          <span>{ideaTitle(i)}{#if ideaLine(i)}<small>{ideaLine(i)}</small>{/if}</span>
+          <span>{ideaTitle(i)}{#if sousIdee(i, t, { avecJour: false })}<small>{sousIdee(i, t, { avecJour: false })}</small>{/if}</span>
           {#if other}<em>{cap(short.format(other))}</em>{/if}
         </button>
       </li>

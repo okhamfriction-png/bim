@@ -5,7 +5,7 @@
 import { app, touch, repeats, isOpen, catOf } from './store.svelte.js';
 import { lookOf } from './types.js';
 import { videoOf } from './video.js';
-import { ideas, appendIdea, sameIdea, cleanIdea } from './idees.js';
+import { ideas, appendIdea, sameIdea, cleanIdea, archiveIdea, restoreIdea, putBackIdea } from './idees.js';
 import { themesOn, themeDay, ideaOf } from './themes.js';
 
 /** [nom, sujet de son icône], dans l'ordre où elles se proposent. */
@@ -13,6 +13,18 @@ export const GENRES_IDEE = {
   vlog: ['Vlog', 'vlog'], defi: ['Défi', 'defi'], face: ['Face cam', 'face'], story: ['Story', 'story'],
   micro: ['Micro', 'micro'], impro: ['Impro', 'theatre'], maxime: ['Maxime', 'maxime'], youtube: ['YouTube', 'youtube'],
 };
+/** Les filtres de l'écran des idées : [nom, sujet de son icône, ses catégories]. Un short en a plusieurs, qui se filtrent
+ *  à leur tour. */
+export const FORMATS_IDEES = {
+  short: ['Short', 'short', ['face', 'defi', 'impro', 'vlog', 'maxime']], story: ['Story', 'story', ['story']],
+  micro: ['Micro-trottoir', 'micro', ['micro']], youtube: ['YouTube', 'youtube', ['youtube']],
+};
+/** Le filtre où se trouve une catégorie. */
+export const formatDe = (genre) => Object.keys(FORMATS_IDEES).find((f) => FORMATS_IDEES[f][2].includes(genre));
+/** Les tâches qui portent des idées, la plus importante d'abord. */
+export const carnetsIdees = () => app.doc.tasks
+  .filter((t) => !t.deleted && !t.meta?.apercuIdees && (ideas(t).length || (t.meta?.formatIdees && (repeats(t) || t.status === 'todo'))))
+  .sort((a, b) => a.priority - b.priority || a.rank - b.rank);
 /** La catégorie dont parle une tâche ; null pour un montage, qui les prend toutes. */
 export function genreDe(t) {
   const k = lookOf(t);
@@ -53,4 +65,16 @@ export function changerGenre(texte, genre, de) {
   t.meta = { ...t.meta, idees: [...ideas(t), idee] };
   touch(t);
   return t;
+}
+
+/** Met une idée de côté, ou la ressort des archives ; rend de quoi revenir. */
+export function rangerIdee(t, i) {
+  const before = { ...ideaOf(t, i.texte) };
+  if (before.etat === 'faite') restoreIdea(t, before.texte); else archiveIdea(t, before.texte);
+  touch(t);
+  return () => {
+    const here = app.doc.tasks.find((x) => x.id === t.id) ?? t;
+    putBackIdea(here, before);
+    touch(here);
+  };
 }

@@ -3,6 +3,7 @@
   import Icone from './Icone.svelte';
   import Pastille from './Pastille.svelte';
   import Fiche from './Fiche.svelte';
+  import Carnet from './Carnet.svelte';
   import Idees from './Idees.svelte';
   import Avenir from './Avenir.svelte';
   import Journee from './Journee.svelte';
@@ -266,7 +267,7 @@
           {#if repeats(t) && !fini}
             <button class="topic" onclick={() => (theming = t.id)}><Icone k="lightbulb" c="#e9a217" /> {themeSay(t, now) || 'Choisir le thème'}</button>
           {/if}
-          {#if t.meta?.formatIdees && !fini}<Fiche task={t}/>{/if}
+          {#if t.meta?.formatIdees && !fini}<Fiche task={t} {said}/>{/if}
           <!-- Son icône dit déjà ce qu'elle est : pas de redite, seulement son rythme. -->
           {#if repeats(t)}<div class="chips"><span class="chip"><Icone k="autorenew" /> {cap(repeatLabel(t))}</span></div>{/if}
           <!-- Sa priorité, et ce qu'on en fait : Today, un autre jour, la modifier. -->
@@ -356,7 +357,7 @@
   <Sante7 />
 </div>
 
-{#if library}<Idees close={()=>library=false}/>{/if}
+{#if library}<Carnet close={()=>library=false}/>{/if}
 {#if theming}
   {@const target = app.doc.tasks.find(t=>t.id===theming && !t.deleted)}
   {#if target}<Theme t={target} day={now} close={()=>theming=null}/>{/if}

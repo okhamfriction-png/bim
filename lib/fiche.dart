@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'avenir.dart' show shortDay;
 import 'file_idees.dart';
+import 'genres_idees.dart';
 import 'idees.dart' show SujetIdee;
 import 'models.dart';
 import 'themes.dart';
+import 'trame.dart';
+import 'ui.dart';
 
 List<String> puces(String texte) => texte
     .split(RegExp(r'\n|(?<=[.!?])\s+(?!»)'))
@@ -32,9 +37,24 @@ List<String> etapesIdee(Map<String, dynamic> idee, String? format) {
   );
 }
 
-/// La ligne grise sous le sujet d'une idée ; null si l'idée tient dans son sujet.
-Widget? sousIdee(BuildContext context, Map<String, dynamic> idee) {
-  final ligne = ligneIdee(idee);
+/// Où en est une idée : tournée tel jour, prévue tel jour, sa trame. Vide le plus souvent.
+String etatIdee(Map<String, dynamic> i, Task t, {bool avecJour = true}) {
+  if (i['etat'] == 'faite') {
+    final j = i['realiseeLe'];
+    return j == null ? '' : 'Faite le ${shortDay(dateOf(j)).toLowerCase()}';
+  }
+  final jour = avecJour ? t.themePrevu('${i['texte']}') : null;
+  return [
+    if (jour != null)
+      ymd(jour) == ymd(DateTime.now()) ? 'Prévue aujourd’hui' : 'Prévue ${shortDay(jour).toLowerCase()}',
+    if (aTrame(i, t) && trameDite(i).isNotEmpty) trameDite(i),
+  ].join(' · ');
+}
+
+/// La ligne grise sous le sujet d'une idée : où elle en est, sinon la suite de son texte ; null si l'idée
+/// tient dans son sujet.
+Widget? sousIdee(BuildContext context, Map<String, dynamic> idee, Task tache, {bool avecJour = true}) {
+  final etat = etatIdee(idee, tache, avecJour: avecJour), ligne = etat.isEmpty ? ligneIdee(idee) : etat;
   return ligne.isEmpty
       ? null
       : Text(
@@ -46,6 +66,24 @@ Widget? sousIdee(BuildContext context, Map<String, dynamic> idee) {
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         );
+}
+
+/// Au bout d'une idée : l'archiver, ou la ressortir des archives.
+class BoutonRanger extends StatelessWidget {
+  final bool archivee;
+  final VoidCallback onTap;
+  const BoutonRanger(this.onTap, {this.archivee = false, super.key});
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: archivee ? 'Remettre dans les idées' : 'Archiver',
+    onPressed: () {
+      HapticFeedback.mediumImpact();
+      onTap();
+    },
+    icon: Icon(archivee ? Icons.unarchive_rounded : Icons.archive_rounded, size: 21, color: Pal.of(context).sub),
+    padding: EdgeInsets.zero,
+    constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
+  );
 }
 
 /// Une tâche de contenu dépliée : ses idées, un sujet et une ligne chacune. Le détail d'une idée et
@@ -75,7 +113,7 @@ class Fiche extends StatelessWidget {
         ),
     ],
   );
-  Widget plan(Map<String, dynamic> i) => Column(
+  Widget plan(BuildContext context, Map<String, dynamic> i) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       if (task.meta['formatIdees'] == 'jeu')
@@ -85,6 +123,7 @@ class Fiche extends StatelessWidget {
         ),
       if (i['texte'] != sujet(i))
         liste(etapesIdee(i, task.meta['formatIdees'])),
+      if (aTrame(i, task)) Padding(padding: const EdgeInsets.only(top: 6), child: TrameLue(task, i)),
       if (task.meta['formatIdees'] == 'jeu' ||
           task.meta['formatIdees'] == 'micro')
         const Text(
@@ -98,8 +137,10 @@ class Fiche extends StatelessWidget {
     tilePadding: EdgeInsets.zero,
     dense: true,
     title: SujetIdee(i, task, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
-    subtitle: sousIdee(context, i),
-    children: [plan(i)],
+    subtitle: sousIdee(context, i, task),
+    trailing: BoutonRanger(() =>
+        sayUndo(ScaffoldMessenger.of(context), 'Idée archivée', rangerIdee(task, i))),
+    children: [plan(context, i)],
   );
   Widget volet(IconData icon, String title, List<Widget> children, {bool open = false}) =>
       ExpansionTile(
@@ -119,7 +160,7 @@ class Fiche extends StatelessWidget {
       );
   @override
   Widget build(BuildContext context) {
-    if (idea != null) return plan(idea!);
+    if (idea != null) return plan(context, idea!);
     final items = task.suggestionsLe(DateTime.now());
     final format = task.meta['formatIdees'];
     final note = task.consignes;

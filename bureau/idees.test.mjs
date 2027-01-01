@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { archiveVideos, advance, appendIdea, archiveIdea, restoreIdea, suggestions, instructions, ideas, writtenIdea, sameIdea, ideaTitle, ideaLine, dailyTitle } from './src/lib/idees.js';
+import { putBackIdea, archivedIdeas, archiveVideos, advance, appendIdea, archiveIdea, restoreIdea, suggestions, instructions, ideas, writtenIdea, sameIdea, ideaTitle, ideaLine, dailyTitle } from './src/lib/idees.js';
 const day='2026-12-24';
 test('ordre priorité, effort, et stabilité des données',()=>{
  const t={meta:{idees:[{texte:'C',priorite:2},{texte:'B',priorite:0,effort:3},{texte:'A',priorite:0,effort:1},{texte:'D',priorite:3}]}};
@@ -72,4 +72,20 @@ test('le titre YouTube suit l’étape de Publier, sinon le jour',()=>{
  assert.equal(dailyTitle(t,samedi,[video('youtube',0,{deleted:true})]),'YouTube · monter');
  assert.equal(dailyTitle(t,samedi,[video('youtube',0),video('youtube',1,{priority:0})]),'YouTube · filmer');
  assert.equal(dailyTitle({title:'Défi impro'},samedi,[video('youtube',0)]),'Défi impro');
+});
+test('mise de côté : ni faite, ni comptée, et décocher la tâche ne la fait pas revenir',()=>{
+ const t={meta:{}};
+ appendIdea(t,'A');appendIdea(t,'B');
+ t.meta.idees[1].trame={these:'Un point'};
+ const avant={...ideas(t)[1]};
+ assert.ok(archiveIdea(t,'B'));
+ assert.equal(ideas(t)[1].realiseeLe,undefined);
+ assert.match(ideas(t)[1].rangeeLe,/^\d{4}-\d\d-\d\d$/);
+ advance(t,ideas(t)[1].rangeeLe,true,false);
+ assert.deepEqual(archivedIdeas(t).map(i=>i.texte),['B']);
+ assert.equal(writtenIdea(t,'b'),null);
+ putBackIdea(t,avant);
+ assert.deepEqual(ideas(t)[1],avant);
+ archiveIdea(t,'B');restoreIdea(t,'B');
+ assert.deepEqual(ideas(t)[1],avant);
 });

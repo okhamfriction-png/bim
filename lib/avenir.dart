@@ -441,7 +441,11 @@ class _ThemeSheetState extends State<ThemeSheet> {
       onSubmitted: (_) => plusieurs ? ajouter() : (ecrit.isEmpty || widget.avecHeure ? null : choisir([ecrit])),
       decoration: InputDecoration(
         hintText: 'Thème',
-        errorText: dejaFaite ? 'Cette idée est déjà faite' : null,
+        errorText: !dejaFaite
+            ? null
+            : t.ideeDite(champ.text)?['realiseeLe'] == null
+            ? 'Cette idée est dans tes archives'
+            : 'Cette idée est déjà faite',
         prefixIcon: const Icon(Icons.lightbulb_rounded, color: _ampoule, size: 22),
         suffixIcon: plusieurs && ecrit.isNotEmpty
             ? IconButton(
@@ -522,7 +526,7 @@ class _ThemeSheetState extends State<ThemeSheet> {
       selected: on,
       title: Text(sujet(i),
           style: TextStyle(fontSize: 14.5, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: p.ink)),
-      subtitle: sousIdee(context, i),
+      subtitle: sousIdee(context, i, t, avecJour: false),
       leading: Icon(
           on
               ? (plusieurs ? Icons.check_box_rounded : Icons.radio_button_checked_rounded)

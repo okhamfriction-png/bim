@@ -48,16 +48,23 @@ export function archiveVideos(t, texts, day) {
   for (const x of choices) archiveIdea(t,x,day);
   return true;
 }
-export function archiveIdea(t, text, day) {
+/** Tournée ce `day`-là. Sans jour, seulement mise de côté : elle ne compte pas comme faite, et décocher la tâche ne
+    la fait pas revenir. */
+export function archiveIdea(t, text, day = null) {
   if (!text || !suggestions(t).some(i=>i.texte===text)) return false;
+  const n = new Date(), today = [n.getFullYear(), n.getMonth()+1, n.getDate()].map(x=>String(x).padStart(2,'0')).join('-');
   t.meta = {...t.meta, idees:ideas(t).map(i => i.texte === text
-    ? {...i, etat:'faite', avantArchive:i.etat, realiseeLe:day} : i)};
+    ? {...i, etat:'faite', avantArchive:i.etat, ...(day ? {realiseeLe:day} : {rangeeLe:today})} : i)};
   return true;
+}
+/** Remet une idée telle qu'elle était : c'est « Annuler ». */
+export function putBackIdea(t, before) {
+  t.meta = {...t.meta, idees:ideas(t).map(i => i.texte === before.texte ? before : i)};
 }
 export function restoreIdea(t, text) {
   t.meta = {...t.meta, idees:ideas(t).map(i=>{
     if (i.texte!==text || i.etat!=='faite') return i;
-    const {realiseeLe, avantArchive, ...rest} = i;
+    const {realiseeLe, rangeeLe, avantArchive, ...rest} = i;
     return {...rest, etat:avantArchive ?? 'reserve'};
   })};
 }

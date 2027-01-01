@@ -3,6 +3,7 @@ import 'package:bim/models.dart';
 import 'package:bim/store.dart';
 import 'package:bim/themes.dart';
 import 'package:bim/tout.dart';
+import 'package:bim/trame.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -50,7 +51,7 @@ void main() {
     store.add(t);
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: SingleChildScrollView(child: Idees())),
+        home: Scaffold(body: SingleChildScrollView(child: CarnetIdees())),
       ),
     );
     await tester.pumpAndSettle();
@@ -284,17 +285,18 @@ void main() {
     addTearDown(tester.view.reset);
     final (yt, defi, story) = semaine();
     await tester.pumpWidget(
-      MaterialApp(home: Scaffold(body: SingleChildScrollView(child: Idees()))),
+      MaterialApp(home: Scaffold(body: SingleChildScrollView(child: CarnetIdees()))),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('＋ Ajouter une idée').first);
+    await tester.tap(find.byTooltip('Ajouter une idée'));
     // Le clavier prend la moitié de l'écran : tout doit rester visible au-dessus.
     tester.view.viewInsets = const FakeViewPadding(bottom: 596 * 3);
     await tester.pumpAndSettle();
     expect(find.text('Idée de vidéo'), findsOneWidget);
     expect(tester.getBottomLeft(find.text('Ajouter')).dy, lessThan(914 - 596));
+    Finder sorte(String nom) => find.descendant(of: find.byType(GenresIdee), matching: find.text(nom));
     for (final (nom, _) in genresIdee.values) {
-      expect(find.text(nom), findsOneWidget);
+      expect(sorte(nom), findsOneWidget);
     }
     // Rien d'écrit, rien de choisi : la fiche dit quoi faire.
     await tester.tap(find.text('Ajouter'));
@@ -305,7 +307,7 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(find.text('Choisis sa catégorie'), findsOneWidget);
-    await tester.tap(find.text('Défi'));
+    await tester.tap(sorte('Défi'));
     await tester.pumpAndSettle();
     expect(find.text('Choisis sa catégorie'), findsNothing);
     await tester.ensureVisible(find.text('Ajouter'));
@@ -315,24 +317,173 @@ void main() {
     expect(find.text('Idée de vidéo'), findsNothing);
     expect(defi.idees.single['texte'], 'Un café offert');
     expect(yt.idees.length, 1);
-    expect(find.text('🎯 Défi social · Vlog · 1'), findsOneWidget);
+    expect(find.text('Idées 2'), findsOneWidget);
     // Ouverte, elle change de catégorie d'un appui.
     await tester.tap(find.text('Un café offert'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Story'));
+    await tester.tap(sorte('Story'));
     await tester.pumpAndSettle();
     expect(story.idees.single['texte'], 'Un café offert');
     expect(defi.idees, isEmpty);
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('dans le groupe d’une catégorie, elle est déjà choisie', (tester) async {
+  testWidgets('ajoutée depuis le filtre d’une catégorie, elle est déjà choisie', (tester) async {
     final (_, _, story) = semaine();
     await tester.pumpWidget(
-      MaterialApp(home: Scaffold(body: SingleChildScrollView(child: NouvelleIdee(story)))),
+      MaterialApp(home: Scaffold(body: SingleChildScrollView(child: NouvelleIdee(story, genre: 'story')))),
     );
     await tester.enterText(find.byType(TextField), 'les coulisses');
     expect(tester.widget<GenresIdee>(find.byType(GenresIdee)).genre, 'story');
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  test('mise de côté : ni faite, ni comptée, et décocher la tâche ne la fait pas revenir', () {
+    final t = example(), jour = DateTime.now();
+    t.meta['idees'][1]['trame'] = {'these': 'Un point'};
+    t.prevoir(jour, ['B']);
+    expect(t.themesOn(jour), ['B']);
+    store.tasks.clear();
+    store.add(t);
+    final revenir = rangerIdee(t, t.ideeDe('B'));
+    final b = t.ideeDe('B');
+    expect((b['etat'], b['realiseeLe'], b['rangeeLe']), ('faite', null, ymd(jour)));
+    expect(t.themesOn(jour), isEmpty);
+    expect(store.isDone(t), isFalse);
+    t.avancerIdee(ymd(jour), true, false);
+    expect(t.archivees.map((i) => i['texte']), ['B']);
+    revenir();
+    expect(t.ideeDe('B'), {'texte': 'B', 'etat': 'reserve', 'trame': {'these': 'Un point'}});
+    expect(t.themesOn(jour), ['B']);
+    // Faite, elle ressort des archives ; « Annuler » lui rend son jour.
+    t.archiverIdee('B', '2026-12-28');
+    final refaire = rangerIdee(t, t.ideeDe('B'));
+    expect(t.ideeDe('B')['etat'], 'reserve');
+    refaire();
+    expect(t.ideeDe('B')['realiseeLe'], '2026-12-28');
+  });
+
+  testWidgets('les filtres : le format, puis la sorte de short, puis les archives', (tester) async {
+    tester.view.physicalSize = const Size(411 * 3, 914 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final (_, defi, story) = semaine();
+    final face = sortie('📱 Face cam libre', 'face', rank: 9)..meta['compte'] = 'vidéos';
+    store.add(face);
+    defi.ajouterIdee('Un défi');
+    story.ajouterIdee('Une story');
+    face.ajouterIdee('Une face cam');
+    await tester.pumpWidget(
+      MaterialApp(home: Scaffold(body: SingleChildScrollView(child: CarnetIdees()))),
+    );
+    await tester.pumpAndSettle();
+    void vues(List<String> l) {
+      for (final x in ['Une trame', 'Un défi', 'Une story', 'Une face cam']) {
+        expect(find.text(x), l.contains(x) ? findsOneWidget : findsNothing, reason: x);
+      }
+    }
+
+    vues(['Une trame', 'Un défi', 'Une story', 'Une face cam']);
+    expect(find.bySemanticsLabel('Short, 2'), findsOneWidget);
+    expect(find.text('Face cam 1'), findsNothing);
+    await tester.tap(find.text('Short'));
+    await tester.pumpAndSettle();
+    vues(['Un défi', 'Une face cam']);
+    await tester.tap(find.text('Face cam 1'));
+    await tester.pumpAndSettle();
+    vues(['Une face cam']);
+    await tester.tap(find.text('Tous'));
+    await tester.pumpAndSettle();
+    // Archivée d'un appui : « Annuler » prend sa place, et la suivante reste où elle est.
+    final suivante = tester.getCenter(find.text('Une face cam')).dy;
+    await tester.tap(find.byTooltip('Archiver').first);
+    await tester.pumpAndSettle();
+    vues(['Une face cam']);
+    expect(find.text('Archivée'), findsOneWidget);
+    expect((tester.getCenter(find.text('Une face cam')).dy - suivante).abs(), lessThan(12));
+    expect(defi.archivees.single['realiseeLe'], isNull);
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    vues(['Un défi', 'Une face cam']);
+    await tester.tap(find.byTooltip('Archiver').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Archives 1'));
+    await tester.pumpAndSettle();
+    vues(['Un défi']);
+    await tester.tap(find.text('Story'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aucune idée archivée'), findsOneWidget);
+    await tester.tap(find.text('Tout'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Remettre dans les idées'));
+    await tester.pumpAndSettle();
+    expect(defi.suggestions.single['texte'], 'Un défi');
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('face cam : archiver depuis la fenêtre où l’on coche la décoche aussi', (tester) async {
+    final t = example();
+    t.meta['formatIdees'] = 'face';
+    t.meta['compte'] = 'vidéos';
+    await cocher(tester, t);
+    await tester.tap(find.byType(CheckboxListTile).at(0));
+    await tester.pumpAndSettle();
+    expect(find.text('Enregistrer · 1 pt'), findsOneWidget);
+    await tester.tap(find.byTooltip('Archiver').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(CheckboxListTile), findsNWidgets(3));
+    expect(find.text('Enregistrer · 0 pt'), findsOneWidget);
+    expect(t.countOn(DateTime.now()), 0);
+    await tester.enterText(find.byType(TextField), 'a');
+    await tester.pumpAndSettle();
+    expect(find.text('Cette idée est dans tes archives'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('une face cam a sa trame : thèse et antithèse en puces, gardée même en fermant', (tester) async {
+    tester.view.physicalSize = const Size(411 * 3, 2400 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final (yt, _, _) = semaine();
+    await tester.pumpWidget(
+      MaterialApp(home: Scaffold(body: SingleChildScrollView(child: CarnetIdees()))),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Ajouter une idée'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'le silence fait peur');
+    await tester.tap(find.descendant(of: find.byType(GenresIdee), matching: find.text('Face cam')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ajouter'));
+    await tester.pumpAndSettle();
+    // Ajoutée, sa trame s'ouvre : huit cases, dont « si besoin ».
+    for (final c in casesTrame) {
+      expect(find.text(c.nom), findsOneWidget);
+    }
+    Finder puce(String aide, int n) => find.widgetWithText(TextField, aide).at(n);
+    await tester.enterText(find.widgetWithText(TextField, 'La question que tu poses'), 'Pourquoi combler ?');
+    await tester.enterText(puce('Un argument pour', 0), 'Il rassure');
+    await tester.pumpAndSettle();
+    await tester.enterText(puce('Un argument pour', 1), 'Il laisse répondre');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Fermer').last);
+    await tester.pumpAndSettle();
+    final i = yt.ideeDe('Le silence fait peur');
+    expect(i['trame'], {'question': 'Pourquoi combler ?', 'these': 'Il rassure\nIl laisse répondre'});
+    expect(trameDite(i), 'Trame 2/7');
+    expect(find.text('Trame 2/7'), findsOneWidget);
+    await tester.tap(find.text('Le silence fait peur'));
+    await tester.pumpAndSettle();
+    expect(find.text('Il laisse répondre'), findsOneWidget);
+    expect(find.text('Il manque : besoin primaire, hook, le chat dans le four, antithèse, ma conclusion'),
+        findsOneWidget);
+    poserTrame(yt, 'Le silence fait peur', {for (final c in casesTrame) if (!c.siBesoin) c.cle: 'x'});
+    await tester.pumpAndSettle();
+    expect(find.text('Trame prête'), findsOneWidget);
+    // Tout vidé, il n'en reste rien sur l'idée.
+    poserTrame(yt, 'Le silence fait peur', {'hook': ' '});
+    expect(yt.ideeDe('Le silence fait peur').containsKey('trame'), isFalse);
     await tester.pump(const Duration(seconds: 5));
   });
 }

@@ -216,7 +216,7 @@ class _JourneeState extends State<Journee> with ChaqueMinute {
                     IconButton(
                       tooltip: 'Idées',
                       icon: const Icon(Icons.lightbulb_rounded, color: Color(0xFFE9A217)),
-                      onPressed: () => sheet(context, const Idees()),
+                      onPressed: () => sheet(context, const CarnetIdees(), fixe: true),
                       padding: EdgeInsets.zero,
                       visualDensity: VisualDensity.compact,
                       constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
