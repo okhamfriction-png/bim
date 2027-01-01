@@ -319,7 +319,10 @@ class _JourneeState extends State<Journee> with ChaqueMinute {
                   : enCours
                       ? c.withValues(alpha: .12)
                       : null,
-              border: enCours ? Border(left: BorderSide(color: c, width: 4)) : null),
+          ),
+          foregroundDecoration: enCours
+              ? BoxDecoration(border: Border(left: BorderSide(color: c, width: 3)))
+              : null,
           child: x.tache != null
               ? TaskLine(x.tache!, key: ValueKey(x.tache!.id), avant: heure, duree: x.placee ? x.duree : 0, apres: apres, onDone: () {})
               : LigneAgenda(x, avant: heure, apres: apres),
@@ -380,24 +383,25 @@ class _Heure extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         onTap: x.debut == -2 ? () => openReminder(context, event: x.fiche) : onTap,
         child: SizedBox(
-          width: 54,
+          width: 60,
           height: haut,
           child: Padding(
-            padding: const EdgeInsets.only(left: 10),
+            padding: EdgeInsets.fromLTRB(3, haut == 30 ? 12 : 0, 3, 0),
             child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: switch (x.debut) {
                   null => [const Icon(Icons.more_time_rounded, size: 23, color: _ambre)],
                   -2 => [Text('Retard', maxLines: 1, softWrap: false, style: petit.copyWith(color: prioColors[0]))],
                   final d => [
-                      Text(_court(d),
+                      Text(heureChiffres(d),
                           maxLines: 1,
                           softWrap: false,
                           style: TextStyle(
                               fontSize: 14,
                               height: 1.2,
-                              fontWeight: FontWeight.w900,
+                              fontWeight: enCours ? FontWeight.w800 : FontWeight.w600,
+                              fontFeatures: const [FontFeature.tabularFigures()],
                               color: passe && !enCours ? p.sub : p.ink)),
                     ],
                 }),
@@ -407,8 +411,6 @@ class _Heure extends StatelessWidget {
     );
   }
 
-  /// « 9 h », « 9 h 30 » : serré, pour tenir dans la colonne.
-  static String _court(int m) => m % 60 == 0 ? '${m ~/ 60} h' : '${m ~/ 60}h${(m % 60).toString().padLeft(2, '0')}';
 }
 
 /// Une heure libre : un trait fin. Un appui y met une tâche.
@@ -433,8 +435,8 @@ class _Libre extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(10, 0, 14, 0),
           child: Row(children: [
             SizedBox(
-              width: 46,
-              child: Text(hm(heure),
+              width: 40,
+              child: Text(heureChiffres(heure), textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: p.sub.withValues(alpha: .8))),
             ),
             const Spacer(),
@@ -576,7 +578,7 @@ class _Ombre extends StatelessWidget {
                 alignment: Alignment.center,
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(10)),
-                child: Text(heure == null ? '…' : hm(heure!),
+                child: Text(heure == null ? '…' : heureChiffres(heure!),
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: p.onAccent)),
               ),
               const SizedBox(width: 10),
@@ -654,8 +656,8 @@ class _PoigneeState extends State<_Poignee> {
           setState(() { prise = null; minutes = null; });
         },
         onVerticalDragCancel: () => setState(() { prise = null; minutes = null; }),
-        child: SizedBox(width: 54, height: 18, child: Center(child: n == null
-            ? Icon(Icons.drag_handle_rounded, size: 18, color: Pal.of(context).sub)
+        child: SizedBox(width: 60, height: 18, child: Center(child: n == null
+            ? Container(width: 19, height: 3, decoration: BoxDecoration(color: Pal.of(context).sub.withValues(alpha: .5), borderRadius: BorderRadius.circular(3)))
             : FittedBox(child: Text(dur(n),style: TextStyle(color: couleur, fontWeight: FontWeight.w800))))),
       ),
     );

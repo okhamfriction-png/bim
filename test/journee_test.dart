@@ -140,7 +140,7 @@ void main() {
     final a = revient('A',540), b = revient('B',600);
     await montrer(tester,[a,b]);
     expect(find.bySemanticsLabel(RegExp('libre, ajouter une tâche')), findsNothing);
-    await tester.drag(find.byIcon(Icons.drag_handle_rounded).first, const Offset(0,56));
+    await tester.drag(find.bySemanticsLabel(RegExp('^Durée de ')).first, const Offset(0,56));
     await tester.pumpAndSettle();
     expect(store.journee().first.duree,120);
     expect(b.heures[today],660);
@@ -167,10 +167,10 @@ void main() {
   ecran('une ligne dit son heure de début, et sa durée en italique près du nom, jamais son heure de fin', (tester) async {
     await montrer(tester, [revient('Montage', 9 * 60, duree: 90), revient('Sans heure', null)]);
     Finder dans(String mot) => find.descendant(of: find.byType(TaskLine), matching: find.text(mot));
-    expect(dans('9 h'), findsOneWidget);
+    expect(dans('09:00'), findsOneWidget);
     expect(dans('1 h 30'), findsOneWidget);
     expect(tester.widget<Text>(dans('1 h 30')).style!.fontStyle, FontStyle.italic);
-    expect(dans('10h30'), findsNothing);
+    expect(dans('10:30'), findsNothing);
     expect(dans('1 h'), findsNothing, reason: 'sans heure, elle ne promet pas de durée');
   });
 
@@ -180,7 +180,7 @@ void main() {
     final g = await tester.startGesture(tester.getCenter(ligne('Montage')));
     await tester.pump(const Duration(milliseconds: 700));
     // Tenue sans bouger, elle vise encore son heure.
-    expect(find.text('18 h'), findsWidgets);
+    expect(find.text('18:00'), findsWidgets);
     await g.moveTo(tester.getCenter(ligne('Trame')) + const Offset(0, 4));
     await tester.pump(const Duration(milliseconds: 50));
     await g.up();
@@ -200,7 +200,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 700));
     await g.moveTo(tester.getBottomLeft(ligne('Trame')) + const Offset(100, -6));
     await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('22 h'), findsWidgets);
+    expect(find.text('22:00'), findsWidgets);
     await g.up();
     await tester.pumpAndSettle();
     expect((a.heures[today], b.heures.length), (22 * 60, 0));
@@ -210,7 +210,7 @@ void main() {
   ecran('deux lignes déjà à la même heure : reposer l\'une suffit', (tester) async {
     final a = revient('Montage', 20 * 60), b = revient('Trame', 20 * 60);
     await montrer(tester, [a, b]);
-    await tester.tap(find.text('20 h').first);
+    await tester.tap(find.text('20:00').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mettre à 20 h'));
     await tester.pumpAndSettle();
@@ -237,7 +237,7 @@ void main() {
     ecran('toutes les heures se voient d\'un coup, jusqu\'à la fin de la journée ($width px)', (tester) async {
       final a = revient('Montage', 8 * 60), b = revient('Trame', 21 * 60, duree: 90);
       await montrer(tester, [a, b]);
-      await tester.tap(find.byIcon(Icons.drag_handle_rounded).first);
+      await tester.tap(find.bySemanticsLabel(RegExp('^Durée de ')).first);
       await tester.pumpAndSettle();
       tester.view.physicalSize = Size(width, 860);
       await tester.pumpAndSettle();
@@ -262,7 +262,7 @@ void main() {
   ecran('sur un petit écran, le bouton reste sous la main ; une heure au quart garde sa place', (tester) async {
     final a = revient('Montage', 8 * 60 + 15);
     await montrer(tester, [a]);
-    await tester.tap(find.byIcon(Icons.drag_handle_rounded).first);
+    await tester.tap(find.bySemanticsLabel(RegExp('^Durée de ')).first);
     await tester.pumpAndSettle();
     tester.view.physicalSize = const Size(360, 520);
     await tester.pumpAndSettle();
@@ -307,7 +307,7 @@ void main() {
     // Un seul calendrier : celui de la ligne.
     expect(find.descendant(of: today, matching: find.byIcon(Icons.calendar_month_rounded)), findsOneWidget);
     // Un simple appui sur la poignée ouvre le réglage.
-    await tester.tap(find.byIcon(Icons.drag_handle_rounded).first);
+    await tester.tap(find.bySemanticsLabel(RegExp('^Durée de ')).first);
     await tester.pumpAndSettle();
     expect(find.byType(HeureSheet), findsOneWidget);
     await tester.tap(find.byTooltip('Fermer'));

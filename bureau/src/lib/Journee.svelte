@@ -49,7 +49,7 @@
   }
   const jour = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric' });
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
-  const h2 = (n) => (n % 60 ? `${Math.floor(n / 60)}h${String(n % 60).padStart(2, '0')}` : `${n / 60} h`);
+  const h2 = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
   const couleur = (x) => (x.sorte === 'google' && x.sujet === 'evenement' ? colorOf(x.fiche.a) : lookColor(sujet(x)));
   const sujet = (x) => (x.sorte === 'rappel' ? reminderLook(x.fiche) : x.sujet);
 
@@ -261,7 +261,7 @@
         {#if i === trait}<div class="la" aria-hidden="true"></div>{/if}
         {#if r.x}{@render uneLigne(r.x)}
         {:else}<button class="libre" class:visee={vise === r.k} data-debut={r.h} onclick={() => ajouter(r.h)}
-          title="Ajouter à {hm(r.h)}" aria-label="{hm(r.h)} libre, ajouter une tâche"><span>{hm(r.h)}</span><Icone k="add" /></button>{/if}
+          title="Ajouter à {hm(r.h)}" aria-label="{hm(r.h)} libre, ajouter une tâche"><span>{h2(r.h)}</span><Icone k="add" /></button>{/if}
       {/each}
     </div>
     {#if !reste.length && !libres.length}<p class="vide">{toutes.length ? "Tout est fait pour aujourd'hui." : "Rien de prévu aujourd'hui."}</p>{/if}
@@ -270,14 +270,14 @@
 
 {#if prise}
   <div class="ombre" style="left: {ombre.x}px; top: {ombre.y}px; width: {ombre.w}px" aria-hidden="true">
-    <b>{prend == null ? '…' : hm(prend)}</b><Pastille k={sujet(prise)} c={couleur(prise)} /><span>{prise.nom}</span></div>
+    <b>{prend == null ? '…' : h2(prend)}</b><Pastille k={sujet(prise)} c={couleur(prise)} /><span>{prise.nom}</span></div>
 {/if}
 {#if regle}{#key regle}<Heure x={regle} jour={now} close={() => (regle = null)} {said} />{/key}{/if}
 {#if ailleurs}{#key ailleurs}<Deplacer x={ailleurs} close={() => (ailleurs = null)} {said} />{/key}{/if}
 {#if decale}<Decaler jour={now} close={() => (decale = false)} {said} />{/if}
 
 <style>
-  .cadran { position: relative; flex: none; width: 56px; }
+  .cadran { position: relative; flex: none; width: 60px; }
   /* La poignée de la durée : au bas de l'heure, sans rien prendre en hauteur. Elle vient quand on survole la ligne. */
   .tirer { position: absolute; z-index: 1; left: 0; right: 0; bottom: -4px; height: 13px; display: grid; place-items: center;
            touch-action: none; user-select: none; cursor: ns-resize; opacity: 0; }
@@ -287,7 +287,7 @@
   .tirer.prise i { height: auto; padding: 2px 8px; font-style: normal; font-size: 12.5px; line-height: 1.3; font-weight: 800; white-space: nowrap;
                    background: var(--accent); color: var(--on-accent); }
   /* Au doigt, pas de survol : elle se voit toujours, un peu plus haute. */
-  @media (hover: none) { .h { padding-bottom: 12px; min-height: 44px; } .tirer { height: 20px; opacity: 1; } }
+  @media (hover: none) { .cadran:has(.tirer) .h { padding-bottom: 12px; min-height: 44px; } .tirer { height: 20px; opacity: 1; } }
   .cal { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-size: 17px; line-height: 1; color: var(--sub); }
   button.cal:hover, button.cal:focus-visible { color: #8b5cf6; background: color-mix(in srgb, #8b5cf6 16%, transparent); }
 
@@ -316,11 +316,11 @@
   .rang.tenue { opacity: .3; }
   .rang.visee, .libre.visee { background: color-mix(in srgb, var(--accent) 28%, transparent); }
   .ligne { display: flex; align-items: center; gap: 8px; padding: 2px 8px 2px 4px; border-top: 1px solid var(--line); }
-  .h { flex: none; width: 56px; min-height: 34px; padding: 0 0 0 9px; display: flex; flex-direction: column; justify-content: center; text-align: left; border-radius: 10px; }
+  .h { flex: none; width: 60px; min-height: 34px; padding: 0; align-items: center; display: flex; flex-direction: column; justify-content: center; text-align: left; border-radius: 10px; }
   .h:hover { background: color-mix(in srgb, var(--sub) 12%, transparent); }
-  .h b { font-size: 14px; line-height: 1.2; font-weight: 900; white-space: nowrap; }
+  .h b { font-size: 14px; line-height: 1.2; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
   .h b.passe { color: var(--sub); }
-  .rang.on .h b { color: var(--ink); }
+  .rang.on .h b { font-weight: 800; color: var(--ink); }
   .h small { font-size: 11.5px; line-height: 1.2; font-weight: 800; color: var(--sub); white-space: nowrap; }
   .h .red { color: var(--p0); }
   .ou { font-size: 19px; line-height: 1; color: #f59e0b; }

@@ -6,8 +6,10 @@ import 'package:flutter/material.dart';
 
 import 'ui.dart';
 
-/// « 14h05 » : toujours ses deux chiffres de minutes, comme sur une horloge.
-String heureHorloge(DateTime d) => '${d.hour}h${'${d.minute}'.padLeft(2, '0')}';
+String heureChiffres(int minutes) =>
+    "${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}";
+
+String heureHorloge(DateTime d) => heureChiffres(d.hour * 60 + d.minute);
 
 /// Se redessine quand la minute change. On regarde chaque seconde : juste à la seconde près, même après une veille.
 mixin ChaqueMinute<T extends StatefulWidget> on State<T> {
@@ -50,9 +52,9 @@ class _HorlogeState extends State<Horloge> with ChaqueMinute {
       child: Text(h,
           maxLines: 1,
           style: TextStyle(
-              fontSize: 23,
+              fontSize: 21,
               height: 1.1,
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w700,
               letterSpacing: -.5,
               fontFeatures: const [FontFeature.tabularFigures()],
               color: Pal.of(context).ink)),

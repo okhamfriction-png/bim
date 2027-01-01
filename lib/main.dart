@@ -198,8 +198,8 @@ class _ShellState extends State<Shell> {
               constraints: const BoxConstraints(maxWidth: 640),
               child: Column(children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 10, 8, 6),
-                  // Petit écran : les boutons se serrent pour laisser l'heure et les points lisibles.
+                  padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                  // Petit écran : les boutons se serrent pour laisser l'heure lisible.
                   child: Theme(
                     data: Theme.of(context).copyWith(
                         materialTapTargetSize: MediaQuery.sizeOf(context).width < 400
@@ -245,16 +245,11 @@ class _ShellState extends State<Shell> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    // L'heure qu'il est, en évidence.
-                    const Horloge(),
-                    // Au milieu, où en est la semaine, en un chiffre ; un appui mène au détail. Il se resserre si
-                    // la place manque.
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: Center(
-                            child: FittedBox(fit: BoxFit.scaleDown, child: WeekPoints(onTap: () => go(3)))),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FittedBox(fit: BoxFit.scaleDown, child: Horloge()),
                       ),
                     ),
                     if (consignes.all.isNotEmpty)
@@ -346,7 +341,7 @@ class _Dock extends StatelessWidget {
     (Icons.checklist_rounded, 'Ordre du jour'),
     (Icons.calendar_month_rounded, 'Agenda'),
     (Icons.sticky_note_2_rounded, 'Notes'),
-    (Icons.insights_rounded, 'KPI'),
+    (Icons.insights_rounded, 'Statistiques'),
   ];
 
   @override
@@ -359,11 +354,13 @@ class _Dock extends StatelessWidget {
         Padding(
           padding: EdgeInsets.only(left: i == 0 ? 0 : 16),
           child: Tooltip(
-            message: label,
+            message: i == 3
+                ? "Statistiques · ${store.valueWeek} pts cette semaine · +${store.valueToday} aujourd'hui"
+                : label,
             child: Semantics(
               button: true,
               selected: i == index,
-              label: label,
+              label: i == 3 ? "$label, ${store.valueWeek} points cette semaine" : label,
               child: TweenAnimationBuilder<double>(
                 tween: Tween(end: i == index ? 1 : 0),
                 duration: const Duration(milliseconds: 260),
@@ -385,7 +382,31 @@ class _Dock extends StatelessWidget {
                       child: SizedBox(
                         width: 52,
                         height: 52,
-                        child: Icon(icon, size: 25, color: Color.lerp(p.ink, p.onAccent, t)),
+                        child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
+                          Icon(icon, size: 25, color: Color.lerp(p.ink, p.onAccent, t)),
+                          if (i == 3)
+                            Positioned(
+                              top: -2, right: -4,
+                              child: ExcludeSemantics(
+                                child: Container(
+                                  key: const ValueKey('points-semaine'),
+                                  constraints: const BoxConstraints(minWidth: 22, maxWidth: 54),
+                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF10764B),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: p.card, width: 1.5),
+                                  ),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text('${store.valueWeek}',
+                                        style: const TextStyle(fontSize: 11, height: 1.1,
+                                            fontWeight: FontWeight.w800, color: Colors.white)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ]),
                       ),
                     ),
                   ),

@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'ajout.dart';
 import 'fiche.dart';
 import 'heures.dart';
+import 'horloge.dart';
 import 'huit.dart';
 import 'idees.dart';
 import 'models.dart';
@@ -234,13 +235,12 @@ class _AvenirState extends State<Avenir> {
               borderRadius: BorderRadius.circular(10),
               onTap: () => reglerHeure(context, x, d),
               child: Container(
-                width: 56,
+                width: 60,
                 height: 40,
-                alignment: Alignment.centerLeft,
-                padding: const EdgeInsets.only(left: 10),
+                alignment: Alignment.center,
                 child: x.placee
-                    ? Text(hm(x.debut!).replaceFirst(' h ', 'h'),
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: p.ink))
+                    ? Text(heureChiffres(x.debut!),
+                        style: TextStyle(fontSize: 14, fontFeatures: const [FontFeature.tabularFigures()], fontWeight: FontWeight.w600, color: p.ink))
                     : const Icon(Icons.more_time_rounded, size: 22, color: Color(0xFFF59E0B)),
               ),
             ),

@@ -92,7 +92,7 @@
       {@const theme = repeats(t) ? themeSay(t, day) : ''}
       <div class="row">
         <button class="h" onclick={() => (hour = { x, pose: false })} title={placee(x) ? "Changer l'heure" : "Choisir l'heure"}
-          aria-label={placee(x) ? `${hm(x.debut)}, changer l'heure` : "Choisir l'heure"}>{#if placee(x)}{hm(x.debut).replace(/ h (?=\d)/, 'h')}{:else}<Icone k="more_time" c="#f59e0b" />{/if}</button>
+          aria-label={placee(x) ? `${hm(x.debut)}, changer l'heure` : "Choisir l'heure"}>{#if placee(x)}{String(Math.floor(x.debut / 60)).padStart(2, '0') + ':' + String(x.debut % 60).padStart(2, '0')}{:else}<Icone k="more_time" c="#f59e0b" />{/if}</button>
         <button class="line" onclick={() => (repeats(t) ? (theming = t.id) : (editing = editing === t.id ? null : t.id))}>
           <Pastille {t} />
           <span class="names"><Nom duree={placee(x) ? x.duree : 0}>{dailyTitle(t, day, app.doc.tasks)}</Nom>{#if theme}<small>{theme}</small>{/if}</span>
@@ -148,7 +148,7 @@
   h4 { display: flex; justify-content: space-between; align-items: center; margin: 0; padding: 9px 14px; font-size: 14.5px; font-weight: 900; border-top: 1px solid var(--line); }
   h4 span { font-size: 17px; }
   .row { display: flex; align-items: center; padding: 0 8px 0 4px; border-top: 1px solid var(--line); }
-  .h { flex: none; width: 60px; min-height: 36px; padding: 0 0 0 10px; border-radius: 10px; text-align: left; font-size: 14px; font-weight: 900; white-space: nowrap; }
+  .h { flex: none; width: 60px; min-height: 36px; padding: 0; border-radius: 10px; text-align: center; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .h:hover { background: color-mix(in srgb, var(--sub) 12%, transparent); }
   .h :global(svg) { width: 19px; height: 19px; }
   .line { flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; padding: 7px 0; text-align: left; }

@@ -107,15 +107,8 @@
         title="Synchroniser puis recharger toute la page" aria-label="Rafraîchir Bim">bim <i>↻</i></button>
       <span class="date">{fmtDate.format(now)}</span>
       <!-- L'heure qu'il est, en évidence, comme Horloge (lib/horloge.dart). -->
-      <time class="heure" title="L'heure qu'il est">{now.getHours()}h{String(now.getMinutes()).padStart(2, '0')}</time>
+      <time class="heure" title="L'heure qu'il est">{String(now.getHours()).padStart(2, '0')}:{String(now.getMinutes()).padStart(2, '0')}</time>
     </div>
-    <!-- Au milieu : les points de la semaine. -->
-    <button class="pts" onclick={() => focus('kpi')}
-      title="Points de la semaine · +{todayPts} aujourd'hui · {tokens.left > 0 ? `${tokens.left} jeton${tokens.left > 1 ? 's' : ''} bonus à dépenser` : `jeton bonus : ${tokens.progress} / ${BONUS_EVERY} pts de rue`}">
-      <!-- Le nombre, puis le ballon : « 3 ballons ». Pas de mot, le ballon dit ce qu'on compte. -->
-      <b>{weekPts}</b>
-      <span class="ball"><Icone k="sports_basketball" c="#f97316" /></span>
-    </button>
     <div class="cote fin">
       <!-- Vert, tout va bien : un clic resynchronise. Rouge : il ouvre de quoi relier. -->
       <button class="sync" onclick={() => (connected() ? sync() : (settings = true))} title={connected() ? 'Connecté' : offWhy()}><Reseau /></button>
@@ -189,7 +182,8 @@
   <button class:on={view === 'notes'} onclick={() => focus('notes')} aria-label="Notes" title="Notes">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2.5" /><path d="M8 8h8M8 12h8M8 16h5" /></svg>
   </button>
-  <button class:on={view === 'kpi'} onclick={() => focus('kpi')} aria-label="Statistiques" title="Statistiques : ta semaine, en camemberts">
+  <button class:on={view === 'kpi'} onclick={() => focus('kpi')} class="stats" aria-label="Statistiques, {weekPts} points cette semaine" title="Points de la semaine · +{todayPts} aujourd'hui · {tokens.left > 0 ? `${tokens.left} jeton${tokens.left > 1 ? 's' : ''} bonus à dépenser` : `jeton bonus : ${tokens.progress} / ${BONUS_EVERY} pts de rue`}">
+    <span class="pts">{weekPts}</span>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 7l-8.5 8.5-5-5L2 17" /><path d="M16 7h6v6" /></svg>
   </button>
 </nav>
@@ -210,7 +204,6 @@
 <style>
   .app { height: 100%; display: flex; flex-direction: column; }
   header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; }
-  /* De part et d'autre des points, deux côtés égaux : les points restent au milieu. */
   .cote { flex: 1 1 0; min-width: max-content; display: flex; align-items: center; gap: 16px; }
   .cote.fin { justify-content: flex-end; }
   .logo {
@@ -223,13 +216,12 @@
   @keyframes turn { to { transform: rotate(360deg); } }
   .date { display: inline-block; font-weight: 800; font-size: 16px; }
   .date::first-letter { text-transform: uppercase; }
-  .heure { font-weight: 900; font-size: 26px; line-height: 1; letter-spacing: -.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  /* Les points de la semaine : un chiffre vert, un ballon. */
-  .pts { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px 5px 13px; border-radius: 99px;
-         background: color-mix(in srgb, var(--ok) 13%, var(--card)); font-size: 14px; font-weight: 800;
-         color: var(--ink); white-space: nowrap; }
-  .pts .ball { font-size: 17px; line-height: 1; }
-  .pts b { font-size: 18px; font-weight: 900; color: var(--ok); line-height: 1; }
+  .heure { font-weight: 700; font-size: 21px; padding-left: 16px; border-left: 1px solid var(--line); line-height: 1; letter-spacing: -.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .stats { position: relative; }
+  .pts { position: absolute; top: -4px; right: -5px; min-width: 22px; box-sizing: border-box;
+    background: #10764b; color: white; font-family: inherit;
+    font-weight: 800; font-size: 11px; line-height: 1.1; padding: 2px 5px;
+    border: 1.5px solid var(--card); border-radius: 99px; font-variant-numeric: tabular-nums; }
   /* Les boutons à icône seule : version mobile, réglages. */
   .ico { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 11px;
          border: 1px solid var(--line); background: var(--card); color: var(--ink); flex: none; }
@@ -301,17 +293,16 @@
     main { overflow: auto; }
     .block { min-height: 360px; }
   }
-  /* Écran étroit : l'en-tête tient en deux lignes nettes — le logo, les points et les icônes, puis la
+  /* Écran étroit : l'en-tête tient en deux lignes nettes — le logo et les icônes, puis la
      date face à l'heure. */
   @media (max-width: 760px) {
     header { gap: 9px; padding: 10px 12px; flex-wrap: wrap; }
     .cote { display: contents; }
-    .logo { order: 1; }
-    .pts { order: 2; margin: 0 auto; }
+    .logo { order: 1; margin-right: auto; }
     .sync { order: 3; }
     .ico { order: 4; }
     .date { order: 5; flex: 1 1 calc(100% - 110px); font-size: 15px; }
-    .heure { order: 6; font-size: 23px; }
+    .heure { order: 6; font-size: 19px; border: 0; }
     .unlinked { margin: 0 12px 12px; }
     main { padding: 0 12px 10px; }
   }
