@@ -94,9 +94,11 @@ function rendezVous(nom) {
 const ligne = (sorte, cle, nom, debut, duree, plus = {}) =>
   ({ sorte, cle, nom, debut, duree, detail: '', faite: false, travail: false, fixe: false, libre: false, rang: 0, sujet: 'evenement', ...plus });
 export const placee = (x) => x.debut != null && x.debut >= 0;
+/** Jour de l'an, congés : rien à y faire. Elle se lit en tête de Today, jamais dans la liste. */
+export const entiere = (x) => x.debut === -1;
 export const finDe = (x) => (x.debut ?? 0) + x.duree;
 /** Se coche-t-elle ? Un repère et une journée entière se lisent, c'est tout. */
-export const seCoche = (x) => x.sorte !== 'repere' && x.debut !== -1;
+export const seCoche = (x) => x.sorte !== 'repere' && !entiere(x);
 /** Une tâche qui n'est pas encore dans la journée, prête à y prendre son heure. */
 export const aPlacer = (t, d) => ligne('tache', `t:${t.id}`, t.title, heureLe(t, d), dureeDOffice(t),
   { tache: t, travail: compteCommeTravail(t), sujet: lookOf(t) });

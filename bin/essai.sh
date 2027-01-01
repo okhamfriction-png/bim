@@ -23,7 +23,7 @@ S=lambda n,h:f"{d(n)}T{h:02d}:00:00+00:00"
 ev=[{"a":"bbbb2222","u":"1","d":d(0),"s":870,"e":915,"t":"Exemple · Entretien ESN","l":"12 rue de l'Exemple, Paris","v":"https://meet.google.com/","i":2},
     {"a":"aaaa1111","u":"2","d":d(0),"s":1140,"e":1200,"t":"Exemple · Réunion troupe"},
     {"a":"bbbb2222","u":"3","d":d(1),"s":600,"e":630,"t":"Exemple · Point recruteur","i":1},
-    {"a":"aaaa1111","u":"4","d":d(1),"s":0,"e":1440,"t":"Exemple · Journée entière","j":True},
+    *({"a":a,"u":"4"+a,"d":d(n),"s":0,"e":1440,"t":t,"j":True} for n in (0,1) for a,t in (("aaaa1111","Jour de l'an"),("bbbb2222","New Year's Day"))),
     {"a":"aaaa1111","u":"6","d":d(0),"s":1290,"e":1380,"t":"🎭 Exemple · Spectacle","l":"8 rue Pradier, 75019 Paris"},
     {"a":"aaaa1111","u":"7","d":d(0),"s":660,"e":675,"t":"📞 Exemple · Appeler le théâtre","l":"01 23 45 67 89"},
     {"a":"bbbb2222","u":"8","d":d(1),"s":1080,"e":1200,"t":"Exemple · Répétition","l":"Studio Exemple, Paris"},

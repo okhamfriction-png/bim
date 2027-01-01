@@ -3,6 +3,7 @@ import 'package:bim/consignes.dart';
 import 'package:bim/horloge.dart';
 import 'package:bim/main.dart';
 import 'package:bim/store.dart';
+import 'package:bim/tout.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -36,11 +37,15 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
         final dit = tester.widget<Text>(find.descendant(of: find.byType(Horloge), matching: find.byType(Text))).data;
         expect([avant, heureHorloge(DateTime.now())], contains(dit));
-        final r = tester.getRect(find.byType(Horloge)); // une fois resserrée s'il le faut
-        expect(r.top, lessThan(60));
-        expect(r.right, lessThanOrEqualTo(tester.getRect(find.byTooltip('Récap des tâches à venir')).left));
-        // Sur un téléphone courant elle garde toute sa taille ; ailleurs elle se resserre sans disparaître.
-        expect(r.height, greaterThanOrEqualTo(width >= 411 && !avecConsignes ? 25 : 14));
+        // Le logo, l'heure en entier, les points au milieu, puis les icônes.
+        final h = tester.getRect(find.byType(Horloge)), pts = tester.getRect(find.byType(WeekPoints));
+        expect(h.top, lessThan(60));
+        expect(h.height, 25);
+        expect(h.left, greaterThan(tester.getRect(find.byTooltip('Rafraîchir Bim')).right));
+        expect(pts.left, greaterThan(h.right));
+        expect(pts.right, lessThanOrEqualTo(tester.getRect(find.byTooltip('Récap des tâches à venir')).left));
+        // Ils se resserrent sur un petit écran, sans disparaître.
+        expect(pts.height, greaterThanOrEqualTo(width >= 411 ? 29 : width >= 360 ? 24 : 14));
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
         await tester.pump(const Duration(seconds: 6));

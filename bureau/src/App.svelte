@@ -102,31 +102,35 @@
 
 <div class="app">
   <header>
-    <button class="logo" class:spin={refreshing} onclick={refresh} disabled={refreshing}
-      title="Synchroniser puis recharger toute la page" aria-label="Rafraîchir Bim">bim <i>↻</i></button>
-    <span class="date">{fmtDate.format(now)}</span>
-    <!-- L'heure qu'il est, en évidence, comme Horloge (lib/horloge.dart). -->
-    <time class="heure" title="L'heure qu'il est">{now.getHours()}h{String(now.getMinutes()).padStart(2, '0')}</time>
+    <div class="cote">
+      <button class="logo" class:spin={refreshing} onclick={refresh} disabled={refreshing}
+        title="Synchroniser puis recharger toute la page" aria-label="Rafraîchir Bim">bim <i>↻</i></button>
+      <span class="date">{fmtDate.format(now)}</span>
+      <!-- L'heure qu'il est, en évidence, comme Horloge (lib/horloge.dart). -->
+      <time class="heure" title="L'heure qu'il est">{now.getHours()}h{String(now.getMinutes()).padStart(2, '0')}</time>
+    </div>
+    <!-- Au milieu : les points de la semaine. -->
     <button class="pts" onclick={() => focus('kpi')}
       title="Points de la semaine · +{todayPts} aujourd'hui · {tokens.left > 0 ? `${tokens.left} jeton${tokens.left > 1 ? 's' : ''} bonus à dépenser` : `jeton bonus : ${tokens.progress} / ${BONUS_EVERY} pts de rue`}">
       <!-- Le nombre, puis le ballon : « 3 ballons ». Pas de mot, le ballon dit ce qu'on compte. -->
       <b>{weekPts}</b>
       <span class="ball"><Icone k="sports_basketball" c="#f97316" /></span>
     </button>
-    <span class="grow"></span>
-    <!-- Vert, tout va bien : un clic resynchronise. Rouge : il ouvre de quoi relier. -->
-    <button class="sync" onclick={() => (connected() ? sync() : (settings = true))} title={connected() ? 'Connecté' : offWhy()}><Reseau /></button>
-    {#if view === 'jour'}
-      <button class="ico" onclick={() => (recap = {})} title="Récap des tâches à venir" aria-label="Récap des tâches à venir">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2.5" /><path d="M16 2v4M8 2v4M7.5 11h9M7.5 15.5h5.5" /></svg>
+    <div class="cote fin">
+      <!-- Vert, tout va bien : un clic resynchronise. Rouge : il ouvre de quoi relier. -->
+      <button class="sync" onclick={() => (connected() ? sync() : (settings = true))} title={connected() ? 'Connecté' : offWhy()}><Reseau /></button>
+      {#if view === 'jour'}
+        <button class="ico" onclick={() => (recap = {})} title="Récap des tâches à venir" aria-label="Récap des tâches à venir">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2.5" /><path d="M16 2v4M8 2v4M7.5 11h9M7.5 15.5h5.5" /></svg>
+        </button>
+      {/if}
+      <a class="ico" href="../?mobile=1" title="L'appli complète, au format téléphone" aria-label="Version mobile">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" /><path d="M11 18h2" /></svg>
+      </a>
+      <button class="ico" onclick={() => (settings = true)} title="Réglages" aria-label="Réglages">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>
       </button>
-    {/if}
-    <a class="ico" href="../?mobile=1" title="L'appli complète, au format téléphone" aria-label="Version mobile">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" /><path d="M11 18h2" /></svg>
-    </a>
-    <button class="ico" onclick={() => (settings = true)} title="Réglages" aria-label="Réglages">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>
-    </button>
+    </div>
   </header>
 
   <!-- Pas relié : rien de ce qui est rangé ailleurs ne peut s'afficher. On le dit en haut, en
@@ -206,6 +210,9 @@
 <style>
   .app { height: 100%; display: flex; flex-direction: column; }
   header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; }
+  /* De part et d'autre des points, deux côtés égaux : les points restent au milieu. */
+  .cote { flex: 1 1 0; min-width: max-content; display: flex; align-items: center; gap: 16px; }
+  .cote.fin { justify-content: flex-end; }
   .logo {
     background: var(--accent); color: var(--on-accent); font-weight: 900; font-size: 18px;
     padding: 3px 11px; border-radius: 9px; letter-spacing: -.5px; display: inline-flex; align-items: center; gap: 6px;
@@ -242,7 +249,6 @@
   .dock button.on { background: var(--accent); color: var(--on-accent); transform: scale(1.06); }
   .dock svg { width: 24px; height: 24px; }
   @media (prefers-reduced-motion: reduce) { .dock button { transition: none; } }
-  .grow { flex: 1; }
   .toast {
     position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); z-index: 40; max-width: 80vw;
     background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-weight: 700;
@@ -295,17 +301,17 @@
     main { overflow: auto; }
     .block { min-height: 360px; }
   }
-  /* Écran étroit : l'en-tête tient en deux lignes nettes — le logo et les icônes, puis la date
-     et l'heure face aux points. Le point de synchro reste seul, sans son libellé. */
+  /* Écran étroit : l'en-tête tient en deux lignes nettes — le logo, les points et les icônes, puis la
+     date face à l'heure. */
   @media (max-width: 760px) {
     header { gap: 9px; padding: 10px 12px; flex-wrap: wrap; }
+    .cote { display: contents; }
     .logo { order: 1; }
-    .grow { order: 2; }
+    .pts { order: 2; margin: 0 auto; }
     .sync { order: 3; }
     .ico { order: 4; }
-    .date { order: 5; flex: 1 1 calc(100% - 220px); font-size: 15px; }
-    .heure { order: 5; font-size: 23px; }
-    .pts { order: 6; }
+    .date { order: 5; flex: 1 1 calc(100% - 110px); font-size: 15px; }
+    .heure { order: 6; font-size: 23px; }
     .unlinked { margin: 0 12px 12px; }
     main { padding: 0 12px 10px; }
   }

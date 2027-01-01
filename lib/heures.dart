@@ -87,10 +87,13 @@ class Ligne {
       libre: libre, rang: rang);
 
   bool get placee => debut != null && debut! >= 0;
+
+  /// Jour de l'an, congés : rien à y faire. Elle se lit en haut de l'écran, jamais dans la liste.
+  bool get entiere => debut == -1;
   int get fin => (debut ?? 0) + duree;
 
   /// Se coche-t-elle ? Un repère et une journée entière se lisent, c'est tout.
-  bool get secoche => sorte != Sorte.repere && debut != -1;
+  bool get secoche => sorte != Sorte.repere && !entiere;
 
   /// L'icône à montrer (icones.dart).
   String get sujet => switch (sorte) {

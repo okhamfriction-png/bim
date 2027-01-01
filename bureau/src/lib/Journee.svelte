@@ -13,7 +13,7 @@
   import { app, saveUi, hm, repeats, toggleReminder, removeReminder, changeEvent } from './store.svelte.js';
   import { refusals, hush, colorOf } from './google.svelte.js';
   import { lookColor, reminderLook, telUrl } from './types.js';
-  import { etirable, dur, placee, poser as mise, ditMise, finDe, premiereDe, seCoche } from './heures.js';
+  import { etirable, dur, placee, entiere, poser as mise, ditMise, finDe, premiereDe, seCoche } from './heures.js';
   import Nom from './Nom.svelte';
   import Deplacer from './Deplacer.svelte';
   import { etirer, journee, mettre, cocherLigne, seDeplace } from './journee.js';
@@ -24,7 +24,9 @@
 
   const now = $derived(new Date(app.now));
   const m = $derived(now.getHours() * 60 + now.getMinutes());
-  const toutes = $derived(journee(now, garder));
+  const tout = $derived(journee(now, garder));
+  const entieres = $derived(tout.filter((x) => entiere(x) && !x.faite));
+  const toutes = $derived(tout.filter((x) => !entiere(x)));
   // Ce qui est coché s'en va : on le retrouve dans l'historique.
   const reste = $derived(toutes.filter((x) => !x.faite));
   const placees = $derived(reste.filter(placee));
@@ -111,7 +113,7 @@
     appliquer(x,minutes);
   }
   function appui(e, x) {
-    if (e.button || !e.isPrimary || e.target.closest('input, a, .body') || ['google', 'repere'].includes(x.sorte) || x.debut === -1 || x.debut === -2) return;
+    if (e.button || !e.isPrimary || e.target.closest('input, a, .body') || ['google', 'repere'].includes(x.sorte) || x.debut === -2) return;
     const el = e.currentTarget;
     depart = { x, el, id: e.pointerId, px: e.clientX, py: e.clientY, souris: e.pointerType === 'mouse' };
     doigt = e.clientY;
@@ -187,7 +189,6 @@
   <button class="h" onclick={() => regler(x)} title={placee(x) ? "Changer l'heure" : x.debut === null ? "Choisir l'heure" : null}
     aria-label={placee(x) ? `${hm(x.debut)}, changer l'heure` : "Choisir l'heure"}>
     {#if x.debut === null}<span class="ou"><Icone k="more_time" /></span>
-    {:else if x.debut === -1}<small>Journée</small>
     {:else if x.debut === -2}<small class="red">Retard</small>
     {:else}<b class:passe={finDe(x) <= m && x.debut < m}>{h2(x.debut)}</b>{/if}
   </button>
@@ -237,6 +238,10 @@
     <button class="name" onclick={fold} aria-expanded={!plie} title={plie ? 'Ouvrir' : 'Refermer'}>
       <b><Icone k="wb_sunny" c="var(--accent)" /> Today</b><span class="count">{cap(jour.format(now))}</span></button>
     <button class="library" onclick={idees} aria-label="Idées" title="Toutes les idées et archives"><Icone k="lightbulb" c="#e9a217" /> <span>Idées</span></button>
+    <!-- Ce qui dure toute la journée (Jour de l'an, congés) : à lire, rien à y faire. Un clic ouvre sa fiche. -->
+    {#if entieres.length}<span class="entiers">{#each entieres as x (x.cle)}
+      <button style="--c: {couleur(x)}" onclick={() => ouvrir(x)} title={x.nom}><Icone k={x.sujet} c={couleur(x)} /> <span>{x.nom}</span></button>
+    {/each}</span>{/if}
     <!-- L'historique : tout ce qui a quitté la liste, jour par jour. -->
     <button class="tool" onclick={historique} title="Historique" aria-label="Historique"><Icone k="history" /></button>
     <button class="tool" onclick={fold} aria-label={plie ? 'Ouvrir' : 'Refermer'}>{plie ? '▾' : '▴'}</button>
@@ -293,6 +298,13 @@
   .name { flex: 0 0 auto; display: flex; align-items: center; gap: 9px; padding: 4px 0; text-align: left; }
   .count { font-weight: 800; color: var(--sub); white-space: nowrap; }
   .library { display: flex; align-items: center; gap: 3px; flex: none; margin: 0 auto 0 6px; padding: 7px 9px; min-height: 36px; border: 1px solid #dca52775; border-radius: 12px; background: #fbbf241a; font-weight: 700; font-size: 13px; }
+  .entiers { flex: 1; min-width: 0; display: flex; gap: 6px; padding: 0 6px; }
+  .entiers button { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 12px 6px 10px; border-radius: 99px; font-size: 13.5px; line-height: 1.2; font-weight: 700;
+                    background: color-mix(in srgb, var(--c) 13%, var(--card)); }
+  .entiers button:hover { background: color-mix(in srgb, var(--c) 24%, var(--card)); }
+  .entiers button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Pas la place à côté du titre : au-dessus, sur leur propre ligne. */
+  @media (max-width: 620px) { .top { flex-wrap: wrap; } .entiers { order: -1; flex: 1 0 100%; flex-wrap: wrap; padding: 4px 0; } }
   .tool { font-size: 16px; line-height: 1; padding: 6px 7px; border-radius: 8px; }
   .tool:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
   @media (max-width: 420px) { .library span { display: none; } .top { padding: 5px 3px; gap: 2px; } .tool { padding: 6px; } }

@@ -374,3 +374,13 @@ test('une tâche réservée disparaît jusqu’au lendemain, une tâche terminé
     assert.equal(S.dansTodo(t),false);
   } finally { S.app.now=avant; }
 });
+
+test("une journée entière se reconnaît, et ne se coche pas", () => {
+  const l = journee([{ a: 'feries', u: 'x', t: "Jour de l'an", s: 0, e: 1440, j: true }, { a: 'perso', u: 'y', t: 'Dentiste', s: 600, e: 630 }]);
+  const [an] = l.filter(S.entiere);
+  assert.equal(an.nom, "Jour de l'an");
+  assert.equal(l.filter(S.entiere).length, 1);
+  assert.equal(S.seCoche(an), false);
+  assert.equal(S.placee(an), false);
+  assert.equal(S.entiere(l.find((x) => x.nom === 'Dentiste')), false);
+});

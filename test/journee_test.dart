@@ -1,6 +1,9 @@
 // Today à l'écran : la journée heure par heure. Un appui long déplace une ligne, une ligne d'agenda se
 // coche comme une tâche, la barre dit les huit heures, et « Décaler » pousse tout le reste.
+import 'dart:convert';
+
 import 'package:bim/avenir.dart';
+import 'package:bim/google.dart';
 import 'package:bim/heures.dart';
 import 'package:bim/huit.dart';
 import 'package:bim/journee.dart';
@@ -57,6 +60,45 @@ void main() {
 
   /// La ligne de Today (« À venir » montre les mêmes tâches demain).
   Finder ligne(String nom) => find.text(nom).first;
+
+  /// Ses deux agendas de jours fériés, le même jour.
+  void feries() {
+    agendas.raw = [{'id': 'feries', 'nom': 'Jours fériés'}];
+    agendas.events = [
+      for (final t in ['Jour de l\'an', 'New Year\'s Day']) {'a': 'feries', 'd': today, 's': 0, 'e': 1440, 't': t, 'j': true, 'u': t},
+    ];
+    addTearDown(() {
+      agendas.raw = [];
+      agendas.events = [];
+    });
+  }
+
+  test('une journée entière ne va pas sur le widget : rien à y faire', () async {
+    feries();
+    store.tasks.add(revient('Montage', 600));
+    await store.feedWidget();
+    final widget = jsonDecode((await SharedPreferences.getInstance()).getString('widget')!) as Map;
+    expect([for (final l in widget['days'][today]['lines'] as List) l['l']], ['Montage']);
+  });
+
+  for (final width in [340.0, 411.0, 703.0]) {
+    ecran('une journée entière se lit au-dessus de Today, jamais dans la liste ($width px)', (tester) async {
+      feries();
+      await montrer(tester, [revient('Montage', 600)]);
+      final titre = tester.getRect(find.text('Today'));
+      for (final nom in ['Jour de l\'an', 'New Year\'s Day']) {
+        expect(find.text(nom), findsOneWidget);
+        final r = tester.getRect(find.widgetWithText(JourEntier, nom));
+        expect(r.bottom, lessThan(titre.top));
+        expect(r.right, lessThanOrEqualTo(width - 14));
+      }
+      // Un appui ouvre sa fiche.
+      await tester.tap(find.text('Jour de l\'an'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('toute la journée'), findsOneWidget);
+      expect(find.text('Jours fériés'), findsOneWidget);
+    }, width: width);
+  }
 
   for (final width in [340.0, 411.0]) {
     ecran('la fiche d\'une date a sa corbeille : aujourd\'hui, ou toutes celles du même nom ($width px)', (tester) async {

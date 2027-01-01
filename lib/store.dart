@@ -1497,7 +1497,8 @@ class Store extends ChangeNotifier {
       final d = DateTime(now.year, now.month, now.day + i);
       final w = schedule.weekOf(d);
       final l = journee(d);
-      final reste = [for (final x in l) if (!x.faite) x];
+      // Une journée entière (Jour de l'an) n'est pas à faire : elle se lit dans l'appli, au-dessus de Today.
+      final reste = [for (final x in l) if (!x.faite && !x.entiere) x];
       final courts = nomsWidget([for (final x in reste) ?x.tache], d, tasks).iterator;
       days[ymd(d)] = {
         'week': schedule.nameOf(w),
@@ -1511,7 +1512,7 @@ class Store extends ChangeNotifier {
               'h': x.placee ? hm(x.debut!).replaceFirst(' h ', 'h') : '',
               'l': x.tache != null && courts.moveNext() ? courts.current : sansEmoji(x.nom),
               'i': x.sorte == Sorte.rappel ? guessLook(x.nom) ?? 'rappel' : x.sujet,
-              if (x.tache == null && x.sorte != Sorte.rappel) 'end': x.debut == -1 ? 24 * 60 : x.fin,
+              if (x.tache == null && x.sorte != Sorte.rappel) 'end': x.fin,
               // L'heure où une tâche devrait être finie (-1 : pas encore placée) : le widget montre d'abord ce qui
               // est en cours et ce qui vient.
               if (x.tache != null) 'f': x.placee ? x.fin : -1,

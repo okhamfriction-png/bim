@@ -179,7 +179,9 @@ class _JourneeState extends State<Journee> with ChaqueMinute {
         final now = DateTime.now(), m = now.hour * 60 + now.minute;
         const fold = 'plie-today';
         final open = !store.openSections.contains(fold);
-        final toutes = store.journee(now);
+        final jour = store.journee(now);
+        final entieres = [for (final x in jour) if (x.entiere && !x.faite) x];
+        final toutes = [for (final x in jour) if (!x.entiere) x];
         // Ce qui est coché s'en va : on le retrouve dans l'historique.
         final reste = [for (final x in toutes) if (!x.faite) x];
         final placees = [for (final x in reste) if (x.placee) x];
@@ -195,7 +197,7 @@ class _JourneeState extends State<Journee> with ChaqueMinute {
         final tard = premiere != null && premiere.debut! + 15 < m && !toutes.any((x) => x.faite && x.travail);
         final trait = enCours.isEmpty ? suite.indexWhere((r) => r.$1 > m) : -1;
 
-        return Panel(
+        final liste = Panel(
           margin: const EdgeInsets.fromLTRB(14, 4, 14, 8),
           header: Semantics(
             button: true,
@@ -263,6 +265,14 @@ class _JourneeState extends State<Journee> with ChaqueMinute {
             ],
           ],
         );
+        if (entieres.isEmpty) return liste;
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+            child: Wrap(spacing: 6, runSpacing: 6, children: [for (final x in entieres) JourEntier(x)]),
+          ),
+          liste,
+        ]);
       });
 
   static bool _court(Ligne x, int m) => x.duree > 0 && x.debut! <= m && m < x.fin;
@@ -319,6 +329,38 @@ class _JourneeState extends State<Journee> with ChaqueMinute {
   }
 }
 
+/// Ce qui dure toute la journée (Jour de l'an, congés) : une étiquette au-dessus de Today. Un appui ouvre sa fiche.
+class JourEntier extends StatelessWidget {
+  final Ligne x;
+  const JourEntier(this.x, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final (icone, c) = eventLook('${x.fiche!['t']}', agendas.colorOf('${x.fiche!['a']}'));
+    return Material(
+      color: Color.alphaBlend(c.withValues(alpha: .13), p.card),
+      borderRadius: BorderRadius.circular(99),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(99),
+        onTap: () => reglerLigne(context, x, DateTime.now()),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 7, 12, 7),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icone, size: 17, color: c),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(x.nom,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13.5, height: 1.2, fontWeight: FontWeight.w700, color: p.ink)),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 /// L'heure d'une ligne, et celle où elle finit. Sans heure : de quoi la choisir.
 class _Heure extends StatelessWidget {
   final Ligne x;
@@ -347,7 +389,6 @@ class _Heure extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: switch (x.debut) {
                   null => [const Icon(Icons.more_time_rounded, size: 23, color: _ambre)],
-                  -1 => [Text('Journée', maxLines: 1, softWrap: false, style: petit.copyWith(fontSize: 11))],
                   -2 => [Text('Retard', maxLines: 1, softWrap: false, style: petit.copyWith(color: prioColors[0]))],
                   final d => [
                       Text(_court(d),

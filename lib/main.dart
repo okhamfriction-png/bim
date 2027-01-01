@@ -199,7 +199,7 @@ class _ShellState extends State<Shell> {
               child: Column(children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 10, 8, 6),
-                  // Petit écran : les boutons se serrent pour laisser l'heure lisible.
+                  // Petit écran : les boutons se serrent pour laisser l'heure et les points lisibles.
                   child: Theme(
                     data: Theme.of(context).copyWith(
                         materialTapTargetSize: MediaQuery.sizeOf(context).width < 400
@@ -246,13 +246,15 @@ class _ShellState extends State<Shell> {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    // Où en est la semaine, en un chiffre ; un appui mène au détail.
-                    WeekPoints(onTap: () => go(3)),
-                    // L'heure qu'il est, en évidence ; elle se resserre si la place manque.
-                    const Expanded(
+                    // L'heure qu'il est, en évidence.
+                    const Horloge(),
+                    // Au milieu, où en est la semaine, en un chiffre ; un appui mène au détail. Il se resserre si
+                    // la place manque.
+                    Expanded(
                       child: Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 2),
-                        child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: Horloge())),
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Center(
+                            child: FittedBox(fit: BoxFit.scaleDown, child: WeekPoints(onTap: () => go(3)))),
                       ),
                     ),
                     if (consignes.all.isNotEmpty)
