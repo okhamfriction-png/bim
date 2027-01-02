@@ -90,6 +90,9 @@ L'ampoule de Today ouvre toutes les idées, filtrées en haut : Tout, Short, Sto
 vlog, maxime). Le bouton au bout de chaque ligne archive l'idée, ou la ressort des archives, avec « Annuler » à sa place. Mise de côté ainsi, elle porte
 `rangeeLe` et non `realiseeLe` : elle ne compte pas comme faite. Écran : `lib/carnet_idees.dart` et `bureau/src/lib/Carnet.svelte`.
 
+Chaque idée a sa priorité, de P0 à P4 (`priorite`, 2 par défaut), qui range la liste et la filtre ; `ordreIdee` départage deux idées de même priorité. Trois volets :
+Idées, Archives (mises de côté) et Corbeille (réalisées, ou écartées avec `corbeilleLe`). On en ressort une idée telle qu'elle était, priorité comprise.
+
 Une face cam a toujours la même trame, que Marouane remplit : besoin primaire, question, hook, le chat dans le four (le mystère laissé ouvert), thèse et
 antithèse en puces, sa conclusion, et du perso si besoin. Elle est gardée sur l'idée (`trame` : {case: texte}, un point par ligne) ; mêmes cases dans
 `lib/trame.dart` et `bureau/src/lib/trame.js`.

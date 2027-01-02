@@ -662,7 +662,8 @@ def cmd_idee(a):
         if a.prevoir:
             items.remove(idea)
             items.append(idea)
-            idea.pop('realiseeLe', None)
+            for cle in ('realiseeLe', 'rangeeLe', 'corbeilleLe'):
+                idea.pop(cle, None)
             idea['etat'] = 'prevue'
         task['updatedAt'] = now_ms()
         return ("Prévue" if a.prevoir else "En réserve"), task['title']

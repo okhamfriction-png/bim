@@ -29,13 +29,20 @@ export function writtenIdea(t, text) {
   return known ? (known.etat === 'faite' ? null : known.texte) : cleanIdea(text) || null;
 }
 // Les anciens choix restent un indice de priorité, jamais une validation automatique.
-function score(i) {
-  const subject = ideaTitle(i);
-  const priority = i.priorite ?? (i.etat === 'prevue' ? 0 :
-    /atelier|impro|peur|oser|rencontre|compliment|conversation|bonjour|soirée|regard|blanc/i.test(subject) ? 1 : 2);
+export const priorityOf = i => Number.isInteger(i.priorite) && i.priorite>=0 && i.priorite<=4
+  ? i.priorite : i.etat==='prevue' ? 0 : 2;
+export const inTrash = i => !!(i.realiseeLe || i.corbeilleLe);
+export function trashIdea(t,i) {
+  if(i.video)return;
+  const n = new Date();
+  const day = [n.getFullYear(),n.getMonth()+1,n.getDate()].map(x=>String(x).padStart(2,'0')).join('-');
+  putBackIdea(t,{...i,avantArchive:i.etat==='faite'?i.avantArchive:i.etat,etat:'faite',corbeilleLe:day});
+}
+export function score(i) {
+  const priority=priorityOf(i);
   const effort = i.effort ?? (/100 |plusieurs sorties|montage|vérifier/i.test(i.texte) ? 3 :
     /personnages|complice|switch|rejoue/i.test(i.texte) ? 2 : 1);
-  return priority * 10 + effort;
+  return priority * 10000 + Math.max(0, Math.min(9999, i.ordreIdee ?? 100 + effort));
 }
 export function suggestions(t) {
   return ideas(t).filter(i => i.etat !== 'faite').sort((a,b) => score(a)-score(b));
@@ -64,7 +71,7 @@ export function putBackIdea(t, before) {
 export function restoreIdea(t, text) {
   t.meta = {...t.meta, idees:ideas(t).map(i=>{
     if (i.texte!==text || i.etat!=='faite') return i;
-    const {realiseeLe, rangeeLe, avantArchive, ...rest} = i;
+    const {realiseeLe, corbeilleLe, rangeeLe, avantArchive, ...rest} = i;
     return {...rest, etat:avantArchive ?? 'reserve'};
   })};
 }

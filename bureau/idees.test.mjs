@@ -89,3 +89,16 @@ test('mise de côté : ni faite, ni comptée, et décocher la tâche ne la fait 
  archiveIdea(t,'B');restoreIdea(t,'B');
  assert.deepEqual(ideas(t)[1],avant);
 });
+
+test('P0 à P4, corbeille réversible et archive séparée', async () => {
+ const {trashIdea, inTrash}=await import('./src/lib/idees.js');
+ const t={meta:{idees:[{texte:'A',etat:'reserve',priorite:4},{texte:'B',etat:'reserve',priorite:0},{texte:'C',etat:'reserve'}]}};
+ assert.deepEqual(suggestions(t).map(i=>i.texte),['B','C','A']);
+ archiveIdea(t,'B',day);
+ archiveIdea(t,'C');
+ trashIdea(t,ideas(t)[0]);
+ assert.deepEqual(archivedIdeas(t).filter(inTrash).map(i=>i.texte),['A','B']);
+ assert.deepEqual(archivedIdeas(t).filter(i=>!inTrash(i)).map(i=>i.texte),['C']);
+ restoreIdea(t,'A');
+ assert.deepEqual(suggestions(t),[{texte:'A',etat:'reserve',priorite:4}]);
+});
