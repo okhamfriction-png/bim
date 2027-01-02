@@ -824,22 +824,31 @@ class Store extends ChangeNotifier {
     );
   }
 
-  /// Met une tâche qui revient un jour précis, avec son heure et son thème, même hors de ses jours. `quitte` :
+  /// Met une tâche qui se refait un jour précis, avec son heure et son thème, même hors de ses jours. `quitte` :
   /// le jour d'où elle part, si elle change de jour ; elle y reviendra la fois d'après. `seule` : elle prend une place
-  /// qui vient de se libérer, rien d'autre ne bouge.
+  /// qui vient de se libérer, rien d'autre ne bouge. Une face cam déjà faite un autre jour se rouvre.
   Mise prevoirA(Task t, DateTime d, int heure,
       {Iterable<String> themes = const [], DateTime? quitte, bool seule = false}) {
-    final retour = _retourMeta(t);
+    final retour = _retourMeta(t), etat = (t.pickedOn, t.status, t.doneAt, t.archived);
     if (quitte != null) {
       final jour = ymd(quitte), long = (t.meta['durees'] as Map?)?[jour];
       t.prevoir(quitte, const []);
-      t.meta['sauf'] = {...t.skipped, jour}.toList()..sort();
+      if (t.repeats) t.meta['sauf'] = {...t.skipped, jour}.toList()..sort();
       _oublierHeure(t, jour);
       if (long != null) t.meta['durees'] = {...t.meta['durees'] as Map, ymd(d): long}..remove(jour);
     }
     if (t.skippedOn(d)) remettreLe(t, d);
     t.prevoir(d, themes);
-    if (!t.dueOn(d, kids: kidsOn(d))) t.ajouterLe(d);
+    if (t.repeats) {
+      if (!t.dueOn(d, kids: kidsOn(d))) t.ajouterLe(d);
+    } else {
+      if (t.status == 'done') {
+        t.status = 'todo';
+        t.doneAt = null;
+        t.archived = false;
+      }
+      t.pickedOn = ymd(d);
+    }
     touch(t);
     if (seule) poserHeure(t, d, heure, toujours: false);
     final m = seule ? null : mettre(aPlacer(t, d), d, heure, toujours: false);
@@ -848,7 +857,24 @@ class Store extends ChangeNotifier {
       suite: m?.suite ?? const [],
       undo: () {
         m?.undo();
+        t.pickedOn = etat.$1;
+        t.status = etat.$2;
+        t.doneAt = etat.$3;
+        t.archived = etat.$4;
         retour();
+      }
+    );
+  }
+
+  /// Met une activité de l'agenda (la musculation) dans un jour où elle n'est pas, ce jour-là seulement.
+  Mise ajouterBloc(Ligne x, DateTime d, int heure, {int? duree}) {
+    final m = deplacer(x, d, heure, duree: duree);
+    return (
+      heure: m.heure,
+      suite: m.suite,
+      undo: () {
+        m.undo();
+        skipDay(x.bloc!);
       }
     );
   }
@@ -962,7 +988,7 @@ class Store extends ChangeNotifier {
         });
         final durees = (t.meta['durees'] as Map?)?.cast<String, dynamic>();
         if (!ici && t.duree == null && durees?[jour] == null && x.duree > 0) t.meta['durees'] = {...?durees, jour: x.duree};
-        t.repeats ? retours.add(prevoirA(t, d, heure, themes: t.themesPoses(d), seule: x.placee).undo) : poserLe(t, d, heure: heure);
+        t.seRefait ? retours.add(prevoirA(t, d, heure, themes: t.themesPoses(d), seule: x.placee).undo) : poserLe(t, d, heure: heure);
       }
       installer(y, x.placee ? x.duree : null);
     }

@@ -410,7 +410,8 @@ class HeureSheet extends StatefulWidget {
   final Ligne ligne;
   final DateTime jour;
   final bool pose;
-  const HeureSheet(this.ligne, this.jour, {this.pose = false, super.key});
+  final int? heure; // l'heure libre qu'il a touchée
+  const HeureSheet(this.ligne, this.jour, {this.pose = false, this.heure, super.key});
   @override
   State<HeureSheet> createState() => _HeureSheetState();
 }
@@ -418,7 +419,7 @@ class HeureSheet extends StatefulWidget {
 class _HeureSheetState extends State<HeureSheet> {
   late final jour = store.journee(widget.jour);
   Ligne get x => widget.ligne;
-  late int heure = switch (x.tache) {
+  late int heure = widget.heure ?? switch (x.tache) {
     null when widget.pose => heureAilleurs(jour, x, widget.jour),
     _ when x.placee => x.debut!,
     null => heureLibre(jour, widget.jour),
@@ -498,10 +499,10 @@ class _HeureSheetState extends State<HeureSheet> {
 }
 
 /// Règle l'heure d'une ligne. Dit ce qui a changé, avec de quoi revenir en arrière.
-Future<void> reglerHeure(BuildContext context, Ligne x, DateTime jour) async {
+Future<void> reglerHeure(BuildContext context, Ligne x, DateTime jour, {int? heure}) async {
   HapticFeedback.selectionClick();
   final says = ScaffoldMessenger.of(context);
-  final r = await sheet<Reglage>(context, HeureSheet(x, jour), fixe: true);
+  final r = await sheet<Reglage>(context, HeureSheet(x, jour, heure: heure), fixe: true);
   if (r == null) return;
   VoidCallback? retour;
   if (r.duree != x.duree || r.travail != x.travail) {
@@ -527,8 +528,8 @@ String ditMise(Mise m, String nom, {String quand = '', bool toujours = false}) {
 }
 
 /// Pose une tâche simple un jour, à l'heure qu'il choisit ; null s'il a refermé sans choisir.
-Future<Mise?> poserAvecHeure(BuildContext context, Task t, DateTime jour) async {
-  final r = await sheet<Reglage>(context, HeureSheet(aPlacer(t, jour), jour, pose: true), fixe: true);
+Future<Mise?> poserAvecHeure(BuildContext context, Task t, DateTime jour, {int? heure}) async {
+  final r = await sheet<Reglage>(context, HeureSheet(aPlacer(t, jour), jour, pose: true, heure: heure), fixe: true);
   if (r == null) return null;
   final (jourAvant, heureAvant) = (t.pickedOn, t.heures[t.pickedOn]);
   final retour = r.duree != (t.duree ?? (t.call ? 30 : 60)) || r.travail != t.travail

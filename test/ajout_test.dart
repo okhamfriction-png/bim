@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:bim/ajout.dart';
+import 'package:bim/echanger.dart';
 import 'package:bim/avenir.dart';
 import 'package:bim/heures.dart';
 import 'package:bim/huit.dart';
@@ -10,6 +11,7 @@ import 'package:bim/main.dart';
 import 'package:bim/models.dart';
 import 'package:bim/rappels.dart';
 import 'package:bim/store.dart';
+import 'package:bim/themes.dart';
 import 'package:bim/tout.dart';
 import 'package:bim/ui.dart';
 import 'package:bim/widget.dart';
@@ -87,7 +89,7 @@ void main() {
     await open(tester);
     await tester.tap(find.byTooltip('Nouvelle tâche du jour'));
     await tester.pumpAndSettle();
-    expect(find.text('Nouvelle tâche · Today'), findsOneWidget);
+    expect(find.text('Ajouter à Today'), findsOneWidget);
     expect(find.byType(Segmented), findsNothing);
     expect(find.byType(PrioPicks), findsNothing);
     await tester.enterText(find.byType(TextField), 'virement théâtre');
@@ -100,6 +102,75 @@ void main() {
     expect(Store.stays(t), isFalse);
     // Le bloc ne s'est pas refermé sous le doigt.
     expect(store.openSections.contains('plie-today'), isFalse);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  Task faceCam() => Task(title: 'Face cam', domain: 'Contenu', source: 'essai', meta: {
+        'type': 'video', 'formatIdees': 'face', 'compte': 'vidéos',
+        'idees': [for (final x in ['Le regard', 'La peur', 'Le silence']) {'texte': x, 'etat': 'reserve'}],
+      });
+
+  for (final width in [360.0, 640.0]) {
+    testWidgets('le « + » de Today montre la face cam et ses idées ; on en coche deux, à $width px', (tester) async {
+      store.tasks.addAll([faceCam(), Task(title: 'Compta', domain: 'Personnel', source: 'essai')]);
+      await open(tester, width: width);
+      await tester.tap(find.byTooltip('Nouvelle tâche du jour'));
+      await tester.pumpAndSettle();
+      final ligne = find.widgetWithText(LigneExistante, 'Face cam');
+      expect(find.descendant(of: ligne, matching: find.text('3')), findsOneWidget); // combien d'idées
+      expect(find.widgetWithText(LigneExistante, 'Compta'), findsOneWidget);
+      expect(find.text('Ajouter'), findsNothing); // rien n'est écrit : pas de bouton qui ne ferait rien
+      await tester.tap(ligne);
+      await tester.pumpAndSettle();
+      for (final x in ['Le regard', 'Le silence']) {
+        await tester.tap(find.text(x));
+        await tester.pump();
+      }
+      await tester.tap(find.textContaining('Mettre à'));
+      await tester.pumpAndSettle();
+      final t = store.tasks.first, n = DateTime.now();
+      expect([t.pickedOn, ...t.themesPoses(n)], [ymd(n), 'Le regard', 'Le silence']);
+      expect(find.text('Le regard · Le silence'), findsOneWidget); // ce qu'il a prévu se lit dans Today
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+      expect([t.pickedOn, ...t.themesPoses(n)], [null]);
+      await tester.pump(const Duration(seconds: 5));
+    });
+  }
+
+  testWidgets('écrire cherche dans ce qui existe, ou crée une tâche nouvelle', (tester) async {
+    store.tasks.addAll([faceCam(), Task(title: 'Compta', domain: 'Personnel', source: 'essai')]);
+    await open(tester);
+    await tester.tap(find.byTooltip('Nouvelle tâche du jour'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'càm');
+    await tester.pumpAndSettle();
+    expect(find.byType(LigneExistante), findsOneWidget);
+    expect(find.widgetWithText(LigneExistante, 'Face cam'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'virement théâtre');
+    await tester.pumpAndSettle();
+    expect(find.byType(LigneExistante), findsNothing);
+    await tester.tap(find.text('Ajouter'));
+    await tester.pumpAndSettle();
+    expect(store.tasks.last.title, 'Virement théâtre');
+    expect(store.tasks.last.pickedOn, ymd(DateTime.now()));
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('l\'heure libre touchée dans la journée est celle de la tâche reprise', (tester) async {
+    store.tasks.addAll([faceCam(), Task(title: 'Compta', domain: 'Personnel', source: 'essai')]);
+    for (final nom in ['Face cam', 'Compta']) {
+      await tester.pumpWidget(MaterialApp(key: UniqueKey(), home: Scaffold(body: Builder(
+          builder: (c) => TextButton(onPressed: () => sheet<void>(c, const AddTaskSheet(into: 'today', heure: 22 * 60)), child: const Text('ouvrir'))))));
+      await tester.tap(find.text('ouvrir'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(LigneExistante, nom));
+      await tester.pumpAndSettle();
+      expect(find.text('Mettre à 22 h'), findsOneWidget); // ce qui s'y trouve passera après
+      await tester.tap(find.textContaining('Mettre à'));
+      await tester.pumpAndSettle();
+    }
+    expect([for (final t in store.tasks) t.pickedOn], [ymd(DateTime.now()), ymd(DateTime.now())]);
     await tester.pump(const Duration(seconds: 5));
   });
 

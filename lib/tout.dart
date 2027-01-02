@@ -1077,7 +1077,7 @@ class _TaskLineState extends State<TaskLine> {
                             decoration: done ? TextDecoration.lineThrough : null,
                             color: done ? p.sub : p.ink)),
                     widget.duree),
-                if (t.repeats) ThemeLine(t, now),
+                if (t.seRefait) ThemeLine(t, now),
               ]),
             ),
             JourPose(t),
@@ -1146,7 +1146,7 @@ class _TaskLineState extends State<TaskLine> {
                   ]),
             ),
             const SizedBox(height: 6),
-            if (t.repeats && !done) ThemeButton(t, now),
+            if ((t.repeats || (t.seRefait && t.pickedToday)) && !done) ThemeButton(t, now),
             if (showGuide) Fiche(t, key: ValueKey(t.id)),
             // Son icône dit déjà ce qu'elle est, et sa fiche qui l'a demandée : pas de redite.
             if (t.repeats)

@@ -8,14 +8,14 @@
   import Avenir from './Avenir.svelte';
   import Journee from './Journee.svelte';
   import Theme from './Theme.svelte';
-  import { themeSay, themeGoesOn } from './themes.js';
+  import { themeSay, themeGoesOn, seRefait } from './themes.js';
   import { dailyTitle, instructions, suggestions, archiveDone, ideasCount, faceCam } from './idees.js';
   // L'ordre du jour, côté bureau : Today (la journée heure par heure, tâches et agenda ensemble), les jours à
   // venir, To do (à faire à terme), des boîtes qui se referment, puis la santé. On ajoute par le « + » en haut à
   // droite de chaque bloc. Même ordre et mêmes couleurs que sur le téléphone (lib/tout.dart).
   import {
     app, saveUi, ymd, dateOf, PRIO, prioOf, setPrio, todayTasks, dansTodo, isDone, toggleDone, repeats, repeatLabel,
-    toggleSub, subDoneOn, subsDoneOn, counts, countSay, setCount, countGoal, countOn, runs, deadlineLabel,
+    toggleSub, subDoneOn, subsDoneOn, counts, countSay, setCount, countGoal, countOn, runs, deadlineLabel, pickedToday,
     daysLeft, dueOn, doneDay, record, addDays, mondayOf, textsFrom, hasScript, unitPoints,
   } from './store.svelte.js';
   import Cartes from './Cartes.svelte';
@@ -37,6 +37,9 @@
   import Corbeille from './Corbeille.svelte';
   import Rappel from './Rappel.svelte';
   import Saisie from './Saisie.svelte';
+  import Heure from './Heure.svelte';
+  import { ditMise } from './heures.js';
+  import { journee } from './journee.js';
 
   const now = $derived(new Date(app.now));
   const minutes = $derived(now.getHours() * 60 + now.getMinutes());
@@ -58,6 +61,15 @@
   let { said = () => {}, edit = () => {} } = $props();
   let adding = $state(''); // le « + » touché : 'rappel', 'today' ou 'todo'
   let heure = $state(null); // l'heure libre où il a cliqué
+  // Ce qui existe déjà, choisi dans le « + » : { y : sa ligne, h : l'heure où il a cliqué, la : elle est déjà dans la journée }.
+  let reprise = $state.raw(null);
+  function reprendre(y) {
+    reprise = { y, h: heure, la: journee(now).some((x) => x.cle === y.cle) };
+    adding = '';
+    heure = null;
+  }
+  // Son nom est lu en ouvrant : la fenêtre se referme avant de le dire.
+  const posee = (nom) => (m) => said(ditMise(m, nom), m.undo);
   let countingId = $state(null);
   const counting = $derived(app.doc.tasks.find(t=>!t.deleted && t.id===countingId)); // la tâche dont on saisit le compte du jour
   let openSubs = $state(new Set()); // les sous-tâches dont le texte est déplié
@@ -241,7 +253,7 @@
           aria-label={fini ? 'Rouvrir' : 'Terminer'}>{fini ? '●' : '○'}</button>
         <button class="line" onclick={() => (open = open === t.id ? null : t.id)}>
           <Pastille {t} />
-          <span class="lbl"><Nom {duree} {fini}>{dailyTitle(t, now, app.doc.tasks)}</Nom>{#if repeats(t) && themeSay(t, now)}<small class="theme">{themeSay(t, now)}</small>{/if}</span>
+          <span class="lbl"><Nom {duree} {fini}>{dailyTitle(t, now, app.doc.tasks)}</Nom>{#if seRefait(t) && themeSay(t, now)}<small class="theme">{themeSay(t, now)}</small>{/if}</span>
           <!-- Posée un jour à venir, elle attend ici : son jour se lit sur sa ligne. -->
           {#if !repeats(t) && t.pickedOn > ymd(now)}<span class="when">{shortDay(t.pickedOn)}</span>{/if}
           {#if runs(t)}
@@ -272,7 +284,7 @@
             <span class="gap"></span>
             <Gestes {t} {said} calendrier={!apres} onedit={() => { writing = ''; editing = t.id; }} />
           </div>
-          {#if repeats(t) && !fini}
+          {#if (repeats(t) || (seRefait(t) && pickedToday(t))) && !fini}
             <button class="topic" onclick={() => (theming = t.id)}><Icone k="lightbulb" c="#e9a217" /> {themeSay(t, now) || 'Choisir le thème'}</button>
           {/if}
           {#if t.meta?.formatIdees && !fini}<Fiche task={t} {said}/>{/if}
@@ -374,7 +386,12 @@
     done={(t, before) => said(`Fait : ${t.title}`, () => setCount(t, before))} />
 {/if}
 {#if adding === 'rappel'}<Rappel close={() => (adding = '')} done={said} />
-{:else if adding}<Saisie into={adding} {heure} close={() => { adding = ''; heure = null; }} rappel={() => (adding = 'rappel')} {said} {edit} />{/if}
+{:else if adding}<Saisie into={adding} {heure} close={() => { adding = ''; heure = null; }} rappel={() => (adding = 'rappel')} {reprendre} {said} {edit} />{/if}
+{#if reprise}
+  {@const { y, h, la } = reprise}
+  {#if y.tache && seRefait(y.tache)}<Theme t={y.tache} day={now} heure={h} close={() => (reprise = null)} fait={posee(y.nom)} />
+  {:else}<Heure x={y} jour={now} pose={!la || !!y.tache} ajout={!la} debut={h} close={() => (reprise = null)} {said} />{/if}
+{/if}
 {#if rappel}{#key rappel.id}<Rappel event={rappel} close={() => (rappel = null)} done={said} />{/key}{/if}
 {#if past}<Historique close={() => (past = false)} />{/if}
 {#if shown}<Evenement event={shown} modifier={editer} close={() => (shown = null)} {said} />{/if}

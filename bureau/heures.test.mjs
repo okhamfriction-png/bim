@@ -408,6 +408,33 @@ a830('échanger : l’autre prend son heure et son temps, ce jour-là seulement,
   m.undo();
   assert.deepEqual(fige(), avant);
 });
+// ---- Le « + » de Today : tout ce qui existe ----
+const faceCam = (plus = {}, meta = {}) => simple('Face cam', { domain: 'Contenu', ...plus, meta: { type: 'video', formatIdees: 'face', compte: 'vidéos',
+  idees: ['Un', 'Deux', 'Trois'].map((texte) => ({ texte, etat: 'reserve' })), ...meta } });
+a830('le « + » : ce qui se refait, face cam comprise, puis les activités, puis le To do', () => {
+  pose([simple('Compta', { priority: 0 }), revient('Story', { heure: 690 }), revient('Maxime', { jours: [autre] }), faceCam()]);
+  S.app.doc.schedule.blocks = [{ id: 'b', days: [autre], start: 540, end: 600, label: '🏋️ Musculation', week: '*', fixed: true }];
+  assert.deepEqual(noms(null), ['Story', 'Maxime', 'Face cam', 'Musculation', 'Compta']);
+  const y = pour(null, 'Musculation'), m = S.ajouterBloc(y, now, 1020, { duree: 90 });
+  assert.deepEqual(lues(now), [['Story', 690, 60], ['Musculation', 1020, 90]]);
+  assert.equal(leJour(demain, 'Musculation').debut, 540);
+  m.undo();
+  assert.deepEqual(lues(now), [['Story', 690, 60]]);
+  assert.equal(leJour(demain, 'Musculation').debut, 540);
+});
+a830('la face cam faite hier se reprend avec ses idées, et « Annuler » la rend comme elle était', () => {
+  const hier = S.ymd(S.addDays(now, -1));
+  pose([faceCam({ status: 'done', doneAt: S.dateOf(hier).getTime(), pickedOn: null }, { faits: [hier], nombres: { [hier]: 2 } })]);
+  const [t] = S.app.doc.tasks, lu = () => JSON.stringify([t.status, t.doneAt, t.pickedOn, Object.entries(t.meta).sort()]), avant = lu();
+  assert.deepEqual(noms(null), ['Face cam']);
+  const m = S.prevoirA(t, now, 900, ['Un', 'Trois']);
+  assert.deepEqual([t.status, t.pickedOn, t.meta.themes[S.ymd(now)], t.meta.nombres], ['todo', S.ymd(now), ['Un', 'Trois'], { [hier]: 2 }]);
+  assert.deepEqual(lues(now), [['Face cam', 900, 60]]);
+  m.undo();
+  assert.equal(lu(), avant);
+  S.setCount(t, 1, now);
+  assert.deepEqual(noms(null), []);
+});
 a830('échanger deux tâches de la journée : chacune prend l’heure de l’autre, et la suite se pousse', () => {
   pose([revient('Impro', { heure: 900 }), revient('Maxime', { heure: 540, duree: 120 }), revient('Montage', { heure: 960 })]);
   const avant = fige(), x = de('Impro');

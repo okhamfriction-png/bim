@@ -22,6 +22,15 @@ extension Themes on Task {
   /// Ses thèmes portent-ils sur ses idées ?
   bool get themesIdees => meta['formatIdees'] != null;
 
+  /// Se refait-elle ? Elle revient d'elle-même, ou elle garde ses idées d'une fois sur l'autre (la face cam).
+  bool get seRefait => repeats || themesIdees;
+
+  /// Peut-on la mettre dans un jour ? Faite un autre jour, la face cam se reprend tant qu'il lui reste des idées.
+  bool get seReprend =>
+      repeats ||
+      open ||
+      (themesIdees && counts && status == 'done' && suggestions.isNotEmpty && !doneDay(DateTime.now()));
+
   /// Ce qui a été choisi pour ce jour-là. Une idée faite un autre jour n'y est plus ; celle qui est
   /// devenue une vidéo de Publier reste prévue.
   List<String> themesPoses(DateTime d) {
@@ -68,15 +77,14 @@ extension Themes on Task {
     ];
   }
 
-  /// Ce qu'on peut choisir pour ce jour-là : ce qui est déjà posé, puis ses idées. Une tâche sans
-  /// idées propose ses thèmes passés restés sans coche.
+  /// Ce qu'on peut choisir pour ce jour-là : ce qui est déjà posé, puis ses idées. Une tâche dont les thèmes
+  /// s'écrivent à part propose aussi ceux qui sont restés sans coche.
   List<Map<String, dynamic>> themesProposes(DateTime d) {
     final now = DateTime.now(), l = {for (final x in themesPoses(d)) x: ideeDe(x)};
-    if (themesIdees) {
-      for (final i in suggestions) {
-        l.putIfAbsent(i['texte'], () => i);
-      }
-    } else {
+    for (final i in suggestions) {
+      l.putIfAbsent(i['texte'], () => i);
+    }
+    if (!themesIdees) {
       for (var i = 1; i <= textsKeptDays; i++) {
         final passe = _plus(now, -i);
         if (doneDay(passe)) continue;

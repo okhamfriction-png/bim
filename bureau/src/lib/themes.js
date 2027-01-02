@@ -5,13 +5,18 @@
 //                 de ses idées : écrit ici, il entre dans sa liste ; fait, il est archivé comme les autres.
 // Un thème posé un jour où la tâche ne vient pas d'habitude la fait venir ce jour-là ; sans thème, c'est `meta.aussi` :
 // [les jours ajoutés], le contraire de `meta.sauf`.
-import { ymd, dateOf, addDays, doneDay } from './store.svelte.js';
+import { ymd, dateOf, addDays, doneDay, repeats, isOpen, counts } from './store.svelte.js';
 import { ideas, suggestions, appendIdea, sameIdea, cleanIdea, ideaTitle } from './idees.js';
 
 const KEPT_DAYS = 60;
 const setOn = (t, day) => (Array.isArray(t.meta?.themes?.[day]) ? t.meta.themes[day] : []);
 /** Ses thèmes portent-ils sur ses idées ? */
 export const themesAreIdeas = (t) => !!t.meta?.formatIdees;
+/** Se refait-elle ? Elle revient d'elle-même, ou elle garde ses idées d'une fois sur l'autre (la face cam). */
+export const seRefait = (t) => repeats(t) || themesAreIdeas(t);
+/** Peut-on la mettre dans un jour ? Faite un autre jour, la face cam se reprend tant qu'il lui reste des idées. */
+export const seReprend = (t) => repeats(t) || isOpen(t) ||
+  (themesAreIdeas(t) && counts(t) && t.status === 'done' && suggestions(t).length > 0 && !doneDay(t, new Date()));
 
 /** Ce qui a été choisi pour ce jour-là. Une idée faite un autre jour n'y est plus ; celle qui est
     devenue une vidéo de Publier reste prévue. */
@@ -50,12 +55,12 @@ export function themeDay(t, x, except = null) {
     .filter((k) => k >= now && (!except || k !== ymd(except)) && !t.meta.sauf?.includes(k) && setOn(t, k).includes(x)).sort();
   return day ? dateOf(day) : null;
 }
-/** Ce qu'on peut choisir pour ce jour-là : ce qui est déjà posé, puis ses idées. Une tâche sans idées
-    propose ses thèmes passés restés sans coche. */
+/** Ce qu'on peut choisir pour ce jour-là : ce qui est déjà posé, puis ses idées. Une tâche dont les thèmes
+    s'écrivent à part propose aussi ceux qui sont restés sans coche. */
 export function themeChoices(t, d) {
   const l = new Map(themesSet(t, d).map((x) => [x, ideaOf(t, x)]));
-  if (themesAreIdeas(t)) for (const i of suggestions(t)) l.has(i.texte) || l.set(i.texte, i);
-  else for (let n = 1; n <= KEPT_DAYS; n++) {
+  for (const i of suggestions(t)) l.has(i.texte) || l.set(i.texte, i);
+  if (!themesAreIdeas(t)) for (let n = 1; n <= KEPT_DAYS; n++) {
     const past = addDays(new Date(), -n);
     if (doneDay(t, past)) continue;
     for (const x of setOn(t, ymd(past))) if (!themeDay(t, x, d) && !l.has(x)) l.set(x, { texte: x });

@@ -6,10 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'avenir.dart' show shortDay;
+import 'file_idees.dart';
 import 'heures.dart';
 import 'huit.dart';
 import 'models.dart';
 import 'store.dart';
+import 'themes.dart';
 import 'tout.dart';
 import 'ui.dart';
 
@@ -45,6 +47,64 @@ class BoutonEchanger extends StatelessWidget {
           icon: const Icon(Icons.swap_horiz_rounded, size: 24, color: turquoise));
 }
 
+/// Une tâche qui existe déjà, à choisir : son icône, son nom, combien d'idées elle porte, et son heure si elle est déjà
+/// dans la journée. Une tâche du To do dit sa priorité.
+class LigneExistante extends StatelessWidget {
+  final Ligne ligne;
+  final VoidCallback onTap;
+  final int? heure;
+  final bool echange; // les deux échangent leur heure
+  const LigneExistante(this.ligne, this.onTap, {this.heure, this.echange = false, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context), t = ligne.tache;
+    final petit = TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: p.sub);
+    final idees = t?.suggestions.length ?? 0;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        child: Row(children: [
+          t == null ? TypeDot(ligne.sujet, size: 30) : TypeDot.of(t, size: 30),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Text(ligne.nom,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 14.5, height: 1.25, fontWeight: FontWeight.w600, color: p.ink)),
+          ),
+          if (idees > 0)
+            Semantics(
+              label: '$idees idée${idees > 1 ? 's' : ''}',
+              excludeSemantics: true,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.lightbulb_rounded, size: 17, color: Color(0xFFE9A217)),
+                  const SizedBox(width: 3),
+                  Text('$idees', style: petit),
+                ]),
+              ),
+            ),
+          if (heure != null) ...[
+            const SizedBox(width: 10),
+            Text(hm(heure!), style: petit),
+            if (echange) ...[
+              const SizedBox(width: 4),
+              Icon(Icons.swap_horiz_rounded, semanticLabel: 'Les deux échangent leur heure', size: 18, color: p.sub),
+            ],
+          ] else if (t != null && !t.seRefait) ...[
+            const SizedBox(width: 8),
+            PrioChip(t.prio),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
 class EchangeSheet extends StatelessWidget {
   final Ligne ligne;
   final DateTime jour;
@@ -58,39 +118,10 @@ class EchangeSheet extends StatelessWidget {
     final auj = ymd(jour) == ymd(DateTime.now());
     final petit = TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: p.sub);
 
-    Widget choix(Ligne y) {
-      final t = y.tache;
-      // Déjà dans la journée : son heure dit où ira l'autre.
-      final la = croisent(jours, ligne, y, jour);
-      return InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => Navigator.pop(context, y),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 7),
-          child: Row(children: [
-            t == null ? TypeDot(y.sujet, size: 30) : TypeDot.of(t, size: 30),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Text(y.nom,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 14.5, height: 1.25, fontWeight: FontWeight.w600, color: p.ink)),
-            ),
-            if (la) ...[
-              const SizedBox(width: 8),
-              Text(hm(y.debut!), style: petit),
-              const SizedBox(width: 4),
-              Icon(Icons.swap_horiz_rounded, semanticLabel: 'Les deux échangent leur heure', size: 18, color: p.sub),
-            ] else if (t != null && !t.repeats) ...[
-              const SizedBox(width: 8),
-              PrioChip(t.prio),
-            ],
-          ]),
-        ),
-      );
-    }
+    Widget choix(Ligne y) => LigneExistante(y, () => Navigator.pop(context, y),
+        heure: croisent(jours, ligne, y, jour) ? y.debut : null, echange: true);
 
-    final todo = [for (final y in l) if (y.tache?.repeats == false) y];
+    final todo = [for (final y in l) if (y.tache?.seRefait == false) y];
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
         ligne.tache == null ? TypeDot(ligne.sujet, size: 34) : TypeDot.of(ligne.tache!, size: 34),
@@ -111,7 +142,7 @@ class EchangeSheet extends StatelessWidget {
         Padding(
             padding: const EdgeInsets.symmetric(vertical: 14),
             child: Text('Aucune autre tâche à mettre ici.', style: TextStyle(fontSize: 14.5, color: p.sub))),
-      for (final y in l) if (y.tache?.repeats != false) choix(y),
+      for (final y in l) if (y.tache?.seRefait != false) choix(y),
       if (todo.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 14, bottom: 2), child: Text('To do', style: petit)),
       for (final y in todo) choix(y),
     ]);

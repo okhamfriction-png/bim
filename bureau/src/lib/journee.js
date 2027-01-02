@@ -10,7 +10,7 @@ import {
   aPlacer, cascade, composerJour, croisent, deborder, decaler, compteCommeTravail, dureeDe, heureAilleurs, heureProposee, heuresDe, nomEtDetail, placee, poser,
 } from './heures.js';
 import { sansAccents } from './types.js';
-import { setThemes, themesSet } from './themes.js';
+import { seRefait, setThemes, themesSet } from './themes.js';
 
 /** Tout ce que porte un jour : ses tâches à leur heure, et ce que l'agenda y ajoute. `garder` : l'id d'une tâche qui
  *  reste montrée même retirée du jour, ses réglages sont ouverts. */
@@ -133,16 +133,16 @@ export function mettreLe(t, d, heure) {
   const retour = poserLe(t, d, heure), m = mettre(aPlacer(t, d), d, heure);
   return { heure, suite: [], ...m, undo: () => { m?.undo(); retour(); } };
 }
-/** Met une tâche qui revient un jour précis, avec son heure et son thème, même hors de ses jours. `quitte` : le jour d'où
+/** Met une tâche qui se refait un jour précis, avec son heure et son thème, même hors de ses jours. `quitte` : le jour d'où
  *  elle part, si elle change de jour ; elle y reviendra la fois d'après. `seule` : elle prend une place qui vient de se
- *  libérer, rien d'autre ne bouge. Même retour que `mettre`. */
+ *  libérer, rien d'autre ne bouge. Une face cam déjà faite un autre jour se rouvre. Même retour que `mettre`. */
 export function prevoirA(t, d, heure, themes = [], quitte = null, seule = false) {
-  const retour = retourMeta(t), jour = ymd(d);
+  const retour = retourMeta(t), jour = ymd(d), etat = { pickedOn: t.pickedOn, status: t.status, doneAt: t.doneAt, archived: t.archived };
   const sauf = new Set(t.meta?.sauf ?? []);
   if (quitte) {
     const la = ymd(quitte);
     setThemes(t, quitte, []);
-    sauf.add(la);
+    if (repeats(t)) sauf.add(la);
     const { heures: { [la]: _, ...heures } = {}, durees: { [la]: long, ...durees } = {}, ...meta } = t.meta;
     if (long != null) durees[jour] = long;
     t.meta = { ...meta, ...(Object.keys(heures).length ? { heures } : {}), ...(Object.keys(durees).length ? { durees } : {}) };
@@ -151,14 +151,23 @@ export function prevoirA(t, d, heure, themes = [], quitte = null, seule = false)
   const { sauf: _, ...meta } = t.meta;
   t.meta = sauf.size ? { ...meta, sauf: [...sauf].sort() } : meta;
   setThemes(t, d, themes);
-  if (!dueOn(t, d)) {
+  if (!repeats(t)) {
+    if (t.status === 'done') Object.assign(t, { status: 'todo', doneAt: null, archived: false });
+    t.pickedOn = jour;
+  } else if (!dueOn(t, d)) {
     const vieux = ymd(addDays(new Date(app.now), -60));
     t.meta = { ...t.meta, aussi: [...new Set([...(t.meta.aussi ?? []).filter((k) => k >= vieux), jour])].sort() };
   }
   touch(t);
   if (seule) poserHeure(t, d, heure, false);
   const m = seule ? null : mettre(aPlacer(t, d), d, heure, false);
-  return { heure, suite: [], ...m, undo: () => { m?.undo(); retour(); } };
+  return { heure, suite: [], ...m, undo: () => { m?.undo(); Object.assign(t, etat); retour(); } };
+}
+
+/** Met une activité de l'agenda (la musculation) dans un jour où elle n'est pas, ce jour-là seulement. */
+export function ajouterBloc(x, d, heure, { duree = x.duree } = {}) {
+  const m = deplacer(x, d, heure, { duree });
+  return { ...m, undo: () => { m.undo(); skipDay(x.bloc.id, x.bloc.orig); } };
 }
 
 /** Peut-on mettre cette ligne un autre jour ? Un appel ou une échéance du jour sont dans Today d'office ; un repère
@@ -232,7 +241,7 @@ export function echanger(x, y, d) {
       const retour = retourMeta(t), pose = t.pickedOn;
       retours.push(() => { t.pickedOn = pose; retour(); });
       if (!ici && dureeDe(t) == null && t.meta?.durees?.[jour] == null && x.duree > 0) t.meta = { ...t.meta, durees: { ...t.meta?.durees, [jour]: x.duree } };
-      if (repeats(t)) retours.push(prevoirA(t, d, heure, themesSet(t, d), null, placee(x)).undo);
+      if (seRefait(t)) retours.push(prevoirA(t, d, heure, themesSet(t, d), null, placee(x)).undo);
       else poserLe(t, d, heure);
     }
     installer(y, placee(x) ? x.duree : null);

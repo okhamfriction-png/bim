@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:bim/heures.dart';
 import 'package:bim/models.dart';
 import 'package:bim/store.dart';
+import 'package:bim/themes.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -502,6 +503,59 @@ void main() {
       expect(lues(), [('Musculation', 900, 60)]);
       m.undo();
       expect(fige(), avant);
+    });
+
+    // ---- Le « + » de Today : tout ce qui existe ----
+    Task faceCam([Map<String, dynamic> plus = const {}]) => Task(title: 'Face cam', domain: 'Contenu', source: 'essai', meta: {
+          'type': 'video', 'formatIdees': 'face', 'compte': 'vidéos',
+          'idees': [for (final x in ['Un', 'Deux', 'Trois']) {'texte': x, 'etat': 'reserve'}],
+          ...plus,
+        });
+    List<String> existe() => [
+          for (final y in remplacants(store.journee(), null, DateTime.now(), taches: store.tasks, agenda: store.schedule)) y.nom
+        ];
+
+    test('ce qui se refait d\'abord, face cam comprise, puis les activités, puis le To do', () {
+      store.tasks.addAll([
+        Task(title: 'Compta', domain: 'Personnel', source: 'essai', priority: 0),
+        revient('Story', meta: {'heure': 690}),
+        revient('Maxime', meta: {'jours': [autre]}),
+        faceCam(),
+      ]);
+      store.schedule.blocks.add(Block(id: 'b', days: [autre], start: 540, end: 600, label: '🏋️ Musculation'));
+      expect(existe(), ['Story', 'Maxime', 'Face cam', 'Musculation', 'Compta']);
+      store.toggleDone(store.tasks[1]); // faite aujourd'hui : rien à y remettre
+      expect(existe(), isNot(contains('Story')));
+    });
+
+    test('la face cam faite hier se reprend avec ses idées, et « Annuler » la rend comme elle était', () {
+      final hier = ymd(DateTime.now().subtract(const Duration(days: 1)));
+      final t = faceCam({'faits': [hier], 'nombres': {hier: 2}})
+        ..status = 'done'
+        ..doneAt = dateOf(hier).millisecondsSinceEpoch;
+      store.tasks.add(t);
+      expect(existe(), ['Face cam']);
+      final avant = jsonEncode(t.toJson()..remove('updatedAt')), points = store.deliveries(t).toList();
+      final m = store.prevoirA(t, DateTime.now(), 900, themes: ['Un', 'Trois']);
+      expect([t.status, t.pickedOn, ...t.themesPoses(DateTime.now())], ['todo', auj, 'Un', 'Trois']);
+      expect(lues(), [('Face cam', 900, 60)]);
+      expect(store.deliveries(t).toList(), points); // ce qui est fait reste compté
+      m.undo();
+      expect(jsonEncode(t.toJson()..remove('updatedAt')), avant);
+      // Faite aujourd'hui, ou sans idée en réserve, elle n'est plus proposée.
+      store.setCount(t, 1);
+      expect(existe(), isEmpty);
+    });
+
+    test('la musculation ajoutée aujourd\'hui : ses autres jours ne bougent pas, et « Annuler » l\'enlève', () {
+      store.schedule.blocks.add(Block(id: 'b', days: [autre], start: 540, end: 600, label: '🏋️ Musculation'));
+      final y = remplacants(store.journee(), null, DateTime.now(), taches: store.tasks, agenda: store.schedule).single;
+      final m = store.ajouterBloc(y, DateTime.now(), 1020, duree: 90);
+      expect(lues(), [('Musculation', 1020, 90)]);
+      expect(lues(demain), [('Musculation', 540, 60)]);
+      m.undo();
+      expect(lues(), isEmpty);
+      expect(lues(demain), [('Musculation', 540, 60)]);
     });
 
     test('l\'heure de l\'autre est déjà passée : elle prend la place, rien ne part ce matin', () {

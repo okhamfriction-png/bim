@@ -18,6 +18,7 @@ import 'screens.dart';
 import 'store.dart';
 import 'themes.dart';
 import 'tout.dart';
+import 'trame.dart';
 import 'ui.dart';
 import 'video.dart';
 
@@ -84,9 +85,9 @@ Future<void> openTheme(BuildContext context, Task t, DateTime d) {
 
 /// Met une tâche qui revient un jour donné : son heure et son thème, dans la même fiche. `quitte` : elle quitte
 /// Today pour ce jour-là ; à lui de le changer. Null s'il a refermé sans choisir.
-Future<Mise?> ouvrirPrevoir(BuildContext context, Task t, DateTime d, {bool quitte = false}) {
+Future<Mise?> ouvrirPrevoir(BuildContext context, Task t, DateTime d, {bool quitte = false, int? heure}) {
   HapticFeedback.selectionClick();
-  return sheet<Mise>(context, ThemeSheet(t, d, avecHeure: true, quitte: quitte), fixe: true);
+  return sheet<Mise>(context, ThemeSheet(t, d, avecHeure: true, quitte: quitte, heure: heure), fixe: true);
 }
 
 class Avenir extends StatefulWidget {
@@ -220,9 +221,9 @@ class _AvenirState extends State<Avenir> {
   /// Une tâche de ce jour-là. Un appui choisit son heure et son thème ; une tâche simple ouvre sa fiche.
   Widget _ligne(Pal p, Ligne x) {
     final d = day, t = x.tache!;
-    final theme = t.repeats && t.themesOn(d).isNotEmpty;
+    final theme = t.seRefait && t.themesOn(d).isNotEmpty;
     return InkWell(
-      onTap: () => t.repeats ? mettreUnJour(context, ScaffoldMessenger.of(context), t, d) : openTask(context, t),
+      onTap: () => t.seRefait ? mettreUnJour(context, ScaffoldMessenger.of(context), t, d) : openTask(context, t),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(4, 3, 8, 3),
         child: Row(children: [
@@ -255,7 +256,7 @@ class _AvenirState extends State<Avenir> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 14, height: 1.25, fontWeight: FontWeight.w600, color: p.ink)),
                   x.placee ? x.duree : 0),
-              if (t.repeats) ThemeLine(t, d),
+              if (t.seRefait) ThemeLine(t, d),
             ]),
           ),
           // Sa date limite est ce jour-là : le jour est déjà écrit au-dessus.
@@ -263,7 +264,7 @@ class _AvenirState extends State<Avenir> {
             Icon(Icons.flag_rounded, semanticLabel: 'Dernier jour', size: 18, color: prioColors[0])
           else if (t.runs)
             DeadlineChip(t),
-          if (t.repeats)
+          if (t.seRefait)
             Padding(
               padding: const EdgeInsets.all(8),
               child: Icon(theme ? Icons.lightbulb_rounded : Icons.lightbulb_outline_rounded,
@@ -312,7 +313,7 @@ class AjoutJour extends StatelessWidget {
     final la = {for (final t in store.prevuLe(day)) t.id};
     final reste = [
       for (final t in store.tasks)
-        if (!t.deleted && !la.contains(t.id) && t.meta['apercuIdees'] != true && (t.repeats || t.open)) t
+        if (!t.deleted && !la.contains(t.id) && t.meta['apercuIdees'] != true && t.meta['agenda'] == null && t.seReprend) t
     ]..sort((a, b) => a.prio != b.prio ? a.prio.compareTo(b.prio) : a.rank.compareTo(b.rank));
     Widget groupe(String nom, Iterable<Task> l) => l.isEmpty
         ? const SizedBox.shrink()
@@ -349,20 +350,22 @@ class AjoutJour extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 14),
             child: Text('Tout est déjà dans ce jour.', style: TextStyle(fontSize: 14.5, color: p.sub))),
       groupe('Retirées de ce jour', reste.where((t) => t.repeats && t.skippedOn(day))),
-      groupe('Récurrentes', reste.where((t) => t.repeats && !t.skippedOn(day))),
-      groupe('To do', reste.where((t) => !t.repeats)),
+      groupe('Récurrentes', reste.where((t) => t.seRefait && !(t.repeats && t.skippedOn(day)))),
+      groupe('To do', reste.where((t) => !t.seRefait)),
     ]);
   }
 }
 
 /// Le thème d'une tâche pour un jour : une de ses idées, ou un sujet écrit ici. Un appui sur une idée
 /// la choisit et referme ; les vidéos qui se tournent à la file se cochent à plusieurs.
-/// `avecHeure` : le jour est à venir, son heure se choisit au-dessus et un bouton valide les deux.
+/// `avecHeure` : son heure se choisit au-dessus et un bouton valide les deux ; aujourd'hui, elle tient sur une ligne,
+/// pour voir ses idées tout de suite. `heure` : celle qu'il a déjà touchée.
 class ThemeSheet extends StatefulWidget {
   final Task task;
   final DateTime day;
   final bool avecHeure, quitte;
-  const ThemeSheet(this.task, this.day, {this.avecHeure = false, this.quitte = false, super.key});
+  final int? heure;
+  const ThemeSheet(this.task, this.day, {this.avecHeure = false, this.quitte = false, this.heure, super.key});
   @override
   State<ThemeSheet> createState() => _ThemeSheetState();
 }
@@ -382,9 +385,15 @@ class _ThemeSheetState extends State<ThemeSheet> {
     for (final x in emporte) if (!t.themesPoses(widget.day).contains(x)) t.ideeDe(x),
     for (final i in t.themesProposes(widget.day)) if (!emporte.contains(i['texte']) || t.themesPoses(widget.day).contains(i['texte'])) i,
   ];
-  late final plusieurs = t.faceCam || (widget.avecHeure && choix.length > 1);
+  // Chaque idée compte : on en prévoit autant qu'on veut en faire.
+  late final plusieurs = t.faceCam ||
+      (widget.avecHeure && (choix.length > 1 || (t.ideesComptent && t.suggestions.isNotEmpty)));
+  bool get auj => ymd(widget.day) == ymd(aujourdhui);
+  // À cocher à plusieurs avec l'heure au-dessus : une ligne par idée, comme pour les cocher faites (idees.dart).
+  bool get serre => plusieurs && widget.avecHeure;
+  String? depliee; // l'idée lue en entier
   late final jour = store.journee(widget.day);
-  late int heure = heureProposee(jour, store.journee(), t, widget.day);
+  late int heure = widget.heure ?? heureProposee(jour, store.journee(), t, widget.day);
   Ligne get ligne => jour.where((x) => x.tache == t).firstOrNull ?? aPlacer(t, widget.day);
   late final avant = t.prepareeLe(widget.day) ? choix.toSet() : <String>{};
 
@@ -440,7 +449,7 @@ class _ThemeSheetState extends State<ThemeSheet> {
       onChanged: (_) => setState(() {}),
       onSubmitted: (_) => plusieurs ? ajouter() : (ecrit.isEmpty || widget.avecHeure ? null : choisir([ecrit])),
       decoration: InputDecoration(
-        hintText: 'Thème',
+        hintText: serre ? 'Idée nouvelle' : 'Thème',
         errorText: !dejaFaite
             ? null
             : t.ideeDite(champ.text)?['realiseeLe'] == null
@@ -465,7 +474,7 @@ class _ThemeSheetState extends State<ThemeSheet> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 18, height: 1.2, fontWeight: FontWeight.w900, color: p.ink)),
-            Text(longDate(widget.day), style: TextStyle(fontSize: 13.5, color: p.sub)),
+            Text(auj ? 'Aujourd\'hui' : longDate(widget.day), style: TextStyle(fontSize: 13.5, color: p.sub)),
           ]),
         ),
         IconButton(
@@ -478,7 +487,8 @@ class _ThemeSheetState extends State<ThemeSheet> {
         child: SingleChildScrollView(
           child: Column(children: [
             if (widget.avecHeure) ...[
-              HeureGrille(heure, (h) => setState(() => heure = h), prises: heuresPrises(jour, sauf: ligne.cle)),
+              HeureGrille(heure, (h) => setState(() => heure = h),
+                  prises: heuresPrises(jour, sauf: ligne.cle), plie: auj),
               const SizedBox(height: 12),
               theme,
               const SizedBox(height: 4),
@@ -487,7 +497,7 @@ class _ThemeSheetState extends State<ThemeSheet> {
           ]),
         ),
       ),
-      if (part)
+      if (part && t.repeats)
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           dense: true,
@@ -519,24 +529,42 @@ class _ThemeSheetState extends State<ThemeSheet> {
     final x = '${i['texte']}';
     final on = choix.contains(x);
     final ailleurs = quitte && emporte.contains(x) ? null : t.themePrevu(x, sauf: widget.day);
-    return ListTile(
+    final ouverte = depliee == x;
+    final jour = ailleurs == null
+        ? null
+        : Text(shortDay(ailleurs), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: p.sub));
+    final ligne = ListTile(
       key: ValueKey(x),
       contentPadding: EdgeInsets.zero,
       dense: true,
+      visualDensity: serre ? VisualDensity.compact : null,
+      horizontalTitleGap: serre ? 8 : null,
       selected: on,
-      title: Text(sujet(i),
-          style: TextStyle(fontSize: 14.5, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: p.ink)),
-      subtitle: sousIdee(context, i, t, avecJour: false),
+      title: serre
+          ? SujetIdee(i, t, lignes: ouverte ? null : 1, style: TextStyle(fontSize: 14, color: p.ink))
+          : Text(sujet(i),
+              style: TextStyle(fontSize: 14.5, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: p.ink)),
+      subtitle: serre ? null : sousIdee(context, i, t, avecJour: false),
       leading: Icon(
           on
               ? (plusieurs ? Icons.check_box_rounded : Icons.radio_button_checked_rounded)
               : (plusieurs ? Icons.check_box_outline_blank_rounded : Icons.radio_button_unchecked_rounded),
           size: 23,
           color: on ? _violet : p.sub),
-      trailing: ailleurs == null
-          ? null
-          : Text(shortDay(ailleurs),
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: p.sub)),
+      trailing: serre && (x.length > 34 || trameDite(i).isNotEmpty)
+          ? Row(mainAxisSize: MainAxisSize.min, children: [
+              ?jour,
+              SizedBox(
+                width: 34,
+                child: IconButton(
+                  tooltip: ouverte ? 'Replier' : 'Lire en entier',
+                  onPressed: () => setState(() => depliee = ouverte ? null : x),
+                  icon: Icon(ouverte ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 22, color: p.sub),
+                  padding: EdgeInsets.zero,
+                ),
+              ),
+            ])
+          : jour,
       onTap: () {
         if (!plusieurs && !widget.avecHeure) return choisir([x]);
         setState(() {
@@ -549,5 +577,11 @@ class _ThemeSheetState extends State<ThemeSheet> {
         });
       },
     );
+    return !ouverte
+        ? ligne
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            ligne,
+            Padding(padding: const EdgeInsets.fromLTRB(12, 0, 4, 10), child: Fiche(t, idea: i)),
+          ]);
   }
 }

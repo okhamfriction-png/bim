@@ -1,14 +1,15 @@
 <script>
-  // Mettre une ligne un autre jour : le calendrier, puis son heure, et son thème pour une tâche qui revient. Cette
+  // Mettre une ligne un autre jour : le calendrier, puis son heure, et son thème pour une tâche qui se refait. Cette
   // fois-ci seulement : son créneau habituel et ses autres jours ne bougent pas. `vers` : le jour est déjà choisi.
   // Même chemin que deplacerLigne (lib/prevoir.dart).
   import { untrack } from 'svelte';
   import Prevoir from './Prevoir.svelte';
   import Theme from './Theme.svelte';
   import Heure from './Heure.svelte';
-  import { app, ymd, dateOf, repeats, putOn } from './store.svelte.js';
+  import { app, ymd, dateOf, putOn } from './store.svelte.js';
   import { aPlacer, ditMise, heureLe } from './heures.js';
   import { poserLe } from './journee.js';
+  import { seRefait } from './themes.js';
   let { x, vers = null, said = null, close } = $props();
   // La ligne change de boîte et s'en va, parfois avec ce composant : tout est lu en ouvrant.
   const l = untrack(() => x), t = l.tache, dire = untrack(() => said);
@@ -27,5 +28,5 @@
 </script>
 
 {#if !jour}<Prevoir x={l} {choose} {close} />
-{:else if t && repeats(t)}<Theme {t} day={jour} quitte {fait} {close} />
+{:else if t && seRefait(t)}<Theme {t} day={jour} quitte {fait} {close} />
 {:else}<Heure x={t ? aPlacer(t, jour) : l} {jour} pose {fait} {close} />{/if}

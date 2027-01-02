@@ -133,7 +133,7 @@ Future<void> mettreDansToday(BuildContext context, Task t) async {
     store.poserLe(t, null);
     return sayUndo(says, 'To do : ${t.title}', () => _remettre(t, avant));
   }
-  final m = await poserAvecHeure(context, t, n);
+  final m = await (t.seRefait ? ouvrirPrevoir(context, t, n) : poserAvecHeure(context, t, n));
   if (m != null) sayUndo(says, ditMise(m, t.title), m.undo);
 }
 
@@ -145,13 +145,26 @@ Future<void> passerADemain(BuildContext context, Task t) {
       DateTime(n.year, n.month, n.day + 1), quitte: true);
 }
 
-/// La met un jour choisi : son heure, et son thème si elle revient.
+/// La met un jour choisi : son heure, et son thème si elle se refait. `heure` : celle qu'il a déjà touchée.
 Future<void> mettreUnJour(BuildContext context, ScaffoldMessengerState says, Task t, DateTime d,
-    {bool quitte = false}) async {
-  final m = await (t.repeats ? ouvrirPrevoir(context, t, d, quitte: quitte) : poserAvecHeure(context, t, d));
+    {bool quitte = false, int? heure}) async {
+  final m = await (t.seRefait
+      ? ouvrirPrevoir(context, t, d, quitte: quitte, heure: heure)
+      : poserAvecHeure(context, t, d, heure: heure));
   if (m == null) return;
   final auj = ymd(d) == ymd(DateTime.now());
   sayUndo(says, ditMise(m, t.title, quand: auj ? '' : '${shortDay(d)}, '), m.undo);
+}
+
+/// Met dans la journée quelque chose qui existe déjà (le « + » de Today) : une tâche avec ses idées, une du To do, ou
+/// une activité de l'agenda.
+Future<void> mettreLigne(BuildContext context, ScaffoldMessengerState says, Ligne y, DateTime d, {int? heure}) async {
+  if (y.tache case final t?) return mettreUnJour(context, says, t, d, heure: heure);
+  if (store.journee(d).any((x) => x.cle == y.cle)) return reglerHeure(context, y, d, heure: heure);
+  final r = await sheet<Reglage>(context, HeureSheet(y, d, pose: true, heure: heure), fixe: true);
+  if (r == null) return;
+  final m = store.ajouterBloc(y, d, r.heure, duree: r.duree);
+  sayUndo(says, ditMise(m, y.nom), m.undo);
 }
 
 /// Où elle était : son jour, et l'heure de ce jour-là.

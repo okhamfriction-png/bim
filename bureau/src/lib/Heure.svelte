@@ -1,6 +1,7 @@
 <script>
   // À quelle heure, combien de temps, et si ça compte dans les huit heures. `pose` : la ligne n'est pas encore dans
-  // ce jour, elle y entre à l'heure choisie. Dit ce qui a changé, avec de quoi revenir en arrière. Même fiche que
+  // ce jour, elle y entre à l'heure choisie. `ajout` : une activité de l'agenda, en plus de ses jours à elle. `debut` :
+  // l'heure libre où il a cliqué. Dit ce qui a changé, avec de quoi revenir en arrière. Même fiche que
   // HeureSheet (lib/huit.dart).
   import { onMount, untrack } from 'svelte';
   import Pastille from './Pastille.svelte';
@@ -10,14 +11,14 @@
   import Icone from './Icone.svelte';
   import { app, ymd, hm, repeats } from './store.svelte.js';
   import { echangeable, heureAilleurs, heureLibre, heureProposee, heuresPrises, placee, dur, poser, ditMise, JOURNEE_PLEINE } from './heures.js';
-  import { departsLigne, deplacer, journee, mettre, mettreLe, reglerDuree, reglerDate } from './journee.js';
-  let { x, jour, pose = false, close, said = () => {}, fait = null } = $props(); // fait(mise) : après l'avoir posée, à la place du message
+  import { ajouterBloc, departsLigne, deplacer, journee, mettre, mettreLe, reglerDuree, reglerDate } from './journee.js';
+  let { x, jour, pose = false, ajout = false, debut = null, close, said = () => {}, fait = null } = $props(); // fait(mise) : après l'avoir posée, à la place du message
   // Tout est lu à l'ouverture : la ligne bouge avec ce qu'on choisit.
   const l = untrack(() => x), d = untrack(() => jour);
   const la = untrack(() => journee(d));
   const now = untrack(() => new Date(app.now));
   const ailleurs = untrack(() => pose && !l.tache); // une ligne d'agenda qui change de jour
-  let heure = $state(ailleurs ? heureAilleurs(la, l, d, now) : placee(l) ? l.debut : l.tache ? heureProposee(la, journee(now), l.tache, d, now) : heureLibre(la, d, now));
+  let heure = $state(untrack(() => debut) ?? (ailleurs ? heureAilleurs(la, l, d, now) : placee(l) ? l.debut : l.tache ? heureProposee(la, journee(now), l.tache, d, now) : heureLibre(la, d, now)));
   let duree = $state(l.duree);
   let travail = $state(l.travail);
   const revient = !!l.tache && repeats(l.tache);
@@ -36,10 +37,10 @@
   function valider(e) {
     e.preventDefault();
     const change = l.sorte !== 'rappel' && (duree !== l.duree || travail !== l.travail);
-    const dire = fait; // lu avant de refermer : il dit de quelle tâche et de quel jour on parle
+    const plus = ajout, dire = fait; // lu avant de refermer : il dit de quelle tâche et de quel jour on parle
     const retour = !change || ailleurs ? null : l.tache ? reglerDuree(l.tache, duree, travail, d) : reglerDate(l.fiche, duree, travail);
     close();
-    const m = ailleurs ? deplacer(l, d, heure, { duree, travail }) : pose ? mettreLe(l.tache, d, heure) : mettre(l, d, heure, toujours);
+    const m = plus ? ajouterBloc(l, d, heure, { duree }) : ailleurs ? deplacer(l, d, heure, { duree, travail }) : pose ? mettreLe(l.tache, d, heure) : mettre(l, d, heure, toujours);
     if (!m) return;
     const undo = () => { m.undo(); retour?.(); };
     if (dire) return dire({ ...m, undo });

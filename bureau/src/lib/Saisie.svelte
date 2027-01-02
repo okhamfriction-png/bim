@@ -2,18 +2,22 @@
   // La saisie rapide d'une tâche : ce qu'il y a à faire et son type. Ouverte par un « + », elle sait déjà
   // où ça va (`into`) : 'today', 'todo' avec sa priorité, et depuis le récap une éphémère ('e') qui
   // choisit ses jours, une persistante ('p') sa boîte. Ouverte par le plus de
-  // l'historique (`doneOn`, un jour aaaa-mm-jj), elle note une tâche faite ce jour-là, avec son compte.
+  // l'historique (`doneOn`, un jour aaaa-mm-jj), elle note une tâche faite ce jour-là, avec son compte. Dans Today,
+  // elle montre d'abord ce qui existe (la face cam et ses idées, la story…) ; écrire cherche dedans, ou crée une tâche
+  // nouvelle. `reprendre(ligne)` : il en a choisi une.
   // Comme sur le téléphone (AddTaskSheet, lib/ajout.dart).
   import Pastille from './Pastille.svelte';
   import Icone from './Icone.svelte';
   import { app, ymd, dateOf, addDays, addTask, addDone, PRIO, hm } from './store.svelte.js';
-  import { TYPE_ORDER, TYPES, typeColor } from './types.js';
+  import LigneExistante from './LigneExistante.svelte';
+  import { TYPE_ORDER, TYPES, typeColor, sansAccents } from './types.js';
   import { focusNow } from './focus.js';
   import Heures from './Heures.svelte';
-  import { aPlacer, ditMise, heureLibre, heuresPrises } from './heures.js';
+  import { aPlacer, ditMise, heureLibre, heuresPrises, remplacants } from './heures.js';
   import { journee, mettre } from './journee.js';
+  import { seRefait } from './themes.js';
 
-  let { into = '', doneOn = null, heure = null, close, rappel = null, said = () => {}, edit = () => {} } = $props(); // heure : l'heure libre où il a cliqué
+  let { into = '', doneOn = null, heure = null, close, rappel = null, reprendre = null, said = () => {}, edit = () => {} } = $props(); // heure : l'heure libre où il a cliqué
   let text = $state('');
   let type = $state('video');
   let box = $state(into === 'today' ? 'today' : 'todo');
@@ -27,6 +31,14 @@
   // Dans la journée, elle a son heure : celle où il a cliqué, sinon la prochaine de libre.
   const la = journee(new Date(app.now));
   let at = $state(heure ?? heureLibre(la, new Date(app.now), new Date(app.now)));
+
+  // Ce qui existe déjà et peut entrer dans la journée, comme pour ⇄, réduit à ce qu'il écrit : chaque mot doit s'y trouver.
+  const existe = reprendre && into === 'today' ? remplacants(la, null, new Date(app.now), app.doc.tasks, app.doc.schedule) : [];
+  const dans = new Set(la.map((y) => y.cle));
+  const mots = $derived(sansAccents(text.trim()).split(/\s+/));
+  const trouvees = $derived(existe.filter((y) => mots.every((m) => sansAccents(y.nom).includes(m))));
+  const groupes = $derived([['', trouvees.filter((y) => !y.tache || seRefait(y.tache))], ['To do', trouvees.filter((y) => y.tache && !seRefait(y.tache))]]);
+  const neuve = $derived(!existe.length || !!text.trim()); // il en écrit une nouvelle
 
   // Ce qu'on compte en notant après coup ce qui a été fait : les approches d'une sortie dans la rue,
   // les maximes, les vidéos. Sinon, ce que le type compte d'office.
@@ -96,11 +108,20 @@
 <div class="veil" onclick={close} role="presentation"></div>
 <form class="card" onsubmit={(e) => { e.preventDefault(); add(false); }}>
   <h3><Icone k={past ? 'event_available' : 'add_task'} /> {past ? `Fait ${pastDay}`
-    : `${into === 'e' ? 'Nouvelle éphémère' : into === 'p' ? 'Nouvelle persistante' : into === 'today' ? 'Nouvelle tâche · Today' : into === 'todo' ? 'Nouvelle tâche · To do' : 'Nouvelle tâche'}`}
+    : `${into === 'e' ? 'Nouvelle éphémère' : into === 'p' ? 'Nouvelle persistante' : into === 'today' ? 'Ajouter à Today' : into === 'todo' ? 'Nouvelle tâche · To do' : 'Nouvelle tâche'}`}
     <!-- Rien à faire, juste à ne pas oublier : un rappel, à la même place dans la journée. -->
     {#if rappel && into === 'today'}<button type="button" class="cloche" onclick={rappel} title="Plutôt un rappel" aria-label="Plutôt un rappel"><Icone k="notifications_active" /></button>{/if}</h3>
   <input class="text" class:need bind:this={field} use:focusNow bind:value={text} oninput={() => (need = false)}
-    placeholder={need ? "Écris d'abord ta tâche ici" : 'Écris ta tâche ici'} />
+    placeholder={need ? "Écris d'abord ta tâche ici" : existe.length ? 'Chercher, ou nouvelle tâche' : 'Écris ta tâche ici'} />
+  {#if trouvees.length}
+    <div class="existe">
+      {#each groupes as [nom, liste] (nom)}
+        {#if nom && liste.length}<h4>{nom}</h4>{/if}
+        {#each liste as y (y.cle)}<LigneExistante {y} heure={dans.has(y.cle) ? y.debut : null} onclick={() => reprendre(y)} />{/each}
+      {/each}
+    </div>
+  {/if}
+  {#if neuve}
   {#if into === 'e'}
     <div class="days" style="--c: {typeColor(type)}">
       {#each LETTERS as l, i}
@@ -148,18 +169,21 @@
     <button type="button" class="btn" onclick={close}>Annuler</button>
     <button class="btn primary">Ajouter</button>
   </div>
+  {/if}
 </form>
 
 <style>
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .4); z-index: 30; }
   .card {
-    position: fixed; z-index: 31; top: 16vh; left: 50%; transform: translateX(-50%); width: min(500px, 92vw);
+    position: fixed; z-index: 31; top: 10vh; max-height: 84vh; box-sizing: border-box; left: 50%; transform: translateX(-50%); width: min(500px, 92vw);
     background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 20px;
     display: flex; flex-direction: column; gap: 12px; box-shadow: 0 20px 60px rgba(0, 0, 0, .3);
   }
   h3 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 8px; }
   .cloche { margin-left: auto; width: 34px; height: 34px; border-radius: 50%; font-size: 17px; line-height: 1; color: #0d9488; background: color-mix(in srgb, #0d9488 14%, transparent); }
   .text { font-size: 16px; }
+  .existe { flex: 0 1 auto; min-height: 96px; margin: 0 -12px; padding: 0 20px; overflow-y: auto; overscroll-behavior: contain; }
+  .existe h4 { margin: 12px 0 2px; font-size: 13px; font-weight: 900; color: var(--sub); }
   .text.need { border-color: #ef4444; box-shadow: 0 0 0 3px color-mix(in srgb, #ef4444 18%, transparent); }
   .text.need::placeholder { color: #ef4444; }
   .seg { display: flex; background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 2px; }

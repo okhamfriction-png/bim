@@ -4,17 +4,18 @@
   // d'après, ou retourne dans To do ; si l'autre était déjà dans la journée, les deux échangent leur heure.
   // Même chose que lib/echanger.dart.
   import { onMount, untrack } from 'svelte';
-  import Icone from './Icone.svelte';
   import Pastille from './Pastille.svelte';
-  import { app, ymd, hm, repeats, PRIO, prioOf } from './store.svelte.js';
+  import LigneExistante from './LigneExistante.svelte';
+  import { app, ymd } from './store.svelte.js';
   import { croisent, ditMise, remplacants } from './heures.js';
   import { echanger, journee } from './journee.js';
+  import { seRefait } from './themes.js';
   let { x, jour, said = null, close } = $props();
   // La ligne s'en va avec l'échange, parfois avec ce composant : tout est lu en ouvrant.
   const l = untrack(() => x), d = untrack(() => jour), dire = untrack(() => said);
   const la = untrack(() => journee(d));
   const choix = untrack(() => remplacants(la, l, d, app.doc.tasks, app.doc.schedule));
-  const groupes = [['', choix.filter((y) => !y.tache || repeats(y.tache))], ['To do', choix.filter((y) => y.tache && !repeats(y.tache))]];
+  const groupes = [['', choix.filter((y) => !y.tache || seRefait(y.tache))], ['To do', choix.filter((y) => y.tache && !seRefait(y.tache))]];
   // Déjà dans la journée : son heure dit où ira l'autre.
   const ici = (y) => croisent(la, l, y, d, new Date(app.now));
   const short = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -39,12 +40,7 @@
     {#each groupes as [nom, liste] (nom)}
       {#if nom && liste.length}<h3>{nom}</h3>{/if}
       {#each liste as y (y.cle)}
-        <button type="button" class="choix" onclick={() => prendre(y)}>
-          {#if y.tache}<Pastille t={y.tache} />{:else}<Pastille k={y.sujet} />{/if}
-          <b>{y.nom}</b>
-          {#if ici(y)}<span class="h" title="Les deux échangent leur heure">{hm(y.debut)} <Icone k="swap_horiz" /></span>
-          {:else if nom}{@const p = prioOf(y.tache)}<span class="p" class:p0={p === 0} style="--c: var(--p{p})">{PRIO[p]}</span>{/if}
-        </button>
+        <LigneExistante {y} heure={ici(y) ? y.debut : null} echange onclick={() => prendre(y)} />
       {/each}
     {/each}
     {#if !choix.length}<p>Aucune autre tâche à mettre ici.</p>{/if}
@@ -64,11 +60,5 @@
   button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
   .x { flex: none; padding: 6px 8px; color: var(--sub); border-radius: 10px; }
   .x:hover { background: var(--soft); }
-  .choix { display: flex; align-items: center; gap: 11px; width: calc(100% + 16px); margin: 0 -8px; padding: 7px 8px; border-radius: 12px; text-align: left; }
-  .choix:hover, .choix:focus-visible { background: var(--soft); }
-  .choix b { flex: 1; min-width: 0; font-size: 14.5px; line-height: 1.25; font-weight: 600; }
-  .h { flex: none; display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 900; color: var(--sub); white-space: nowrap; }
-  .p { flex: none; font-size: 12px; font-weight: 900; padding: 2px 8px; border-radius: 6px; color: color-mix(in srgb, var(--c) 55%, var(--ink)); background: color-mix(in srgb, var(--c) 18%, transparent); }
-  .p.p0 { color: #fff; background: var(--c); }
   p { color: var(--sub); font-size: 14.5px; }
 </style>

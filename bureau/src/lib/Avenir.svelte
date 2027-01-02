@@ -13,9 +13,9 @@
   import Task from './Task.svelte';
   import VideoReglages from './VideoReglages.svelte';
   import { fromPublier } from './video.js';
-  import { app, saveUi, ymd, addDays, dateOf, repeats, plannedOn, prepared, dropDay, hm, backOn, skippedOn, deadlineOf, kidsWeek, weekName, PRIO, prioOf, isOpen } from './store.svelte.js';
+  import { app, saveUi, ymd, addDays, dateOf, repeats, plannedOn, prepared, dropDay, hm, backOn, skippedOn, deadlineOf, kidsWeek, weekName, PRIO, prioOf } from './store.svelte.js';
   import { dailyTitle } from './idees.js';
-  import { themeSay } from './themes.js';
+  import { themeSay, seRefait, seReprend } from './themes.js';
   import { daysAhead } from './calendrier.js';
   import { aPlacer, ditMise, placee } from './heures.js';
   import Nom from './Nom.svelte';
@@ -35,7 +35,7 @@
   const rows = $derived(lines.filter((x) => x.tache));
   const list = $derived(rows.map((x) => x.tache));
   const rest = $derived(app.doc.tasks
-    .filter((t) => !t.deleted && !t.meta?.apercuIdees && (repeats(t) || isOpen(t)) && !list.includes(t))
+    .filter((t) => !t.deleted && !t.meta?.apercuIdees && t.meta?.agenda == null && seReprend(t) && !list.includes(t))
     .sort((a, b) => prioOf(a) - prioOf(b) || (a.rank ?? 0) - (b.rank ?? 0)));
   const folded = $derived((app.ui.folded ?? []).includes('avenir'));
   function fold() {
@@ -55,7 +55,7 @@
       backOn(t, day);
       if (plannedOn(day).includes(t)) return;
     }
-    repeats(t) ? (theming = t.id) : (hour = { x: aPlacer(t, day), pose: true });
+    seRefait(t) ? (theming = t.id) : (hour = { x: aPlacer(t, day), pose: true });
   }
   // De ce jour-là seulement. La ligne s'en va : on dit où elle est, avec de quoi revenir en arrière.
   function drop(t) {
@@ -89,18 +89,18 @@
     <Huit lignes={lines} jour={day} {said} {ouvrir} />
     {#each rows as x (x.cle)}
       {@const t = x.tache}
-      {@const theme = repeats(t) ? themeSay(t, day) : ''}
+      {@const theme = seRefait(t) ? themeSay(t, day) : ''}
       <div class="row">
         <button class="h" onclick={() => (hour = { x, pose: false })} title={placee(x) ? "Changer l'heure" : "Choisir l'heure"}
           aria-label={placee(x) ? `${hm(x.debut)}, changer l'heure` : "Choisir l'heure"}>{#if placee(x)}{String(Math.floor(x.debut / 60)).padStart(2, '0') + ':' + String(x.debut % 60).padStart(2, '0')}{:else}<Icone k="more_time" c="#f59e0b" />{/if}</button>
-        <button class="line" onclick={() => (repeats(t) ? (theming = t.id) : (editing = editing === t.id ? null : t.id))}>
+        <button class="line" onclick={() => (seRefait(t) ? (theming = t.id) : (editing = editing === t.id ? null : t.id))}>
           <Pastille {t} />
           <span class="names"><Nom duree={placee(x) ? x.duree : 0}>{dailyTitle(t, day, app.doc.tasks)}</Nom>{#if theme}<small>{theme}</small>{/if}</span>
-          {#if repeats(t)}<span class="bulb" class:set={theme} title={theme ? 'Changer le thème' : 'Choisir le thème'}><Icone k="lightbulb" /></span>{/if}
+          {#if seRefait(t)}<span class="bulb" class:set={theme} title={theme ? 'Changer le thème' : 'Choisir le thème'}><Icone k="lightbulb" /></span>{/if}
         </button>
         <button class="x" onclick={() => drop(t)} title="Retirer de ce jour" aria-label="Retirer {t.title} de ce jour">✕</button>
       </div>
-      {#if editing === t.id && !repeats(t)}
+      {#if editing === t.id && !seRefait(t)}
         <div class="fiche">
           {#if fromPublier(t)}<VideoReglages {t} onclose={() => (editing = null)} />
           {:else}<Task {t} bare drag={false} onclose={() => (editing = null)} />{/if}
@@ -115,7 +115,7 @@
   <div class="panel" role="dialog" aria-label="Ajouter à ce jour">
     <header><h3>{cap(long.format(day))}</h3><button class="x" onclick={() => (adding = false)} aria-label="Fermer">✕</button></header>
     <div class="list">
-      {#each [['Retirées de ce jour', rest.filter((t) => repeats(t) && skippedOn(t, day))], ['Récurrentes', rest.filter((t) => repeats(t) && !skippedOn(t, day))], ['To do', rest.filter((t) => !repeats(t))]] as [name, l] (name)}
+      {#each [['Retirées de ce jour', rest.filter((t) => repeats(t) && skippedOn(t, day))], ['Récurrentes', rest.filter((t) => seRefait(t) && !(repeats(t) && skippedOn(t, day)))], ['To do', rest.filter((t) => !seRefait(t))]] as [name, l] (name)}
         {#if l.length}<h4>{name}</h4>{/if}
         {#each l as t (t.id)}
           <button class="line pick" onclick={() => add(t)}>

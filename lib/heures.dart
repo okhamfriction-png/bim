@@ -7,6 +7,7 @@ import 'dart:math';
 
 import 'icones.dart';
 import 'models.dart';
+import 'themes.dart';
 import 'types.dart';
 import 'ui.dart' show cap, hm;
 import 'widget.dart';
@@ -546,23 +547,24 @@ Map<String, int> deborder(List<Ligne> la, Ligne x, int place) {
   return _suivre(la, x, fin, fin, x.fin).$1.map((k, v) => MapEntry(k, min(v, 23 * 60 + 30)));
 }
 
-/// Ce qui peut prendre la place de [x] : ce qui revient, les activités de l'agenda (la musculation), puis le To do.
-/// Ce qui a déjà son heure ce jour-là la garde ici : les deux échangent. [la] est la journée.
-List<Ligne> remplacants(List<Ligne> la, Ligne x, DateTime d, {required List<Task> taches, required Schedule agenda}) {
+/// Ce qui peut prendre la place de [x] : ce qui se refait, les activités de l'agenda (la musculation), puis le To do.
+/// Ce qui a déjà son heure ce jour-là la garde ici : les deux échangent. [la] est la journée. Sans [x], tout ce qu'on
+/// peut y mettre (le « + » de Today).
+List<Ligne> remplacants(List<Ligne> la, Ligne? x, DateTime d, {required List<Task> taches, required Schedule agenda}) {
   final jour = ymd(d);
   final l = [
     for (final t in taches)
-      if (!t.deleted && t.meta['apercuIdees'] != true && t.meta['agenda'] == null && (t.repeats || t.open)) t
+      if (!t.deleted && t.meta['apercuIdees'] != true && t.meta['agenda'] == null && t.seReprend) t
   ]..sort((a, b) => a.prio != b.prio ? a.prio.compareTo(b.prio) : a.rank.compareTo(b.rank));
   // Une ligne sans heure n'a rien à échanger : elle ne peut que laisser sa place.
-  bool va(Ligne y) => y.debut == null ? !y.faite : x.placee && etirable(y);
+  bool va(Ligne y) => y.debut == null ? !y.faite : x?.placee != false && etirable(y);
   final revient = <Ligne>[], todo = <Ligne>[];
   for (final t in l) {
-    if (t.id == x.tache?.id) continue;
+    if (t.id == x?.tache?.id) continue;
     final ici = la.where((y) => y.tache?.id == t.id).firstOrNull;
-    if (ici == null || va(ici)) (t.repeats ? revient : todo).add(ici ?? aPlacer(t, d));
+    if (ici == null || va(ici)) (t.seRefait ? revient : todo).add(ici ?? aPlacer(t, d));
   }
-  final noms = <String>{if (x.sorte == Sorte.bloc) x.nom};
+  final noms = <String>{if (x?.sorte == Sorte.bloc) x!.nom};
   for (final b in [
     for (final sienne in [true, false])
       for (final b in agenda.blocks)

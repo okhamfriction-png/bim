@@ -1,14 +1,19 @@
 // Ajouter : un « + » en haut à droite de chaque bloc de l'ordre du jour. Il ajoute là où il est : dans
 // Today une tâche du jour à son heure (ou un rappel, par la cloche), dans To do une tâche à terme, dans
-// À venir une tâche au jour choisi. La place du « + » dit déjà où ça va.
+// À venir une tâche au jour choisi. La place du « + » dit déjà où ça va. Celui de Today montre d'abord ce qui
+// existe (la face cam et ses idées, la story…) ; écrire cherche dedans, ou crée une tâche nouvelle.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'echanger.dart';
 import 'heures.dart';
 import 'huit.dart';
+import 'icones.dart';
 import 'models.dart';
+import 'prevoir.dart';
 import 'rappels.dart';
 import 'store.dart';
+import 'themes.dart';
 import 'tout.dart';
 import 'types.dart';
 import 'ui.dart';
@@ -68,6 +73,12 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
   int n = 1; // ce qu'elle a compté, pour une tâche faite un jour passé
   late final jour = store.journee();
   late int heure = widget.heure ?? heureLibre(jour, DateTime.now());
+  // Ce qui existe déjà et peut entrer dans la journée, comme pour ⇄.
+  late final existe = widget.into == 'today'
+      ? remplacants(jour, null, DateTime.now(), taches: store.tasks, agenda: store.schedule)
+      : const <Ligne>[];
+  String get ecrit => text.text.trim();
+  bool get neuve => existe.isEmpty || ecrit.isNotEmpty; // il en écrit une nouvelle
   bool get now => box == 'today' && !repeats && !past; // elle entre dans la journée, à son heure
   bool get repeats => widget.into == 'e';
   bool get placed => widget.into == 'today' || widget.into == 'todo'; // sa boîte est déjà dite
@@ -114,6 +125,21 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
     text.dispose();
     focus.dispose();
     super.dispose();
+  }
+
+  /// Ce qui existe, réduit à ce qu'il écrit : chaque mot doit s'y trouver.
+  List<Ligne> get trouvees {
+    final mots = sansAccents(ecrit).split(RegExp(r'\s+'));
+    return [for (final y in existe) if (mots.every(sansAccents(y.nom).contains)) y];
+  }
+
+  /// Met dans la journée une tâche qui existe : son heure, et ses idées si elle en a.
+  void reprendre(Ligne y) {
+    HapticFeedback.selectionClick();
+    final says = ScaffoldMessenger.of(context);
+    final ecran = Navigator.of(context, rootNavigator: true).context;
+    Navigator.pop(context);
+    mettreLigne(ecran, says, y, DateTime.now(), heure: widget.heure);
   }
 
   void add() {
@@ -197,7 +223,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                     : switch (widget.into) {
                         'e' => 'Nouvelle éphémère',
                         'p' => 'Nouvelle persistante',
-                        'today' => 'Nouvelle tâche · Today',
+                        'today' => 'Ajouter à Today',
                         'todo' => 'Nouvelle tâche · To do',
                         _ => 'Nouvelle tâche',
                       },
@@ -214,7 +240,8 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
           TextField(
             controller: text,
             focusNode: focus,
-            autofocus: true,
+            // Ce qui existe se lit d'abord : le clavier en cacherait la moitié.
+            autofocus: existe.isEmpty,
             onChanged: (_) => setState(() => need = false),
             textCapitalization: TextCapitalization.sentences,
             textInputAction: TextInputAction.done,
@@ -223,9 +250,36 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
             decoration: InputDecoration(
                 enabledBorder: red,
                 focusedBorder: red,
-                hintText: need ? 'Écris d\'abord ta tâche ici' : 'Écris ta tâche ici',
+                prefixIcon: existe.isEmpty ? null : Icon(Icons.search_rounded, size: 22, color: p.sub),
+                hintText: need
+                    ? 'Écris d\'abord ta tâche ici'
+                    : existe.isEmpty
+                        ? 'Écris ta tâche ici'
+                        : 'Chercher, ou nouvelle tâche',
                 hintStyle: TextStyle(color: need ? prioColors[0] : p.sub)),
           ),
+          if (existe.isNotEmpty) ..._existantes(p),
+          if (neuve) ..._nouvelle(p),
+        ]);
+  }
+
+  List<Widget> _existantes(Pal p) {
+    final l = trouvees, dans = {for (final y in jour) y.cle};
+    final refait = [for (final y in l) if (y.tache?.seRefait != false) y];
+    final todo = [for (final y in l) if (y.tache?.seRefait == false) y];
+    Widget ligne(Ligne y) => LigneExistante(y, () => reprendre(y), heure: dans.contains(y.cle) ? y.debut : null);
+    return [
+      if (l.isNotEmpty) const SizedBox(height: 8),
+      for (final y in refait) ligne(y),
+      if (todo.isNotEmpty)
+        Padding(
+            padding: const EdgeInsets.only(top: 14, bottom: 2),
+            child: Text('To do', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: p.sub))),
+      for (final y in todo) ligne(y),
+    ];
+  }
+
+  List<Widget> _nouvelle(Pal p) => [
           const SizedBox(height: 14),
           if (repeats)
             // Il reste toujours un jour : sans aucun, elle ne reviendrait jamais.
@@ -300,8 +354,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                 child: const Text('Ajouter',
                     style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
           ]),
-        ]);
-  }
+        ];
 }
 
 /// Combien, pour une tâche notée faite après coup : moins, le nombre, plus.

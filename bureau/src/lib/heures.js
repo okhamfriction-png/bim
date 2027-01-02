@@ -5,6 +5,7 @@
 // Même logique que sur le téléphone (lib/heures.dart), à faire évoluer ensemble.
 import { ymd, hm, repeats, prioOf, catOf, runs, daysLeft, isOpen, weekOf } from './store.svelte.js';
 import { lookOf, guessLook, eventGenre, eventLook, sansAccents } from './types.js';
+import { seRefait, seReprend } from './themes.js';
 
 /** Une journée pleine : huit heures de travail effectif, sans le sport, le café ni les pauses. */
 export const JOURNEE_PLEINE = 8 * 60;
@@ -391,17 +392,17 @@ export function deborder(la, x, place) {
  *  déplacements. Comme lib/heures.dart. */
 export function remplacants(la, x, d, taches, { blocks = [], moves = [] } = {}) {
   const jour = ymd(d);
-  const l = taches.filter((t) => !t.deleted && !t.meta?.apercuIdees && t.meta?.agenda == null && (repeats(t) || isOpen(t)))
+  const l = taches.filter((t) => !t.deleted && !t.meta?.apercuIdees && t.meta?.agenda == null && seReprend(t))
     .sort((a, b) => prioOf(a) - prioOf(b) || (a.rank ?? 0) - (b.rank ?? 0));
   // Une ligne sans heure n'a rien à échanger : elle ne peut que laisser sa place.
-  const va = (y) => (y.debut == null ? !y.faite : placee(x) && etirable(y));
+  const va = (y) => (y.debut == null ? !y.faite : (!x || placee(x)) && etirable(y));
   const revient = [], todo = [];
   for (const t of l) {
-    if (t.id === x.tache?.id) continue;
+    if (t.id === x?.tache?.id) continue;
     const ici = la.find((y) => y.tache?.id === t.id);
-    if (!ici || va(ici)) (repeats(t) ? revient : todo).push(ici ?? aPlacer(t, d));
+    if (!ici || va(ici)) (seRefait(t) ? revient : todo).push(ici ?? aPlacer(t, d));
   }
-  const noms = new Set(x.sorte === 'bloc' ? [x.nom] : []);
+  const noms = new Set(x?.sorte === 'bloc' ? [x.nom] : []);
   const sienne = (b) => (b.week ?? '*') === '*' || b.week === weekOf(d);
   const fixes = blocks.filter((b) => b.fixed !== false && b.end > b.start);
   for (const b of [...fixes.filter(sienne), ...fixes.filter((b) => !sienne(b))]) {
