@@ -805,8 +805,10 @@ class Store extends ChangeNotifier {
   }
 
   /// Met une tâche qui revient un jour précis, avec son heure et son thème, même hors de ses jours. `quitte` :
-  /// le jour d'où elle part, si elle change de jour ; elle y reviendra la fois d'après.
-  Mise prevoirA(Task t, DateTime d, int heure, {Iterable<String> themes = const [], DateTime? quitte}) {
+  /// le jour d'où elle part, si elle change de jour ; elle y reviendra la fois d'après. `seule` : elle prend une place
+  /// qui vient de se libérer, rien d'autre ne bouge.
+  Mise prevoirA(Task t, DateTime d, int heure,
+      {Iterable<String> themes = const [], DateTime? quitte, bool seule = false}) {
     final retour = _retourMeta(t);
     if (quitte != null) {
       final jour = ymd(quitte), long = (t.meta['durees'] as Map?)?[jour];
@@ -819,7 +821,8 @@ class Store extends ChangeNotifier {
     t.prevoir(d, themes);
     if (!t.dueOn(d, kids: kidsOn(d))) t.ajouterLe(d);
     touch(t);
-    final m = mettre(aPlacer(t, d), d, heure, toujours: false);
+    if (seule) poserHeure(t, d, heure, toujours: false);
+    final m = seule ? null : mettre(aPlacer(t, d), d, heure, toujours: false);
     return (
       heure: m?.heure ?? heure,
       suite: m?.suite ?? const [],
@@ -886,6 +889,74 @@ class Store extends ChangeNotifier {
       undo: () {
         m?.undo();
         retour();
+      }
+    );
+  }
+
+  /// Met [y] à la place de [x], ce jour-là seulement. Déjà placées toutes les deux, elles échangent leur heure. Sinon
+  /// [x] s'en va (elle reviendra la fois d'après, ou retourne dans To do), et [y] prend son heure, et le temps qu'elle
+  /// avait si elle n'en a pas à elle. Même retour que `mettre`.
+  Mise echanger(Ligne x, Ligne y, DateTime d, [DateTime? now]) {
+    final jour = ymd(d), jours = journee(d), avant = {for (final l in jours) l.cle: l.debut};
+    final retours = <VoidCallback?>[];
+    // Seul ce qui dépasse de la place prise pousse la suite ; sans place à prendre, elle se pose comme une autre.
+    void installer(Ligne l, int? place) {
+      final la = journee(d), ici = la.where((z) => z.cle == l.cle).firstOrNull;
+      if (ici == null || !ici.placee) return;
+      if (place == null) return retours.add(mettre(ici, d, ici.debut!)?.undo);
+      final suite = deborder(la, ici, place);
+      retours.addAll([for (final z in la) if (suite[z.cle] case final h?) placer(z, d, h)]);
+    }
+
+    if (croisent(jours, x, y, d, now)) {
+      retours.addAll([placer(x, d, y.debut!), placer(y, d, x.debut!)]);
+      if (x.debut! < y.debut!) {
+        installer(y, x.duree);
+        installer(x, y.duree);
+      } else {
+        installer(x, y.duree);
+        installer(y, x.duree);
+      }
+    } else {
+      retours.add(switch (x.sorte) {
+        Sorte.tache => retirerDu(x.tache!, d),
+        Sorte.bloc => () {
+            skipDay(x.bloc!);
+            return () => unskipDay(x.bloc!);
+          }(),
+        _ => retirerDates([x.fiche!]),
+      });
+      final t = y.tache, la = journee(d);
+      final heure = x.debut ?? (t == null ? heureAilleurs(la, y, d) : heureProposee(la, journee(), t, d));
+      final ici = avant[y.cle] != null; // déjà dans la journée, à une heure passée
+      if (t == null && ici) {
+        retours.add(placer(y, d, heure));
+      } else if (t == null) {
+        move(y.bloc!, jour, heure);
+        retours.add(() => skipDay(y.bloc!));
+      } else {
+        final retour = _retourMeta(t), pose = t.pickedOn;
+        retours.add(() {
+          t.pickedOn = pose;
+          retour();
+        });
+        final durees = (t.meta['durees'] as Map?)?.cast<String, dynamic>();
+        if (!ici && t.duree == null && durees?[jour] == null && x.duree > 0) t.meta['durees'] = {...?durees, jour: x.duree};
+        t.repeats ? retours.add(prevoirA(t, d, heure, themes: t.themesPoses(d), seule: x.placee).undo) : poserLe(t, d, heure: heure);
+      }
+      installer(y, x.placee ? x.duree : null);
+    }
+    final apres = journee(d);
+    return (
+      heure: apres.where((l) => l.cle == y.cle).firstOrNull?.debut ?? x.debut ?? 0,
+      suite: [
+        for (final l in apres)
+          if (l.cle != y.cle && l.placee && avant.containsKey(l.cle) && avant[l.cle] != l.debut) (l.nom, l.debut!)
+      ],
+      undo: () {
+        for (final f in retours.reversed) {
+          f?.call();
+        }
       }
     );
   }

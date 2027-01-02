@@ -1,5 +1,7 @@
 // La journée heure par heure : une seule liste, pas de doublon avec l'agenda, le compte des huit heures,
 // et une journée qui se décale.
+import 'dart:convert';
+
 import 'package:bim/heures.dart';
 import 'package:bim/models.dart';
 import 'package:bim/store.dart';
@@ -409,6 +411,193 @@ void main() {
       expect((ligne('Montage').debut, ligne('YouTube').debut), (660, 780));
       undo();
       expect((ligne('Montage').debut, ligne('YouTube').debut), (480, 600));
+    });
+
+    // ---- Échanger ----
+    final sem = DateTime.now().weekday, autre = sem % 7 + 1; // aujourd'hui, demain
+    String fige() => jsonEncode([
+          for (final t in store.tasks) [t.meta, t.pickedOn],
+          '${lues()}',
+          '${lues(demain)}',
+        ]);
+    List<Ligne> choix(Ligne x) =>
+        remplacants(store.journee(), x, DateTime.now(), taches: store.tasks, agenda: store.schedule);
+    Ligne pour(Ligne x, String nom) => choix(x).firstWhere((y) => y.nom == nom);
+    // L'heure qu'il est compte : chaque essai se joue à une heure choisie.
+    DateTime a(int h) => DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day, h, 30);
+    Mise echange(String x, String y, [int h = 8]) => store.echanger(ligne(x), pour(ligne(x), y), a(h), a(h));
+
+    test('échanger : l\'autre prend son heure et son temps, ce jour-là seulement, et tout revient', () {
+      store.tasks.addAll([
+        revient('Impro de rue', meta: {'heure': 900, 'duree': 90}),
+        revient('Maxime', meta: {'jours': [autre]}),
+        revient('Montage', meta: {'heure': 990}),
+      ]);
+      final avant = fige(), m = echange('Impro de rue', 'Maxime');
+      expect(lues(), [('Maxime', 900, 90), ('Montage', 990, 60)]);
+      expect((m.heure, m.suite.length), (900, 0));
+      expect([for (final x in store.journee(plus(7))) x.nom], ['Impro de rue', 'Montage']);
+      expect(lues(demain).first, ('Maxime', null, 60));
+      expect(lues(demain)[1], ('Impro de rue', 900, 90));
+      m.undo();
+      expect(fige(), avant);
+    });
+
+    test('échanger deux tâches de la journée : chacune prend l\'heure de l\'autre, et la suite se pousse', () {
+      store.tasks.addAll([
+        revient('Impro', meta: {'heure': 900}),
+        revient('Maxime', meta: {'heure': 540, 'duree': 120}),
+        revient('Montage', meta: {'heure': 960}),
+      ]);
+      final avant = fige(), m = echange('Impro', 'Maxime');
+      expect(lues(), [('Impro', 540, 60), ('Maxime', 900, 120), ('Montage', 1020, 60)]);
+      expect(m.heure, 900);
+      expect(m.suite, [('Impro', 540), ('Montage', 1020)]);
+      expect([for (final t in store.tasks) t.heure], [900, 540, 960]);
+      m.undo();
+      expect(fige(), avant);
+    });
+
+    test('rien d\'autre ne bouge, même ce qui se chevauchait déjà ; plus longue, seul ce qui dépasse pousse', () {
+      void jour([int? long]) {
+        store.tasks
+          ..clear()
+          ..addAll([
+            revient('Impro', meta: {'heure': 900}),
+            revient('Maxime', meta: {'jours': [autre], 'duree': ?long}),
+            revient('Montage', meta: {'heure': 960}),
+            revient('Lecture', meta: {'heure': 1020, 'duree': 150}),
+          ]);
+        store.schedule = Schedule(events: [
+          {'id': 'g', 'date': auj, 'start': 870, 'duree': 45, 'label': '🎭 Répétition'},
+          {'id': 'z', 'date': auj, 'start': 1140, 'duree': 60, 'label': '🎭 Spectacle'},
+        ]);
+      }
+
+      Map<String, int?> debuts() => {for (final x in store.journee()) x.nom: x.debut};
+      jour();
+      final avant = fige(), m = echange('Impro', 'Maxime');
+      expect(debuts(), {'Répétition': 870, 'Maxime': 900, 'Montage': 960, 'Lecture': 1020, 'Spectacle': 1140});
+      expect((m.heure, m.suite.length), (900, 0));
+      m.undo();
+      expect(fige(), avant);
+      expect(echange('Impro', 'Montage').suite, [('Impro', 960)]);
+      expect(debuts(), {'Répétition': 870, 'Montage': 900, 'Impro': 960, 'Lecture': 1020, 'Spectacle': 1140});
+      jour(90);
+      echange('Impro', 'Maxime');
+      expect(debuts(), {'Répétition': 870, 'Maxime': 900, 'Montage': 990, 'Spectacle': 1140, 'Lecture': 1200});
+    });
+
+    test('échanger avec la musculation : un jour où elle n\'est pas, son créneau à elle ne bouge pas', () {
+      store.tasks.add(revient('Impro', meta: {'heure': 900, 'duree': 90}));
+      store.schedule.blocks.add(Block(id: 'b', days: [autre], start: 540, end: 600, label: '🏋️ Musculation'));
+      final avant = fige(), bloc = '${store.schedule.blocks.first.toJson()}', m = echange('Impro', 'Musculation');
+      expect(lues(), [('Musculation', 900, 60)]);
+      expect(lues(demain), [('Musculation', 540, 60), ('Impro', 900, 90)]);
+      expect('${store.schedule.blocks.first.toJson()}', bloc);
+      // Dans l'autre sens : elle laisse sa place, et reste les autres jours.
+      final r = echange('Musculation', 'Impro');
+      expect(lues(), [('Impro', 900, 90)]);
+      r.undo();
+      expect(lues(), [('Musculation', 900, 60)]);
+      m.undo();
+      expect(fige(), avant);
+    });
+
+    test('l\'heure de l\'autre est déjà passée : elle prend la place, rien ne part ce matin', () {
+      store.tasks.addAll([
+        revient('Impro', meta: {'heure': 900, 'duree': 90}),
+        revient('Story', meta: {'heure': 540, 'duree': 30}),
+      ]);
+      store.schedule.blocks.add(Block(id: 'b', days: [sem], start: 480, end: 540, label: '🏋️ Musculation'));
+      final avant = fige();
+      for (final (nom, reste, long) in [('Musculation', ('Story', 540, 30), 60), ('Story', ('Musculation', 480, 60), 30)]) {
+        final m = echange('Impro', nom, 10);
+        expect(lues(), [reste, (nom, 900, long)]);
+        expect(m.heure, 900);
+        m.undo();
+        expect(fige(), avant);
+      }
+      // À 8 h 30, elle n'est pas finie : les deux échangent leur heure.
+      echange('Impro', 'Musculation');
+      expect((ligne('Impro').debut, ligne('Musculation').debut), (480, 900));
+    });
+
+    test('une tâche à faire une fois retourne dans To do ; une date s\'en va, et revient', () {
+      final virement = Task(title: 'Virement', domain: 'Personnel', pickedOn: auj, meta: {'heures': {auj: 600}});
+      final dossier = Task(title: 'Dossier', domain: 'Personnel');
+      store.tasks.addAll([virement, dossier]);
+      store.schedule.events.add({'id': 'a', 'date': auj, 'start': 840, 'label': 'Tri'});
+      final avant = fige(), un = echange('Virement', 'Dossier');
+      expect((virement.pickedOn, dossier.pickedOn), (null, auj));
+      expect(lues(), [('Dossier', 600, 60), ('Tri', 840, 60)]);
+      final deux = echange('Tri', 'Virement');
+      expect(lues(), [('Dossier', 600, 60), ('Virement', 840, 60)]);
+      deux.undo();
+      un.undo();
+      expect(fige(), avant);
+    });
+
+    test('sans heure, elle laisse sa place ; l\'autre prend la première libre', () {
+      store.tasks.addAll([
+        revient('Impro'),
+        revient('Maxime', meta: {'jours': [autre]}),
+        revient('Montage', meta: {'heure': 600}),
+      ]);
+      final avant = fige();
+      // « Montage » a déjà sa place.
+      expect((ligne('Impro').debut, [for (final y in choix(ligne('Impro'))) y.nom].join()), (null, 'Maxime'));
+      final m = echange('Impro', 'Maxime');
+      expect([for (final x in store.journee()) x.nom], isNot(contains('Impro')));
+      expect((ligne('Maxime').debut, m.heure > 0), (m.heure, true));
+      m.undo();
+      expect(fige(), avant);
+    });
+
+    test('ce qu\'on propose : ce qui revient, la musculation, puis le To do ; ni soi, ni le fait, ni un rendez-vous', () {
+      Block b(String id, String label, [String week = '*']) =>
+          Block(id: id, week: week, days: [autre], start: 1080, end: 1140, label: label);
+      store.tasks.addAll([
+        revient('Impro', meta: {'heure': 900}),
+        revient('Maxime · Short', meta: {'jours': [autre]}),
+        revient('Compliment')..priority = 1,
+        revient('Aperçu', meta: {'apercuIdees': true}),
+        Task(title: 'Dossier', domain: 'Personnel'),
+        Task(title: 'Fini', domain: 'Personnel')..status = 'done',
+        Task(title: 'Parti', domain: 'Personnel')..deleted = true,
+      ]);
+      store.schedule.blocks.addAll([
+        b('a', '🏋️ Musculation', 'a'),
+        b('c', '🏋️ Musculation', 'b'),
+        b('d', 'Maximes + deux mots'),
+        b('e', '🎭 Répétition Destiny'),
+      ]);
+      expect([for (final y in choix(ligne('Impro'))) y.nom], ['Compliment', 'Maxime · Short', 'Musculation', 'Dossier']);
+      // Le bloc mis un autre jour y reste : c'est celui de l'autre semaine qui vient.
+      final sien = store.schedule.weekOf(DateTime.now()) == 'a' ? 'a' : 'c';
+      final x = pour(ligne('Impro'), 'Musculation');
+      expect(x.bloc!.block.id, sien);
+      store.move(x.bloc!, dem, 600);
+      expect(pour(ligne('Impro'), 'Musculation').bloc!.block.id, sien == 'a' ? 'c' : 'a');
+    });
+
+    test('ce qui laisse sa place : ni un appel, ni une échéance du jour, ni un rendez-vous, ni un rappel, ni le fait', () {
+      store.tasks.addAll([
+        revient('Impro', meta: {'heure': 900}),
+        Task(title: 'Appeler', domain: 'Personnel', call: true, pickedOn: auj),
+        Task(title: 'Impôts', domain: 'Personnel', meta: {'avant': auj}),
+        Task(title: 'Virement', domain: 'Personnel', pickedOn: auj),
+      ]);
+      store.schedule.events.addAll([
+        {'id': 'a', 'date': auj, 'start': 540, 'label': 'Tri'},
+        {'id': 'b', 'date': auj, 'start': 1140, 'label': '🎭 Répétition Destiny'},
+        {'id': 'r', 'date': auj, 'start': 600, 'label': 'Loyer', 'rappel': true, 'done': false},
+      ]);
+      expect({for (final x in store.journee()) x.nom: echangeable(x, DateTime.now())}, {
+        'Impro': true, 'Appeler': false, 'Impôts': false, 'Virement': true, 'Tri': true, 'Répétition Destiny': false, 'Loyer': false,
+      });
+      store.toggleDone(store.tasks.first);
+      expect(echangeable(ligne('Impro'), DateTime.now()), isFalse);
     });
   });
 }

@@ -26,7 +26,7 @@ notifications_active open_in_full palette pets place push_pin thumb_up thumb_dow
 settings shield shopping_cart spa sports_basketball sticky_note_2 subtitles task_alt title tune
 vpn_key checklist event_available date_range sync account_circle
 visibility warning wb_sunny workspace_premium format_quote mic call close check person
-apps donut_large bar_chart calendar_view_week chevron_left chevron_right arrow_upward arrow_downward arrow_forward drag_handle compare_arrows done_all
+apps donut_large bar_chart calendar_view_week chevron_left chevron_right arrow_upward arrow_downward arrow_forward drag_handle compare_arrows swap_horiz done_all
 check_circle timelapse cancel update more_time expand_more expand_less play_circle work theater_comedy local_parking""".split()
 
 

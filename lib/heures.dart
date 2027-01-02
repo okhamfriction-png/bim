@@ -517,3 +517,73 @@ int heureProposee(List<Ligne> la, List<Ligne> auj, Task t, DateTime jour, [DateT
 /// La même chose pour une ligne d'agenda qui change de jour.
 int heureAilleurs(List<Ligne> la, Ligne x, DateTime jour, [DateTime? now]) =>
     _heureVoulue(la, x, x.placee ? x.debut : (x.fiche?['start'] as num?)?.toInt(), jour, now);
+
+// ---- Échanger ----
+
+/// Peut-elle laisser sa place à une autre ce jour-là ? Ni un rendez-vous, ni un rappel, ni ce qui est fait ; un appel
+/// ou une échéance du jour y sont d'office.
+bool echangeable(Ligne x, DateTime d) => !x.faite && !x.fixe && switch (x.sorte) {
+      Sorte.tache => x.tache!.repeats || (!x.tache!.call && x.tache!.pickedOn == ymd(d) && !(x.tache!.runs && x.tache!.daysLeft(d) <= 0)),
+      Sorte.bloc || Sorte.date => true,
+      _ => false,
+    };
+
+/// Les deux changent-elles d'heure l'une avec l'autre ? Il faut que [y] ait la sienne ce jour-là (ailleurs, ce n'est que
+/// son habitude), et qu'elle ne soit pas déjà passée : on n'envoie rien ce matin.
+bool croisent(List<Ligne> la, Ligne x, Ligne y, DateTime d, [DateTime? now]) {
+  final n = now ?? DateTime.now();
+  return x.placee &&
+      y.placee &&
+      la.any((z) => z.cle == y.cle) &&
+      !(ymd(d) == ymd(n) && y.fin <= n.hour * 60 + n.minute && x.debut! > y.debut!);
+}
+
+/// [x] a pris la place d'une autre, qui durait [place] : seul ce qui en dépasse pousse la suite. Rien d'autre ne bouge,
+/// même ce qui se chevauchait déjà.
+Map<String, int> deborder(List<Ligne> la, Ligne x, int place) {
+  if (x.duree <= place) return const {};
+  final fin = x.debut! + place;
+  return _suivre(la, x, fin, fin, x.fin).$1.map((k, v) => MapEntry(k, min(v, 23 * 60 + 30)));
+}
+
+/// Ce qui peut prendre la place de [x] : ce qui revient, les activités de l'agenda (la musculation), puis le To do.
+/// Ce qui a déjà son heure ce jour-là la garde ici : les deux échangent. [la] est la journée.
+List<Ligne> remplacants(List<Ligne> la, Ligne x, DateTime d, {required List<Task> taches, required Schedule agenda}) {
+  final jour = ymd(d);
+  final l = [
+    for (final t in taches)
+      if (!t.deleted && t.meta['apercuIdees'] != true && t.meta['agenda'] == null && (t.repeats || t.open)) t
+  ]..sort((a, b) => a.prio != b.prio ? a.prio.compareTo(b.prio) : a.rank.compareTo(b.rank));
+  // Une ligne sans heure n'a rien à échanger : elle ne peut que laisser sa place.
+  bool va(Ligne y) => y.debut == null ? !y.faite : x.placee && etirable(y);
+  final revient = <Ligne>[], todo = <Ligne>[];
+  for (final t in l) {
+    if (t.id == x.tache?.id) continue;
+    final ici = la.where((y) => y.tache?.id == t.id).firstOrNull;
+    if (ici == null || va(ici)) (t.repeats ? revient : todo).add(ici ?? aPlacer(t, d));
+  }
+  final noms = <String>{if (x.sorte == Sorte.bloc) x.nom};
+  for (final b in [
+    for (final sienne in [true, false])
+      for (final b in agenda.blocks)
+        if (b.fixed && b.end > b.start && (b.week == '*' || b.week == agenda.weekOf(d)) == sienne) b
+  ]) {
+    final (nom, detail) = nomEtDetail(b.label);
+    // Un rendez-vous ne se met pas à la place d'autre chose ; un bloc qui nomme une tâche, c'est elle.
+    if (noms.contains(nom) ||
+        _rendezVous(b.label) ||
+        l.any((t) => _nommee(b.label, t) != null || (t.repeats && _nommee(b.label, t, large: true) != null))) {
+      continue;
+    }
+    final ici = la.where((y) => (y.sorte == Sorte.bloc || y.sorte == Sorte.date) && y.nom == nom).firstOrNull;
+    // Mis un autre jour, il y reste : un bloc du même nom prend le relais.
+    final parti = agenda.moves.any((m) => m['key'] == '${b.id}|$jour' && '${m['toDate'] ?? ''}'.isNotEmpty);
+    if (ici == null && parti) continue;
+    noms.add(nom);
+    if (ici != null && !va(ici)) continue;
+    revient.add(ici ??
+        Ligne(Sorte.bloc, 'b:${b.id}|$jour', nom, null, b.end - b.start,
+            detail: detail, bloc: Occ(b, jour, jour, b.start, b.end, true), travail: travailDit(b.label)));
+  }
+  return [...revient, ...todo];
+}

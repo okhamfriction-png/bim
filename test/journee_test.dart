@@ -3,6 +3,7 @@
 import 'dart:convert';
 
 import 'package:bim/avenir.dart';
+import 'package:bim/echanger.dart';
 import 'package:bim/google.dart';
 import 'package:bim/heures.dart';
 import 'package:bim/huit.dart';
@@ -135,6 +136,60 @@ void main() {
       expect(partis(), {'420', 'demain'});
     }, width: width);
   }
+
+  const echanger = 'Échanger avec une autre tâche';
+  for (final width in [340.0, 411.0, 703.0]) {
+    ecran('échanger depuis une tâche ouverte : une autre prend sa place, et « Annuler » la rend ($width px)', (tester) async {
+      final autre = now.weekday % 7 + 1;
+      await montrer(tester, [
+        revient('Impro de rue', 900),
+        revient('Montage', 1200),
+        revient('Maxime', null)..meta['jours'] = [autre],
+        Task(title: 'Dossier', domain: 'Personnel'),
+      ], [
+        {'start': 1140, 'label': '🎭 Répétition'},
+      ]);
+      List<(String, int?)> lues() => [for (final x in store.journee(now)) (x.nom, x.debut)];
+      await tester.tap(ligne('Impro de rue'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(echanger));
+      await tester.pumpAndSettle();
+      Finder dans(String nom) => find.descendant(of: find.byType(EchangeSheet), matching: find.text(nom));
+      expect(dans('Remplacer par'), findsOneWidget);
+      expect(dans('Répétition'), findsNothing);
+      for (final nom in ['Maxime', 'Montage', 'Dossier']) {
+        expect(tester.getRect(dans(nom)).right, lessThanOrEqualTo(width));
+      }
+      expect(dans('20 h'), findsOneWidget); // « Montage » a son heure : les deux s'échangent
+      await tester.tap(dans('Maxime'));
+      await tester.pumpAndSettle();
+      expect(lues(), [('Maxime', 900), ('Répétition', 1140), ('Montage', 1200)]);
+      expect(find.text('15 h : Maxime'), findsOneWidget);
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+      expect(lues(), [('Impro de rue', 900), ('Répétition', 1140), ('Montage', 1200)]);
+    }, width: width);
+  }
+
+  ecran('échanger depuis la fiche d\'heure d\'une date ; un rendez-vous n\'a pas le bouton', (tester) async {
+    await montrer(tester, [revient('Montage', 960)], [
+      {'start': 840, 'label': 'Tri'},
+      {'start': 1140, 'label': '🎭 Répétition'},
+    ]);
+    await tester.tap(ligne('Répétition'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip(echanger), findsNothing);
+    await tester.tap(find.byTooltip('Fermer'));
+    await tester.pumpAndSettle();
+    await tester.tap(ligne('Tri'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(echanger));
+    await tester.pumpAndSettle();
+    expect(find.byType(HeureSheet), findsNothing);
+    await tester.tap(find.descendant(of: find.byType(EchangeSheet), matching: find.text('Montage')));
+    await tester.pumpAndSettle();
+    expect([for (final x in store.journee(now)) (x.nom, x.debut)], [('Montage', 840), ('Tri', 960), ('Répétition', 1140)]);
+  });
 
   ecran('poignée de durée, décalage et annulation', (tester) async {
     final a = revient('A',540), b = revient('B',600);

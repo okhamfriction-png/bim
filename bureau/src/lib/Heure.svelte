@@ -6,8 +6,10 @@
   import Pastille from './Pastille.svelte';
   import Heures from './Heures.svelte';
   import Corbeille from './Corbeille.svelte';
+  import Echanger from './Echanger.svelte';
+  import Icone from './Icone.svelte';
   import { app, ymd, hm, repeats } from './store.svelte.js';
-  import { heureAilleurs, heureLibre, heureProposee, heuresPrises, placee, dur, poser, ditMise, JOURNEE_PLEINE } from './heures.js';
+  import { echangeable, heureAilleurs, heureLibre, heureProposee, heuresPrises, placee, dur, poser, ditMise, JOURNEE_PLEINE } from './heures.js';
   import { departsLigne, deplacer, journee, mettre, mettreLe, reglerDuree, reglerDate } from './journee.js';
   let { x, jour, pose = false, close, said = () => {}, fait = null } = $props(); // fait(mise) : après l'avoir posée, à la place du message
   // Tout est lu à l'ouverture : la ligne bouge avec ce qu'on choisit.
@@ -20,6 +22,8 @@
   let travail = $state(l.travail);
   const revient = !!l.tache && repeats(l.tache);
   const departs = untrack(() => (pose ? [] : departsLigne(l, d)));
+  const switchable = untrack(() => !pose && echangeable(l, d));
+  let echange = $state(false); // une autre tâche prend sa place : le choix remplace cette fiche
   // Sans heure à elle, ce qu'il choisit devient son habitude.
   let toujours = $state(revient && l.debut == null);
   const auj = ymd(d) === ymd(new Date(app.now));
@@ -43,10 +47,12 @@
   }
 </script>
 
-<dialog bind:this={dialog} aria-label="Choisir l'heure" oncancel={close} onclick={(e) => e.target === dialog && close()}>
+{#if echange}<Echanger x={l} jour={d} {said} {close} />
+{:else}<dialog bind:this={dialog} aria-label="Choisir l'heure" oncancel={close} onclick={(e) => e.target === dialog && close()}>
   <form onsubmit={valider}>
     <header><Pastille k={l.sujet} size={34} />
       <div><h2>{l.nom}</h2><small>{auj ? "Aujourd'hui" : cap(long.format(d))}</small></div>
+      {#if switchable}<button type="button" class="x swap" title="Échanger avec une autre tâche" aria-label="Échanger avec une autre tâche" onclick={() => (echange = true)}><Icone k="swap_horiz" /></button>{/if}
       {#if departs.length}<Corbeille choix={departs} nom={l.nom} avant={close} {said} />{/if}
       <button type="button" class="x" aria-label="Fermer" onclick={close}>✕</button></header>
     <h3>À quelle heure</h3>
@@ -65,7 +71,7 @@
     {/if}
     <button class="btn primary ok">Mettre à {hm(poser(la, l, heure, duree).heure)}</button>
   </form>
-</dialog>
+</dialog>{/if}
 
 <style>
   dialog { width: min(94vw, 460px); max-height: 90dvh; margin: auto; padding: 0; border: none; border-radius: 20px; background: var(--card); color: var(--ink); }
@@ -77,6 +83,7 @@
   small { font-size: 13.5px; color: var(--sub); }
   h3 { margin: 16px 0 8px; font-size: 13px; font-weight: 900; color: var(--sub); }
   .x { padding: 6px 8px; color: var(--sub); border-radius: 10px; }
+  .swap { font-size: 20px; line-height: 1; color: #0d9488; }
   .durees { display: flex; flex-wrap: wrap; gap: 8px; }
   .durees button { padding: 6px 13px; border: 1.5px solid var(--line); border-radius: 12px; font-size: 14px; font-weight: 700; color: var(--sub); }
   .durees button.on { border-color: var(--accent); color: var(--ink); background: color-mix(in srgb, var(--accent) 18%, transparent); }

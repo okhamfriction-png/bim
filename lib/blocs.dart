@@ -2,6 +2,8 @@
 // et ses semaines ; on le retire un jour, on le supprime, lui ou tous ceux du même nom d'un coup.
 import 'package:flutter/material.dart';
 
+import 'echanger.dart';
+import 'heures.dart';
 import 'models.dart';
 import 'screens.dart';
 import 'store.dart';
@@ -30,6 +32,14 @@ class _BlockSheetState extends State<BlockSheet> {
   late String week = widget.block.week;
 
   Block get b => widget.block;
+
+  /// Sa ligne ce jour-là, ou celle de la tâche à qui il donne son heure. Un jour passé ne change plus.
+  late final Ligne? ligne = () {
+    final o = widget.occ;
+    return o == null || o.date.compareTo(ymd(DateTime.now())) < 0
+        ? null
+        : store.journee(dateOf(o.date)).where((x) => x.bloc?.key == o.key).firstOrNull;
+  }();
   bool get ok => name.text.trim().isNotEmpty && days.isNotEmpty && (!b.fixed || end > start);
 
   Future<void> pick(bool first) async {
@@ -155,6 +165,7 @@ class _BlockSheetState extends State<BlockSheet> {
           child: Text(b.fixed ? 'Bloc fixe' : 'Repère',
               style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
         ),
+        BoutonEchanger(ligne, dateOf(widget.occ?.date ?? ymd(DateTime.now()))),
         IconButton(
             tooltip: 'Supprimer',
             onPressed: remove,

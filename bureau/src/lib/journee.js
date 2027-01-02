@@ -3,12 +3,14 @@
 import {
   app, ymd, addDays, dateOf, repeats, isDone, skippedOn, todayTasks, plannedOn, stays, remindersNow, remindersOn, dayItems,
   dueOn, touch, addLine, remove, putBack, canSkip, dropDay, deadlineOf, pressing, removeReminder, saveReminder, nextPass, moveBlock, moveOf,
-  changeEvent, putOn,
+  changeEvent, putOn, skipDay, unskipDay,
 } from './store.svelte.js';
 import { googleOn, edits } from './google.svelte.js';
-import { aPlacer, cascade, composerJour, decaler, compteCommeTravail, heuresDe, nomEtDetail, placee, poser } from './heures.js';
+import {
+  aPlacer, cascade, composerJour, croisent, deborder, decaler, compteCommeTravail, dureeDe, heureAilleurs, heureProposee, heuresDe, nomEtDetail, placee, poser,
+} from './heures.js';
 import { sansAccents } from './types.js';
-import { setThemes } from './themes.js';
+import { setThemes, themesSet } from './themes.js';
 
 /** Tout ce que porte un jour : ses tâches à leur heure, et ce que l'agenda y ajoute. `garder` : l'id d'une tâche qui
  *  reste montrée même retirée du jour, ses réglages sont ouverts. */
@@ -132,8 +134,9 @@ export function mettreLe(t, d, heure) {
   return { heure, suite: [], ...m, undo: () => { m?.undo(); retour(); } };
 }
 /** Met une tâche qui revient un jour précis, avec son heure et son thème, même hors de ses jours. `quitte` : le jour d'où
- *  elle part, si elle change de jour ; elle y reviendra la fois d'après. Même retour que `mettre`. */
-export function prevoirA(t, d, heure, themes = [], quitte = null) {
+ *  elle part, si elle change de jour ; elle y reviendra la fois d'après. `seule` : elle prend une place qui vient de se
+ *  libérer, rien d'autre ne bouge. Même retour que `mettre`. */
+export function prevoirA(t, d, heure, themes = [], quitte = null, seule = false) {
   const retour = retourMeta(t), jour = ymd(d);
   const sauf = new Set(t.meta?.sauf ?? []);
   if (quitte) {
@@ -153,7 +156,8 @@ export function prevoirA(t, d, heure, themes = [], quitte = null) {
     t.meta = { ...t.meta, aussi: [...new Set([...(t.meta.aussi ?? []).filter((k) => k >= vieux), jour])].sort() };
   }
   touch(t);
-  const m = mettre(aPlacer(t, d), d, heure, false);
+  if (seule) poserHeure(t, d, heure, false);
+  const m = seule ? null : mettre(aPlacer(t, d), d, heure, false);
   return { heure, suite: [], ...m, undo: () => { m?.undo(); retour(); } };
 }
 
@@ -192,6 +196,53 @@ export function deplacer(x, d, heure, { duree = x.duree, travail = x.travail } =
   }
   const ici = journee(d).find((y) => y.cle === cle), m = ici && mettre(ici, d, heure);
   return { heure, suite: [], ...m, undo: () => { m?.undo(); retour(); } };
+}
+
+/** Met `y` à la place de `x`, ce jour-là seulement. Déjà placées toutes les deux, elles échangent leur heure. Sinon `x` s'en
+ *  va (elle reviendra la fois d'après, ou retourne dans To do), et `y` prend son heure, et le temps qu'elle avait si elle
+ *  n'en a pas à elle. Même retour que `mettre`. */
+export function echanger(x, y, d) {
+  const jour = ymd(d), now = new Date(app.now), jours = journee(d), avant = new Map(jours.map((l) => [l.cle, l.debut])), retours = [];
+  // Seul ce qui dépasse de la place prise pousse la suite ; sans place à prendre, elle se pose comme une autre.
+  const installer = (l, place) => {
+    const la = journee(d), ici = la.find((z) => z.cle === l.cle);
+    if (!ici || !placee(ici)) return;
+    if (place == null) return void retours.push(mettre(ici, d, ici.debut)?.undo);
+    const suite = deborder(la, ici, place);
+    retours.push(...la.filter((z) => suite.has(z.cle)).map((z) => placer(z, d, suite.get(z.cle))));
+  };
+  if (croisent(jours, x, y, d, now)) {
+    retours.push(placer(x, d, y.debut), placer(y, d, x.debut));
+    for (const [l, place] of x.debut < y.debut ? [[y, x], [x, y]] : [[x, y], [y, x]]) installer(l, place.duree);
+  } else {
+    if (x.tache) retours.push(dropDay(x.tache, d));
+    else if (x.sorte === 'bloc') {
+      const { id, orig, start, end } = x.bloc, mis = moveOf(id, orig);
+      skipDay(id, orig);
+      retours.push(() => (mis?.toDate ? moveBlock(id, orig, jour, start, end - start) : unskipDay(id, orig)));
+    } else retours.push(retirerDates([x.fiche]));
+    const t = y.tache, la = journee(d), ici = avant.get(y.cle) != null; // déjà dans la journée, à une heure passée
+    const heure = x.debut ?? (t ? heureProposee(la, journee(now), t, d, now) : heureAilleurs(la, y, d, now));
+    if (!t && ici) retours.push(placer(y, d, heure));
+    else if (!t) {
+      const { id, orig, start, end } = y.bloc;
+      moveBlock(id, orig, jour, heure, end - start);
+      retours.push(() => skipDay(id, orig));
+    } else {
+      const retour = retourMeta(t), pose = t.pickedOn;
+      retours.push(() => { t.pickedOn = pose; retour(); });
+      if (!ici && dureeDe(t) == null && t.meta?.durees?.[jour] == null && x.duree > 0) t.meta = { ...t.meta, durees: { ...t.meta?.durees, [jour]: x.duree } };
+      if (repeats(t)) retours.push(prevoirA(t, d, heure, themesSet(t, d), null, placee(x)).undo);
+      else poserLe(t, d, heure);
+    }
+    installer(y, placee(x) ? x.duree : null);
+  }
+  const apres = journee(d);
+  return {
+    heure: apres.find((l) => l.cle === y.cle)?.debut ?? x.debut ?? 0,
+    suite: apres.filter((l) => l.cle !== y.cle && placee(l) && avant.has(l.cle) && avant.get(l.cle) !== l.debut).map((l) => [l.nom, l.debut]),
+    undo: () => retours.reverse().forEach((r) => r?.()),
+  };
 }
 
 /** La journée commence plus tard (ou plus tôt) : tout ce qui reste glisse. Rend de quoi revenir. */

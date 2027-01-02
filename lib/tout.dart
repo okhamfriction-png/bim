@@ -1115,17 +1115,9 @@ class _TaskLineState extends State<TaskLine> {
       // Déplié : ce qu'il y a à savoir, et rien d'autre.
       if (open)
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 0, 14, 14),
+          padding: const EdgeInsets.fromLTRB(18, 6, 14, 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (t.repeats && !done) ThemeButton(t, now),
-            if (showGuide) Fiche(t, key: ValueKey(t.id)),
-            // Son icône dit déjà ce qu'elle est, et sa fiche qui l'a demandée : pas de redite.
-            if (t.repeats)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: InfoChip(Icons.autorenew_rounded, cap(t.repeatLabel), p.sub),
-              ),
-            // Sa priorité, et ce qu'on en fait : Today, un autre jour, la modifier.
+            // D'abord ce qu'on en fait (sa priorité, demain, l'échanger, la modifier) : rien à chercher sous ses idées.
             SizedBox(
               width: double.infinity,
               child: Wrap(
@@ -1149,6 +1141,15 @@ class _TaskLineState extends State<TaskLine> {
                     }),
                   ]),
             ),
+            const SizedBox(height: 6),
+            if (t.repeats && !done) ThemeButton(t, now),
+            if (showGuide) Fiche(t, key: ValueKey(t.id)),
+            // Son icône dit déjà ce qu'elle est, et sa fiche qui l'a demandée : pas de redite.
+            if (t.repeats)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: InfoChip(Icons.autorenew_rounded, cap(t.repeatLabel), p.sub),
+              ),
             // Ce que la tâche porte elle-même : le script du jour, son hook, sa description.
             if (own.any) ...[
               const SizedBox(height: 2),

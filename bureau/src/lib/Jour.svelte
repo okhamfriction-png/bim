@@ -264,13 +264,7 @@
         <div class="body"><Task {t} bare drag={false} onclose={() => (editing = null)} /></div>
       {:else if open === t.id}
         <div class="body">
-          {#if repeats(t) && !fini}
-            <button class="topic" onclick={() => (theming = t.id)}><Icone k="lightbulb" c="#e9a217" /> {themeSay(t, now) || 'Choisir le thème'}</button>
-          {/if}
-          {#if t.meta?.formatIdees && !fini}<Fiche task={t} {said}/>{/if}
-          <!-- Son icône dit déjà ce qu'elle est : pas de redite, seulement son rythme. -->
-          {#if repeats(t)}<div class="chips"><span class="chip"><Icone k="autorenew" /> {cap(repeatLabel(t))}</span></div>{/if}
-          <!-- Sa priorité, et ce qu'on en fait : Today, un autre jour, la modifier. -->
+          <!-- D'abord ce qu'on en fait (sa priorité, demain, l'échanger, la modifier) : rien à chercher sous ses idées. -->
           <div class="prios">
             {#each PRIO as name, p}
               <button class:on={prioOf(t) === p} style="--c: var(--p{p})" aria-pressed={prioOf(t) === p} onclick={() => rank(t, p)}>{name}</button>
@@ -278,6 +272,12 @@
             <span class="gap"></span>
             <Gestes {t} {said} calendrier={!apres} onedit={() => { writing = ''; editing = t.id; }} />
           </div>
+          {#if repeats(t) && !fini}
+            <button class="topic" onclick={() => (theming = t.id)}><Icone k="lightbulb" c="#e9a217" /> {themeSay(t, now) || 'Choisir le thème'}</button>
+          {/if}
+          {#if t.meta?.formatIdees && !fini}<Fiche task={t} {said}/>{/if}
+          <!-- Son icône dit déjà ce qu'elle est : pas de redite, seulement son rythme. -->
+          {#if repeats(t)}<div class="chips"><span class="chip"><Icone k="autorenew" /> {cap(repeatLabel(t))}</span></div>{/if}
           <!-- Ce que la tâche porte elle-même : le script du jour, son hook, sa description. -->
           {#if writing === t.id + '|'}
             <Textes {t} onclose={() => wrote('', false)} />

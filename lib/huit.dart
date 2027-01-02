@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'avenir.dart' show shortDay;
 import 'blocs.dart';
 import 'corbeille.dart';
+import 'echanger.dart';
 import 'evenement.dart';
 import 'heures.dart';
 import 'models.dart';
@@ -450,6 +451,7 @@ class _HeureSheetState extends State<HeureSheet> {
             Text(auj ? 'Aujourd\'hui' : longDate(widget.jour), style: TextStyle(fontSize: 13.5, color: p.sub)),
           ]),
         ),
+        if (!widget.pose) BoutonEchanger(x, widget.jour),
         if (departs.isNotEmpty) Corbeille(departs, avant: () => Navigator.pop(context)),
         IconButton(tooltip: 'Fermer', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
       ]),

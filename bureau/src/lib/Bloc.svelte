@@ -2,10 +2,13 @@
   // Fiche d'un bloc fixe de l'agenda : son nom, ses heures, ses jours, ses semaines. On le retire
   // un jour, on le supprime, lui ou tous ceux du même nom d'un coup. Comme lib/blocs.dart.
   import Icone from './Icone.svelte';
+  import Echanger from './Echanger.svelte';
   import {
     blockOf, blocksNamed, saveBlock, removeBlocks, restoreBlocks, skipDay, unskipDay,
-    moveBlock, moveOf, daysSay, weekSay, weekLabel, kidsWeek, hm, dateOf, mondayOf, addDays, weekOf,
+    moveBlock, moveOf, daysSay, weekSay, weekLabel, kidsWeek, hm, ymd, dateOf, mondayOf, addDays, weekOf,
   } from './store.svelte.js';
+  import { echangeable } from './heures.js';
+  import { journee } from './journee.js';
 
   let { id, orig = null, close, said = () => {} } = $props();
   const b = blockOf(id);
@@ -25,6 +28,9 @@
   const same = $derived(b ? blocksNamed(b.label) : []);
   const mis = moveOf(id, orig); // mis ailleurs cette fois-là : c'est de ce jour-là qu'on parle
   const le = mis?.toDate || orig;
+  // Sa ligne ce jour-là, ou celle de la tâche à qui il donne son heure. Un jour passé ne change plus.
+  const ligne = !le || le < ymd(new Date()) ? null : journee(dateOf(le)).find((x) => x.bloc?.id === id && x.bloc.orig === orig);
+  let echange = $state(false); // une autre tâche prend sa place ce jour-là : le choix remplace cette fiche
   const ok = $derived(label.trim() && days.length && (!fixed || mins(end) > mins(start)));
   // Avec ou sans enfants : la semaine A est-elle celle des enfants ? On regarde un lundi de chaque.
   const anchorA = $derived.by(() => {
@@ -61,11 +67,14 @@
   }
 </script>
 
+{#if echange}<Echanger x={ligne} jour={dateOf(le)} {said} {close} />
+{:else}
 <div class="veil" onclick={close} role="presentation"></div>
 {#if b}
 <form class="card" onsubmit={save}>
   <div class="head">
     <h3><Icone k={fixed ? 'event' : 'place'} /> {fixed ? 'Bloc fixe' : 'Repère'}</h3>
+    {#if ligne && echangeable(ligne, dateOf(le))}<button type="button" class="swap" title="Échanger avec une autre tâche" aria-label="Échanger avec une autre tâche" onclick={() => (echange = true)}><Icone k="swap_horiz" /></button>{/if}
     <button type="button" class="btn del" onclick={() => (deleting = !deleting)}><Icone k="delete" /> Supprimer</button>
   </div>
   {#if deleting}
@@ -112,6 +121,7 @@
   </div>
 </form>
 {/if}
+{/if}
 
 <style>
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .4); z-index: 30; }
@@ -122,6 +132,7 @@
   }
   .head { display: flex; align-items: center; justify-content: space-between; }
   h3 { margin: 0; font-size: 18px; }
+  .swap { margin-left: auto; padding: 4px 10px; font-size: 20px; line-height: 1; color: #0d9488; }
   .del { color: var(--p0); }
   .drop { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 12px; background: var(--soft); }
   .drop button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 8px 10px;

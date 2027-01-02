@@ -384,3 +384,127 @@ test("une journée entière se reconnaît, et ne se coche pas", () => {
   assert.equal(S.placee(an), false);
   assert.equal(S.entiere(l.find((x) => x.nom === 'Dentiste')), false);
 });
+
+// ---- Échanger ----
+const sem = now.getDay() || 7, autre = (sem % 7) + 1; // aujourd'hui, demain
+// L'heure qu'il est compte : chaque essai se joue à 8 h 30.
+const a830 = (nom, faire) => test(nom, () => {
+  const vrai = S.app.now;
+  S.app.now = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 8, 30).getTime();
+  try { faire(); } finally { S.app.now = vrai; }
+});
+const fige = () => [S.app.doc.tasks.map((t) => JSON.stringify([Object.entries(t.meta ?? {}).sort(), t.pickedOn ?? null])), lues(now), lues(demain)];
+const noms = (x) => S.remplacants(S.journee(now), x, now, S.app.doc.tasks, S.app.doc.schedule).map((y) => y.nom);
+const pour = (x, nom) => S.remplacants(S.journee(now), x, now, S.app.doc.tasks, S.app.doc.schedule).find((y) => y.nom === nom);
+
+a830('échanger : l’autre prend son heure et son temps, ce jour-là seulement, et tout revient', () => {
+  pose([revient('Impro de rue', { heure: 900, duree: 90 }), revient('Maxime', { jours: [autre] }), revient('Montage', { heure: 990 })]);
+  const avant = fige(), x = de('Impro de rue');
+  const m = S.echanger(x, pour(x, 'Maxime'), now);
+  assert.deepEqual(lues(now), [['Maxime', 900, 90], ['Montage', 990, 60]]);
+  assert.deepEqual([m.heure, m.suite], [900, []]);
+  assert.deepEqual(S.journee(S.addDays(now, 7)).map((y) => y.nom), ['Impro de rue', 'Montage']);
+  assert.equal(leJour(demain, 'Impro de rue').debut, 900);
+  m.undo();
+  assert.deepEqual(fige(), avant);
+});
+a830('échanger deux tâches de la journée : chacune prend l’heure de l’autre, et la suite se pousse', () => {
+  pose([revient('Impro', { heure: 900 }), revient('Maxime', { heure: 540, duree: 120 }), revient('Montage', { heure: 960 })]);
+  const avant = fige(), x = de('Impro');
+  const m = S.echanger(x, pour(x, 'Maxime'), now);
+  assert.deepEqual(lues(now), [['Impro', 540, 60], ['Maxime', 900, 120], ['Montage', 1020, 60]]);
+  assert.deepEqual([m.heure, m.suite], [900, [['Impro', 540], ['Montage', 1020]]]);
+  assert.deepEqual(S.app.doc.tasks.map((t) => t.meta.heure), [900, 540, 960]);
+  m.undo();
+  assert.deepEqual(fige(), avant);
+});
+a830('rien d’autre ne bouge, même ce qui se chevauchait déjà ; plus longue, seul ce qui dépasse pousse', () => {
+  const jour = (long) => pose([revient('Impro', { heure: 900 }), revient('Maxime', { jours: [autre], ...(long && { duree: long }) }),
+    revient('Montage', { heure: 960 }), revient('Lecture', { heure: 1020, duree: 150 })],
+  { events: [{ ...event('g', 870, '🎭 Répétition'), duree: 45 }, { ...event('z', 1140, '🎭 Spectacle'), duree: 60 }] });
+  const debuts = () => Object.fromEntries(S.journee(now).map((y) => [y.nom, y.debut]));
+  const avec = (nom) => S.echanger(de('Impro'), pour(de('Impro'), nom), now);
+  jour();
+  const avant = fige(), m = avec('Maxime');
+  assert.deepEqual(debuts(), { Répétition: 870, Maxime: 900, Montage: 960, Lecture: 1020, Spectacle: 1140 });
+  assert.deepEqual([m.heure, m.suite], [900, []]);
+  m.undo();
+  assert.deepEqual(fige(), avant);
+  const n = avec('Montage');
+  assert.deepEqual([debuts(), n.suite], [{ Répétition: 870, Montage: 900, Impro: 960, Lecture: 1020, Spectacle: 1140 }, [['Impro', 960]]]);
+  jour(90);
+  avec('Maxime');
+  assert.deepEqual(debuts(), { Répétition: 870, Maxime: 900, Montage: 990, Spectacle: 1140, Lecture: 1200 });
+});
+a830('échanger avec la musculation : un jour où elle n’est pas, son créneau à elle ne bouge pas', () => {
+  const bloc = { id: 'b', week: '*', days: [autre], start: 540, end: 600, label: '🏋️ Musculation' };
+  pose([revient('Impro', { heure: 900, duree: 90 })], { since: 0, blocks: [bloc], events: [] });
+  const avant = fige(), x = de('Impro');
+  const m = S.echanger(x, pour(x, 'Musculation'), now);
+  assert.deepEqual(lues(now), [['Musculation', 900, 60]]);
+  assert.deepEqual(lues(demain), [['Musculation', 540, 60], ['Impro', 900, 90]]);
+  assert.deepEqual({ ...S.app.doc.schedule.blocks[0] }, bloc);
+  // Dans l'autre sens : elle laisse sa place, et reste les autres jours.
+  const y = de('Musculation'), r = S.echanger(y, pour(y, 'Impro'), now);
+  assert.deepEqual(lues(now), [['Impro', 900, 90]]);
+  r.undo();
+  assert.deepEqual(lues(now), [['Musculation', 900, 60]]);
+  m.undo();
+  assert.deepEqual(fige(), avant);
+});
+a830('l’heure de l’autre est déjà passée : elle prend la place, rien ne part ce matin', () => {
+  const bloc = { id: 'b', week: '*', days: [sem], start: 480, end: 540, label: '🏋️ Musculation' }, tot = S.app.now;
+  S.app.now = tot + 2 * 3600e3;
+  pose([revient('Impro', { heure: 900, duree: 90 }), revient('Story', { heure: 540, duree: 30 })], { since: 0, blocks: [bloc], events: [] });
+  const avant = fige();
+  for (const [nom, reste, long] of [['Musculation', ['Story', 540, 30], 60], ['Story', ['Musculation', 480, 60], 30]]) {
+    const x = de('Impro'), m = S.echanger(x, pour(x, nom), now);
+    assert.deepEqual([lues(now), m.heure], [[reste, [nom, 900, long]], 900]);
+    m.undo();
+    assert.deepEqual(fige(), avant);
+  }
+  // À 8 h 30, elle n'est pas finie : les deux échangent leur heure.
+  S.app.now = tot;
+  const x = de('Impro');
+  S.echanger(x, pour(x, 'Musculation'), now);
+  assert.deepEqual([de('Impro').debut, de('Musculation').debut], [480, 900]);
+});
+a830('une tâche à faire une fois retourne dans To do ; une date s’en va, et revient', () => {
+  pose([simple('Virement', { pickedOn: auj, meta: { heures: { [auj]: 600 } } }), simple('Dossier')], { events: [event('a', 840, 'Tri')] });
+  const avant = fige(), x = de('Virement');
+  const un = S.echanger(x, pour(x, 'Dossier'), now);
+  assert.deepEqual([de('Virement'), de('Dossier').debut, S.dansTodo(S.app.doc.tasks[0]), S.dansTodo(S.app.doc.tasks[1])], [undefined, 600, true, false]);
+  const tri = de('Tri'), deux = S.echanger(tri, pour(tri, 'Virement'), now);
+  assert.deepEqual(lues(now), [['Dossier', 600, 60], ['Virement', 840, 60]]);
+  deux.undo();
+  un.undo();
+  assert.deepEqual(fige(), avant);
+});
+a830('sans heure, elle laisse sa place ; l’autre prend la première libre', () => {
+  pose([revient('Impro'), revient('Maxime', { jours: [autre] }), revient('Montage', { heure: 600 })]);
+  const avant = fige(), x = de('Impro');
+  assert.deepEqual([x.debut, noms(x)], [null, ['Maxime']]); // « Montage » a déjà sa place
+  const m = S.echanger(x, pour(x, 'Maxime'), now);
+  assert.deepEqual([de('Impro'), de('Maxime').debut === m.heure, m.heure > 0], [undefined, true, true]);
+  m.undo();
+  assert.deepEqual(fige(), avant);
+});
+a830('ce qu’on propose : ce qui revient, la musculation, puis le To do ; ni soi, ni le fait, ni un rendez-vous', () => {
+  const b = (id, label, jours = [1, 2, 3, 4, 5, 6, 7], week = '*') => ({ id, week, days: jours, start: 1080, end: 1140, label });
+  pose([revient('Impro', { heure: 900 }), revient('Maxime · Short', { jours: [autre] }), { ...revient('Compliment'), priority: 1 },
+    revient('Aperçu', { apercuIdees: true }), simple('Dossier'), { ...simple('Fini'), status: 'done', doneAt: Date.now() }, { ...simple('Parti'), deleted: true }],
+  { since: 0, events: [], blocks: [b('a', '🏋️ Musculation', [autre], 'a'), b('c', '🏋️ Musculation', [autre], 'b'), b('d', 'Maximes + deux mots', [autre]), b('e', '🎭 Répétition Destiny', [autre])] });
+  assert.deepEqual(noms(de('Impro')), ['Compliment', 'Maxime · Short', 'Musculation', 'Dossier']);
+  // Le bloc mis un autre jour y reste : c'est celui de l'autre semaine qui vient.
+  const a = S.weekOf(now), sien = a === 'a' ? 'a' : 'c';
+  assert.equal(pour(de('Impro'), 'Musculation').bloc.id, sien);
+  S.moveBlock(sien, auj, dem, 600, 60);
+  assert.equal(pour(de('Impro'), 'Musculation').bloc.id, sien === 'a' ? 'c' : 'a');
+});
+a830('ce qui laisse sa place : ni un appel, ni une échéance du jour, ni un rendez-vous, ni un rappel, ni le fait', () => {
+  pose([revient('Impro', { heure: 900 }), simple('Appeler', { call: true, pickedOn: auj }), simple('Impôts', { meta: { avant: auj } }), simple('Virement', { pickedOn: auj })],
+    { events: [event('a', 540, 'Tri'), event('b', 1140, '🎭 Répétition Destiny'), { ...event('r', 600, 'Loyer'), rappel: true, done: false }] });
+  const va = Object.fromEntries(S.journee(now).map((x) => [x.nom, S.echangeable(x, now)]));
+  assert.deepEqual(va, { Impro: true, Appeler: false, 'Impôts': false, Virement: true, Tri: true, 'Répétition Destiny': false, Loyer: false });
+  assert.equal(S.echangeable({ ...de('Impro'), faite: true }, now), false);
+});

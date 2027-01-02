@@ -3,7 +3,7 @@
 // jour lui donne la sienne et s'efface, pour ne rien lire deux fois. On sait alors combien il y a de
 // travail effectif dans la journée, et on peut la décaler d'un bloc.
 // Même logique que sur le téléphone (lib/heures.dart), à faire évoluer ensemble.
-import { ymd, hm, repeats, prioOf, catOf } from './store.svelte.js';
+import { ymd, hm, repeats, prioOf, catOf, runs, daysLeft, isOpen, weekOf } from './store.svelte.js';
 import { lookOf, guessLook, eventGenre, eventLook, sansAccents } from './types.js';
 
 /** Une journée pleine : huit heures de travail effectif, sans le sport, le café ni les pauses. */
@@ -364,4 +364,57 @@ export function ditMise({ heure, suite }, nom, { quand = '', toujours = false } 
   const court = (s) => sansEmoji(s).split(' · ')[0].trim();
   const reste = !suite.length ? '' : suite.length === 1 ? ` · ${court(suite[0][0])} à ${hm(suite[0][1])}` : ' · la suite se décale';
   return `${quand}${hm(heure)}${toujours ? ', chaque fois' : ''} : ${reste ? court(nom) : nom}${reste}`;
+}
+
+// ---- Échanger ----
+/** Peut-elle laisser sa place à une autre ce jour-là ? Ni un rendez-vous, ni un rappel, ni ce qui est fait ; un appel ou
+ *  une échéance du jour y sont d'office. */
+export function echangeable(x, d) {
+  if (x.faite || x.fixe) return false;
+  const t = x.tache;
+  if (x.sorte === 'tache') return repeats(t) || (!t.call && t.pickedOn === ymd(d) && !(runs(t) && daysLeft(t, d) <= 0));
+  return x.sorte === 'bloc' || x.sorte === 'date';
+}
+/** Les deux changent-elles d'heure l'une avec l'autre ? Il faut que `y` ait la sienne ce jour-là (ailleurs, ce n'est que son
+ *  habitude), et qu'elle ne soit pas déjà passée : on n'envoie rien ce matin. */
+export const croisent = (la, x, y, d, now) => placee(x) && placee(y) && la.some((z) => z.cle === y.cle)
+  && !(ymd(d) === ymd(now) && finDe(y) <= now.getHours() * 60 + now.getMinutes() && x.debut > y.debut);
+/** `x` a pris la place d'une autre, qui durait `place` : seul ce qui en dépasse pousse la suite. Rien d'autre ne bouge, même
+ *  ce qui se chevauchait déjà. */
+export function deborder(la, x, place) {
+  if (x.duree <= place) return new Map();
+  const fin = x.debut + place;
+  return new Map([...suivre(la, x, fin, fin, finDe(x))[0]].map(([k, v]) => [k, Math.min(v, 23 * 60 + 30)]));
+}
+/** Ce qui peut prendre la place de `x` : ce qui revient, les activités de l'agenda (la musculation), puis le To do. Ce qui
+ *  a déjà son heure ce jour-là la garde ici : les deux échangent. `la` : la journée ; `agenda` : ses blocs et ses
+ *  déplacements. Comme lib/heures.dart. */
+export function remplacants(la, x, d, taches, { blocks = [], moves = [] } = {}) {
+  const jour = ymd(d);
+  const l = taches.filter((t) => !t.deleted && !t.meta?.apercuIdees && t.meta?.agenda == null && (repeats(t) || isOpen(t)))
+    .sort((a, b) => prioOf(a) - prioOf(b) || (a.rank ?? 0) - (b.rank ?? 0));
+  // Une ligne sans heure n'a rien à échanger : elle ne peut que laisser sa place.
+  const va = (y) => (y.debut == null ? !y.faite : placee(x) && etirable(y));
+  const revient = [], todo = [];
+  for (const t of l) {
+    if (t.id === x.tache?.id) continue;
+    const ici = la.find((y) => y.tache?.id === t.id);
+    if (!ici || va(ici)) (repeats(t) ? revient : todo).push(ici ?? aPlacer(t, d));
+  }
+  const noms = new Set(x.sorte === 'bloc' ? [x.nom] : []);
+  const sienne = (b) => (b.week ?? '*') === '*' || b.week === weekOf(d);
+  const fixes = blocks.filter((b) => b.fixed !== false && b.end > b.start);
+  for (const b of [...fixes.filter(sienne), ...fixes.filter((b) => !sienne(b))]) {
+    const [nom, detail] = nomEtDetail(b.label);
+    // Un rendez-vous ne se met pas à la place d'autre chose ; un bloc qui nomme une tâche, c'est elle.
+    if (noms.has(nom) || rendezVous(b.label) || l.some((t) => nommee(b.label, t, false) || (repeats(t) && nommee(b.label, t, true)))) continue;
+    const ici = la.find((y) => (y.sorte === 'bloc' || y.sorte === 'date') && y.nom === nom);
+    // Mis un autre jour, il y reste : un bloc du même nom prend le relais.
+    if (!ici && moves.some((m) => m.key === `${b.id}|${jour}` && m.toDate)) continue;
+    noms.add(nom);
+    if (ici && !va(ici)) continue;
+    revient.push(ici ?? ligne('bloc', `b:${b.id}|${jour}`, nom, null, b.end - b.start, { detail, travail: travailDit(b.label),
+      bloc: { id: b.id, orig: jour, start: b.start, end: b.end }, sujet: guessLook(nom) ?? guessLook(detail) ?? 'mission' }));
+  }
+  return [...revient, ...todo];
 }

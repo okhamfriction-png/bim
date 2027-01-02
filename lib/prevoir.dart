@@ -1,13 +1,14 @@
 // Ce qu'on fait d'une tâche ouverte, en icônes : la mettre dans Today, lui prévoir un jour, la modifier.
 // « Prévoir » ouvre un petit calendrier, d'aujourd'hui à la fin du mois d'après : un appui sur un jour
 // l'y pose à une heure, et elle entre d'elle-même dans Today ce matin-là. Une tâche qui revient y prend aussi un
-// thème. « Passer à demain » fait la même chose en un geste. Dans Today, chaque ligne porte ce calendrier au bout,
+// thème. « Passer à demain » fait la même chose en un geste, et « Échanger » met une autre tâche à sa place. Dans Today, chaque ligne porte ce calendrier au bout,
 // blocs fixes compris : il la met un autre jour, cette fois-ci seulement.
 // Même chose au bureau (Gestes.svelte, Deplacer.svelte et Prevoir.svelte, bureau/src/lib).
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'avenir.dart';
+import 'echanger.dart';
 import 'evenement.dart';
 import 'google.dart';
 import 'heures.dart';
@@ -85,6 +86,15 @@ bool resteAujourdhui(Task t) {
   return t.repeats ? t.dueOn(n, kids: store.kidsOn(n)) && !store.isDone(t, n) : t.pickedToday && seDeplace(t);
 }
 
+/// Met une autre tâche à sa place dans Today (echanger.dart).
+Future<void> echangerTache(BuildContext context, Task t) async {
+  final n = DateTime.now();
+  final x = store.journee(n).where((x) => x.tache?.id == t.id).firstOrNull;
+  if (x == null) return;
+  // Sa ligne s'en va pendant ce temps : tout s'ouvre depuis l'écran, pas depuis elle.
+  await echangerLigne(Navigator.of(context, rootNavigator: true).context, ScaffoldMessenger.of(context), x, n);
+}
+
 /// Les gestes d'une tâche ouverte, en icônes. Pleine, l'icône dit que c'est déjà le cas.
 class Gestes extends StatelessWidget {
   final Task task;
@@ -103,6 +113,9 @@ class Gestes extends StatelessWidget {
       if (resteAujourdhui(t))
         RoundAct(Icons.arrow_forward_rounded, 'Passer à demain', const Color(0xFF0EA5E9),
             () => passerADemain(context, t), size: 42),
+      if (resteAujourdhui(t))
+        RoundAct(Icons.swap_horiz_rounded, 'Échanger avec une autre tâche', turquoise, () => echangerTache(context, t),
+            size: 42),
       if (calendrier && (t.repeats || seDeplace(t)))
         RoundAct(Icons.calendar_month_rounded, 'Prévoir un jour', violetAvenir, () => prevoirJour(context, t),
             fill: t.jourPose.isEmpty ? null : violetAvenir, size: 42),
