@@ -125,3 +125,22 @@ test('un mois est celui de la semaine regardée, et se partage entre les deux so
   assert.equal(s.byDay(m).length, new Date(jeudi.getFullYear(), jeudi.getMonth() + 1, 0).getDate());
   assert.equal(S.addDays(s.anchor(m), 3).getMonth(), jeudi.getMonth());
 });
+
+test('dix idées cochées, dix points ; rouverte ou décochée, plus aucun', () => {
+  const now = new Date(), today = S.ymd(now);
+  const story = tache('Story', 'Contenu', { repete: 'jours', jours: [1, 2, 3, 4, 5, 6, 7], depuis: today, formatIdees: 'story' });
+  const scripts = tache('Écrire des scripts', 'Contenu', { formatIdees: 'montage' });
+  pose(story, scripts);
+  S.setCount(story, 10, now);
+  S.setCount(scripts, 3, now);
+  const somme = (t) => S.deliveries(t).reduce((n, [, u]) => n + u, 0);
+  assert.deepEqual([somme(story), somme(scripts)], [10, 3]);
+  assert.deepEqual(S.history(now, now).map((e) => e.points).sort((a, b) => a - b), [3, 10]);
+  S.toggleDone(story);
+  S.toggleDone(scripts);
+  assert.deepEqual([somme(story), somme(scripts)], [0, 0]);
+  S.toggleDone(scripts);
+  assert.equal(somme(scripts), 1);
+  story.meta.compte = 'stories';
+  assert.deepEqual([S.countSay(story, 1), S.countSay(story, 10)], ['1 story', '10 stories']);
+});

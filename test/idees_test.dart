@@ -97,14 +97,10 @@ void main() {
     );
     await tester.tap(find.byIcon(Icons.radio_button_unchecked_rounded).first);
     await tester.pumpAndSettle();
-    expect(find.text('D'), findsNothing);
-    await tester.tap(find.text('Toutes les idées (4)'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('D'));
     await tester.pumpAndSettle();
     expect(t.suggestions.length, 4);
-    await tester.ensureVisible(find.text('J’ai réalisé cette idée'));
-    await tester.tap(find.text('J’ai réalisé cette idée'));
+    await tester.tap(find.text('Enregistrer · 1 pt'));
     await tester.pumpAndSettle();
     expect(t.idees.last['etat'], 'faite');
     expect(store.isDone(t), isTrue);
@@ -132,7 +128,6 @@ void main() {
       await tester.tap(find.byType(CheckboxListTile).at(i));
       await tester.pumpAndSettle();
     }
-    expect(find.text('J’ai réalisé cette idée'), findsNothing);
     final save = find.text('Enregistrer · 2 pts');
     await tester.ensureVisible(save);
     await tester.tap(save);
@@ -216,17 +211,108 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('story, une idée nouvelle termine la tâche', (tester) async {
+  testWidgets('story : trois piochées et deux écrites à la suite, cinq points', (tester) async {
     final t = example();
     await cocher(tester, t);
-    expect(find.text('Terminer sans archiver'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'les coulisses');
+    expect(store.valueToday, 0);
+    expect(find.text('Terminer sans idée'), findsOneWidget);
+    for (final x in ['les coulisses', 'le regard']) {
+      await tester.enterText(find.byType(TextField), x);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+    }
+    for (final x in ['A', 'B', 'D']) {
+      await tester.tap(find.text(x));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('Enregistrer · 5 pts'));
+    await tester.pumpAndSettle();
+    expect(store.isDone(t), isTrue);
+    expect(store.valueToday, 5);
+    expect(store.history(from: DateTime.now()).single.points, 5);
+    expect(t.suggestions.map((i) => i['texte']), ['C']);
+    // « Annuler » : les points s'en vont, les idées reviennent, les deux nouvelles comprises.
+    store.toggleDone(t);
+    expect(store.valueToday, 0);
+    expect(t.suggestions.length, 6);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('story qui compte : sans idée, on dit combien', (tester) async {
+    final t = example()..meta['compte'] = 'stories';
+    await cocher(tester, t);
+    await tester.tap(find.text('Terminer sans idée'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Combien de stories'), findsOneWidget);
+    await tester.tap(find.text('10'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Enregistrer'));
     await tester.pumpAndSettle();
-    expect(store.isDone(t), isTrue);
-    expect(t.idees.last['texte'], 'Les coulisses');
-    expect(t.idees.last['etat'], 'faite');
+    expect(t.countOn(DateTime.now()), 10);
+    expect([t.countSay(1), t.countSay(10)], ['1 story', '10 stories']);
+    expect(t.suggestions.length, 4);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('micro-trottoir : deux idées, puis le nombre de conversations', (tester) async {
+    final t = example()
+      ..meta['formatIdees'] = 'micro'
+      ..meta['compte'] = 'conversations';
+    await cocher(tester, t);
+    await tester.tap(find.text('A'));
+    await tester.tap(find.text('C'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continuer · 2 idées'));
+    await tester.pumpAndSettle();
+    expect(find.text('2'), findsWidgets); // proposé d'office
+    await tester.tap(find.byIcon(Icons.add_circle_outline_rounded));
+    await tester.pumpAndSettle();
+    expect(t.suggestions.length, 4); // rien n'est fait tant que ce n'est pas enregistré
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(t.countOn(DateTime.now()), 3);
+    expect(t.suggestions.map((i) => i['texte']), ['B', 'D']);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('une tâche d’une seule fois : ses idées comptent, et plus après l’avoir rouverte', (tester) async {
+    final t = Task(title: 'Écrire des scripts', meta: {'formatIdees': 'montage'});
+    for (final x in ['A', 'B', 'C']) {
+      t.ajouterIdee(x);
+    }
+    await cocher(tester, t);
+    expect(store.valueToday, 0);
+    await tester.tap(find.text('A'));
+    await tester.tap(find.text('B'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enregistrer · 2 pts'));
+    await tester.pumpAndSettle();
+    expect(t.status, 'done');
+    expect(store.valueToday, 2);
+    store.toggleDone(t);
+    expect(store.valueToday, 0);
+    expect(t.suggestions.length, 3);
+    store.toggleDone(t);
+    expect(store.valueToday, 1);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('une idée tient sur une ligne, et se lit en entier au bout', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 720);
+    addTearDown(tester.view.reset);
+    final t = example();
+    const longue = 'Quel défi pour la semaine prochaine ? Pose la question en boîte, puis réponds en privé à chacun.';
+    t.ajouterIdee(longue);
+    await cocher(tester, t);
+    final haut = {for (final e in tester.renderObjectList<RenderBox>(find.byType(CheckboxListTile))) e.size.height};
+    expect(haut.length, 1);
+    expect(haut.single, lessThan(50));
+    expect(find.byTooltip('Lire en entier'), findsOneWidget);
+    await tester.tap(find.byTooltip('Lire en entier'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('réponds en privé'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 5));
   });
 

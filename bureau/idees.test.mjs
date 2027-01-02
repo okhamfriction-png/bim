@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { putBackIdea, archivedIdeas, archiveVideos, advance, appendIdea, archiveIdea, restoreIdea, suggestions, instructions, ideas, writtenIdea, sameIdea, ideaTitle, ideaLine, dailyTitle } from './src/lib/idees.js';
+import { putBackIdea, archivedIdeas, archiveDone, ideasCount, advance, appendIdea, archiveIdea, restoreIdea, suggestions, instructions, ideas, writtenIdea, sameIdea, ideaTitle, ideaLine, dailyTitle } from './src/lib/idees.js';
 const day='2026-12-24';
 test('ordre priorité, effort, et stabilité des données',()=>{
  const t={meta:{idees:[{texte:'C',priorite:2},{texte:'B',priorite:0,effort:3},{texte:'A',priorite:0,effort:1},{texte:'D',priorite:3}]}};
@@ -32,9 +32,9 @@ test('seule l’idée choisie est archivée, même hors du top trois',()=>{
 test('face cam, sélection multiple, contrôle et annulation',()=>{
  const t={meta:{formatIdees:'face',compte:'vidéos'}};
  for(const text of ['A','B','C']) appendIdea(t,text);
- assert.equal(archiveVideos(t,['A','A'],day),false);
- assert.equal(archiveVideos(t,['A','D'],day),false);
- assert.equal(archiveVideos(t,['A','C'],day),true);
+ assert.equal(archiveDone(t,['A','A'],day),false);
+ assert.equal(archiveDone(t,['A','D'],day),false);
+ assert.equal(archiveDone(t,['A','C'],day),true);
  assert.deepEqual(suggestions(t).map(i=>i.texte),['B']);
  advance(t,day,true,false);
  assert.equal(suggestions(t).length,3);
@@ -48,7 +48,7 @@ test('idée nouvelle au moment de cocher : gardée, archivée du jour, et rendue
  assert.equal(writtenIdea(t,'oser dire bonjour'),'Oser dire bonjour');
  const neuve=writtenIdea(t,'le regard des autres');
  assert.equal(appendIdea(t,neuve),true);
- assert.equal(archiveVideos(t,['Oser dire bonjour',neuve],day),true);
+ assert.equal(archiveDone(t,['Oser dire bonjour',neuve],day),true);
  assert.equal(suggestions(t).length,0);
  // Déjà faite : on ne la recompte pas.
  assert.equal(sameIdea(t,'LE REGARD DES AUTRES').etat,'faite');
@@ -101,4 +101,12 @@ test('P0 à P4, corbeille réversible et archive séparée', async () => {
  assert.deepEqual(archivedIdeas(t).filter(i=>!inTrash(i)).map(i=>i.texte),['C']);
  restoreIdea(t,'A');
  assert.deepEqual(suggestions(t),[{texte:'A',etat:'reserve',priorite:4}]);
+});
+
+test('plusieurs idées cochées : chacune compte, sauf quand la tâche compte des gens', () => {
+ assert.equal(ideasCount({meta:{formatIdees:'story'}}),true);
+ assert.equal(ideasCount({meta:{compte:'stories'}}),true);
+ assert.equal(ideasCount({meta:{compte:'vidéos'}}),true);
+ for (const compte of ['conversations','participants','approches']) assert.equal(ideasCount({meta:{compte}}),false);
+ assert.equal(ideasCount({meta:{compte:'vidéos'},subs:[{title:'Vidéo 1'}]}),false);
 });

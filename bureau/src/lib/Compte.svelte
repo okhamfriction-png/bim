@@ -7,13 +7,14 @@
 
   // `done` : appelé quand ce compte vient de finir la tâche du jour (elle quitte le To do),
   // avec le compte d'avant, pour pouvoir revenir dessus.
-  let { task, day, close, beforeSave = () => true, done = () => {} } = $props();
+  // `n0` : ce qu'on propose d'office, le nombre d'idées qu'on vient de cocher.
+  let { task, day, close, n0 = 0, beforeSave = () => true, done = () => {} } = $props();
   // Avec des sous-tâches (les vidéos du jour), le compte ne dépasse pas leur nombre : il dit
   // combien on en coche, aujourd'hui comme un jour passé.
   const past = ymd(day) !== ymd(new Date(app.now));
   const limit = !past ? (task.subs ?? []).length : blankDaily(task) ? subsOn(task, day).length : 0;
   // Ouvert pour cocher : on part de 1, pas de zéro, et d'une de plus si des sous-tâches le sont.
-  let n = $state(limit && !past ? Math.min(limit, countOn(task, day) + 1) : countOn(task, day) || 1);
+  let n = $state(limit && !past ? Math.min(limit, countOn(task, day) + 1) : countOn(task, day) || n0 || 1);
   const c = taskColor(task);
   const goal = countGoal(task);
   // Les raccourcis : jusqu'à 50 pour le micro-trottoir, où l'on aborde beaucoup de monde ;

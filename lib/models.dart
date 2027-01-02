@@ -140,9 +140,11 @@ String singular(String unit) {
   const same = {'fois', 'repas', 'cours', 'pas', 'mois', 'corps', 'temps', 'bras', 'colis', 'avis'};
   return unit
       .split(' ')
-      .map((w) => w.length > 2 && w.endsWith('s') && !same.contains(w.toLowerCase())
-          ? w.substring(0, w.length - 1)
-          : w)
+      .map((w) => w == 'stories'
+          ? 'story'
+          : w.length > 2 && w.endsWith('s') && !same.contains(w.toLowerCase())
+              ? w.substring(0, w.length - 1)
+              : w)
       .join(' ');
 }
 

@@ -9,14 +9,14 @@
   import Journee from './Journee.svelte';
   import Theme from './Theme.svelte';
   import { themeSay, themeGoesOn } from './themes.js';
-  import { dailyTitle, instructions, suggestions, archiveIdea, archiveVideos, faceCam } from './idees.js';
+  import { dailyTitle, instructions, suggestions, archiveDone, ideasCount, faceCam } from './idees.js';
   // L'ordre du jour, côté bureau : Today (la journée heure par heure, tâches et agenda ensemble), les jours à
   // venir, To do (à faire à terme), des boîtes qui se referment, puis la santé. On ajoute par le « + » en haut à
   // droite de chaque bloc. Même ordre et mêmes couleurs que sur le téléphone (lib/tout.dart).
   import {
     app, saveUi, ymd, dateOf, PRIO, prioOf, setPrio, todayTasks, dansTodo, isDone, toggleDone, repeats, repeatLabel,
     toggleSub, subDoneOn, subsDoneOn, counts, countSay, setCount, countGoal, countOn, runs, deadlineLabel,
-    daysLeft, dueOn, doneDay, record, addDays, mondayOf, textsFrom, hasScript,
+    daysLeft, dueOn, doneDay, record, addDays, mondayOf, textsFrom, hasScript, unitPoints,
   } from './store.svelte.js';
   import Cartes from './Cartes.svelte';
   import Compte from './Compte.svelte';
@@ -88,31 +88,31 @@
   const shortFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
   const shortDay = (s) => cap(shortFmt.format(dateOf(s)));
   let picking = $state(null);
-  let pickedText = $state(null);
+  let realisees = $state.raw([]); // ses idées réalisées, en attendant de dire combien de gens
   function tick(t) {
     if (!isDone(t) && !themeGoesOn(t, now) && (faceCam(t) || suggestions(t).length)) {
       picking = t.id;
       return;
     }
-    finish(t,null);
+    finish(t);
   }
-  function finish(t,text) {
+  /** `done` : les idées réalisées, chacune vaut ses points ; aucune, la tâche est faite sans idée. */
+  function finish(t, done = []) {
     picking = null;
     const was = isDone(t);
-    if (Array.isArray(text)) {
-      if (was || !archiveVideos(t,text,ymd(now))) return;
-      const day = now;
-      const before = countOn(t,day);
-      setCount(t,text.length,day);
-      said(t.title+' · '+text.length+' pt'+(text.length>1?'s':''),()=>setCount(t,before,day));
+    if (!was && done.length && ideasCount(t)) {
+      if (!archiveDone(t, done, ymd(now))) return;
+      const before = countOn(t, now), pts = done.length * unitPoints(t);
+      setCount(t, done.length, now);
+      said(`${t.title} · ${pts} pt${pts > 1 ? 's' : ''}`, () => (counts(t) ? setCount(t, before, now) : toggleDone(t)));
       return;
     }
     if (!was && counts(t)) {
-      pickedText = text;
+      realisees = done;
       countingId = t.id;
       return;
     }
-    if (!was && text && !archiveIdea(t,text,ymd(now))) return;
+    if (!was && done.length && !archiveDone(t, done, ymd(now))) return;
     toggleDone(t);
     if (!was && isDone(t)) said('Fait · '+t.title, () => toggleDone(t));
   }
@@ -250,7 +250,7 @@
               {deadlineLabel(t).replace('avant le ', '')} · {days < 0 ? `dépassée de ${-days} j` : days === 0 ? "aujourd'hui" : days === 1 ? 'demain' : `J-${days}`}
             </span>
           {/if}
-          {#if counts(t)}<span class="when">{countOn(t, now)}{countGoal(t) ? `/${countGoal(t)}` : ''}</span>{/if}
+          {#if counts(t) && (countGoal(t) || countOn(t, now))}<span class="when">{countOn(t, now)}{countGoal(t) ? `/${countGoal(t)}` : ''}</span>{/if}
           {#if (t.subs ?? []).length && !counts(t)}<span class="when">{subsDoneOn(t, now)}/{(t.subs ?? []).length}</span>{/if}
           <!-- Plusieurs priorités à la fois : chaque ligne dit la sienne, sauf ouverte, où elle se lit juste dessous. Dans la
                journée, c'est l'heure qui compte. Son rythme ne se lit qu'ouverte. -->
@@ -365,12 +365,12 @@
 {#if picking}
   {@const target = app.doc.tasks.find(t=>t.id===picking && !t.deleted)}
   {#if target && !isDone(target)}
-    <Idees task={target} close={()=>picking=null} choose={text=>finish(target,text)}/>
+    <Idees task={target} close={()=>picking=null} choose={done=>finish(target,done)}/>
   {/if}
 {/if}
 {#if counting}
-  <Compte task={counting} day={now} close={() => {countingId = null; pickedText = null}}
-    beforeSave={(t,n)=> !n || !pickedText || (!isDone(t) && archiveIdea(t,pickedText,ymd(now)))}
+  <Compte task={counting} day={now} n0={realisees.length} close={() => {countingId = null; realisees = []}}
+    beforeSave={(t,n)=> !n || !realisees.length || (!isDone(t) && archiveDone(t,realisees,ymd(now)))}
     done={(t, before) => said(`Fait : ${t.title}`, () => setCount(t, before))} />
 {/if}
 {#if adding === 'rappel'}<Rappel close={() => (adding = '')} done={said} />

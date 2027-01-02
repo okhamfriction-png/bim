@@ -97,7 +97,17 @@ extension IdeesTache on Task {
 
   bool get faceCam => meta['formatIdees'] == 'face' && counts;
 
-  bool archiverVideos(Set<String> titres, String jour) {
+  /// Ce qu'elle compte, ce sont des gens (approches, conversations…) : ses idées ne disent pas combien.
+  bool get compteDesGens => RegExp(
+    'approche|conversation|participant|personne|échange|abordage|rencontre|contact|prospect|gens',
+    caseSensitive: false,
+  ).hasMatch(countUnit);
+
+  /// Cocher ses idées suffit à la compter : dix stories faites, dix fois ses points.
+  bool get ideesComptent => subs.isEmpty && !compteDesGens;
+
+  /// Toutes celles qu'on vient de faire, ou aucune si l'une d'elles n'est plus à faire.
+  bool archiverIdees(Set<String> titres, String jour) {
     final actifs = suggestions.map((i) => i['texte']).toSet();
     if (titres.isEmpty || !actifs.containsAll(titres)) return false;
     for (final titre in titres) {

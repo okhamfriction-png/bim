@@ -305,7 +305,7 @@ void main() {
     expect(find.text('Le silence'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.radio_button_unchecked_rounded).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('J’ai réalisé cette idée')); // déjà ouverte
+    await tester.tap(find.text('Enregistrer · 1 pt')); // déjà cochée
     await tester.pumpAndSettle();
     expect(store.isDone(t), isTrue);
     expect(t.idees.last['etat'], 'faite');

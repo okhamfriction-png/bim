@@ -48,7 +48,13 @@ export function suggestions(t) {
   return ideas(t).filter(i => i.etat !== 'faite').sort((a,b) => score(a)-score(b));
 }
 export const faceCam = t => t?.meta?.formatIdees === 'face' && !!t.meta.compte;
-export function archiveVideos(t, texts, day) {
+/** Ce qu'elle compte, ce sont des gens (approches, conversations…) : ses idées ne disent pas combien. */
+export const countsPeople = t =>
+  /approche|conversation|participant|personne|échange|abordage|rencontre|contact|prospect|gens/i.test(t?.meta?.compte ?? '');
+/** Cocher ses idées suffit à la compter : dix stories faites, dix fois ses points. */
+export const ideasCount = t => !(t.subs ?? []).length && !countsPeople(t);
+/** Toutes celles qu'on vient de faire, ou aucune si l'une d'elles n'est plus à faire. */
+export function archiveDone(t, texts, day) {
   const choices = new Set(texts);
   const available = new Set(suggestions(t).map(i=>i.texte));
   if (!choices.size || choices.size !== texts.length || texts.some(x=>!available.has(x))) return false;

@@ -381,7 +381,7 @@ export const counts = (t) => countUnit(t).length > 0;
  * finissent par un « s » au singulier le gardent. */
 const SAME = ['fois', 'repas', 'cours', 'pas', 'mois', 'corps', 'temps', 'bras', 'colis', 'avis'];
 export const singular = (unit) =>
-  unit.split(' ').map((w) => (w.length > 2 && w.endsWith('s') && !SAME.includes(w.toLowerCase()) ? w.slice(0, -1) : w)).join(' ');
+  unit.split(' ').map((w) => (w === 'stories' ? 'story' : w.length > 2 && w.endsWith('s') && !SAME.includes(w.toLowerCase()) ? w.slice(0, -1) : w)).join(' ');
 /** « 1 maxime », « 6 maximes » : l'unité s'accorde avec le nombre. */
 export const countSay = (t, n) => `${n} ${n === 1 ? singular(countUnit(t)) : countUnit(t)}`;
 /** « Combien de maximes », « Combien d'approches » : la question posée en cochant. */
@@ -808,20 +808,20 @@ const noon = (day) => dateOf(day).getTime() + 12 * 3600000;
 /** Ce qu'une tâche a livré : des [instant, nombre d'unités].
  * - elle compte en cochant : ce qu'il a noté ce jour-là (personnes interrogées, maximes,
  *   vidéos) ; un jour coché sans compte vaut une unité ;
- * - elle revient : une unité par jour coché ;
+ * - elle revient : une unité par jour coché, ou par idée réalisée ce jour-là ;
  * - elle a des sous-tâches : une unité par sous-tâche cochée ;
- * - sinon : une unité quand elle est faite. */
+ * - sinon : une unité quand elle est faite, ou une par idée réalisée. */
 export function deliveries(t) {
+  const n = t.meta?.nombres ?? {};
   if (counts(t)) {
-    const n = t.meta?.nombres ?? {};
     return [...new Set([...Object.keys(n), ...doneDays(t)])]
       .filter((d) => d.length === 10)
       .map((d) => [noon(d), n[d] == null ? 1 : Number(n[d]) || 0])
       .filter(([, u]) => u > 0);
   }
-  if (repeats(t)) return doneDays(t).filter((d) => d.length === 10).map((d) => [noon(d), 1]);
+  if (repeats(t)) return doneDays(t).filter((d) => d.length === 10).map((d) => [noon(d), Number(n[d] ?? 1)]);
   const at = t.doneAt ?? t.updatedAt;
-  if (!subs(t).length) return t.status === 'done' ? [[at, 1]] : [];
+  if (!subs(t).length) return t.status === 'done' ? [[at, Number(n[ymd(new Date(at))] ?? 1)]] : [];
   const ds = subs(t).filter((x) => x.done).map((x) => [x.doneAt ?? at, 1]);
   // Cochée d'un coup, sans passer par ses sous-tâches : elle compte une fois.
   return ds.length || t.status !== 'done' ? ds : [[at, 1]];
@@ -851,8 +851,8 @@ export function history(from = null, to = null) {
       }
     } else if (repeats(t) || counts(t)) {
       const m = t.meta?.nombres ?? {};
-      const unitsOn = (d) => (counts(t) ? (m[d] == null ? 1 : Number(m[d]) || 0) : 1);
-      const held = new Set([...Object.keys(m), ...doneDays(t)].filter((d) => unitsOn(d) > 0));
+      const unitsOn = (d) => (m[d] == null ? 1 : Number(m[d]) || 0);
+      const held = new Set([...(counts(t) ? Object.keys(m) : []), ...doneDays(t)].filter((d) => unitsOn(d) > 0));
       for (const d of held) {
         if (!inside(d)) continue;
         const day = dateOf(d);
@@ -1330,6 +1330,12 @@ export function reopen(t) {
   // Une ligne d'agenda décochée retourne dans la journée : elle n'est pas une tâche du To do.
   if (t.meta?.agenda != null) return remove(t);
   advance(t, ymd(new Date(app.now)), t.status === "done", false);
+  // Les idées comptées en la cochant ne le sont plus.
+  const fait = t.doneAt ? ymd(new Date(t.doneAt)) : '';
+  if (!counts(t) && t.meta?.nombres?.[fait] != null) {
+    const { [fait]: _, ...nombres } = t.meta.nombres;
+    t.meta = { ...t.meta, nombres, faits: doneDays(t).filter((d) => d !== fait) };
+  }
   t.archived = false;
   t.doneAt = null;
   t.status = 'todo';

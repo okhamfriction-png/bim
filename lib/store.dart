@@ -1419,11 +1419,11 @@ class Store extends ChangeNotifier {
       } else if (t.repeats || t.counts) {
         final m = t.counted;
         final held = {
-          for (final d in {...m.keys, ...t.doneDays})
-            if ((t.counts ? (m[d] ?? 1) : 1) > 0) d
+          for (final d in {if (t.counts) ...m.keys, ...t.doneDays})
+            if ((m[d] ?? 1) > 0) d
         };
         for (final d in held.where(inside)) {
-          final units = t.counts ? (m[d] ?? 1) : 1;
+          final units = m[d] ?? 1;
           final day = dateOf(d);
           out.add(Done(t, d, _noon(d), t.counts ? units : 0, units * c,
               part: t.blankDaily &&
@@ -1688,6 +1688,12 @@ class Store extends ChangeNotifier {
     // Une ligne d'agenda cochée n'est une tâche que le temps d'être faite : décochée, elle retourne à l'agenda.
     if (t.meta['agenda'] != null) return remove(t);
     t.avancerIdee(ymd(DateTime.now()), t.status == 'done', false);
+    // Les idées comptées en la cochant ne le sont plus.
+    final fait = t.doneAt == null ? '' : ymd(DateTime.fromMillisecondsSinceEpoch(t.doneAt!));
+    if (!t.counts && t.counted.containsKey(fait)) {
+      t.meta['nombres'] = t.counted..remove(fait);
+      t.meta['faits'] = t.doneDays.toList()..remove(fait);
+    }
     t.archived = false;
     t.doneAt = null;
     t.status = 'todo';
@@ -1778,9 +1784,9 @@ class Store extends ChangeNotifier {
   /// Ce qu'une tâche a livré : (instant, nombre d'unités).
   /// - elle compte en cochant : ce qu'il a noté ce jour-là (personnes interrogées, maximes,
   ///   vidéos) ; un jour coché sans compte vaut une unité ;
-  /// - elle revient : une unité par jour coché ;
+  /// - elle revient : une unité par jour coché, ou par idée réalisée ce jour-là ;
   /// - elle a des sous-tâches : une unité par sous-tâche cochée ;
-  /// - sinon : une unité quand elle est faite.
+  /// - sinon : une unité quand elle est faite, ou une par idée réalisée.
   Iterable<(int, int)> deliveries(Task t) sync* {
     if (t.counts) {
       final n = t.counted;
@@ -1790,11 +1796,15 @@ class Store extends ChangeNotifier {
         if (units > 0) yield (_noon(d), units);
       }
     } else if (t.repeats) {
+      final n = t.counted;
       for (final d in t.doneDays) {
-        if (d.length == 10) yield (_noon(d), 1);
+        if (d.length == 10) yield (_noon(d), n[d] ?? 1);
       }
     } else if (t.subs.isEmpty) {
-      if (t.status == 'done') yield (t.doneAt ?? t.updatedAt, 1);
+      final at = t.doneAt ?? t.updatedAt;
+      if (t.status == 'done') {
+        yield (at, t.counted[ymd(DateTime.fromMillisecondsSinceEpoch(at))] ?? 1);
+      }
     } else {
       var any = false;
       for (final s in t.subs) {

@@ -752,8 +752,8 @@ class _PrioFilter extends StatelessWidget {
 class CountSheet extends StatefulWidget {
   final Task task;
   final DateTime day;
-  final String? idea;
-  const CountSheet(this.task, this.day, {super.key,this.idea});
+  final Set<String> idees;
+  const CountSheet(this.task, this.day, {super.key, this.idees = const {}});
   @override
   State<CountSheet> createState() => _CountSheetState();
 }
@@ -769,11 +769,11 @@ class _CountSheetState extends State<CountSheet> {
   late int n = () {
     final had = widget.task.countOn(widget.day);
     if (limit != null && !past) return (had + 1).clamp(1, limit!).toInt();
-    return had > 0 ? had : 1;
+    return had > 0 ? had : (widget.idees.isEmpty ? 1 : widget.idees.length);
   }();
 
   void done() {
-    if(n>0 && widget.idea!=null && !widget.task.archiverIdee(widget.idea!,ymd(widget.day))){
+    if (n > 0 && widget.idees.isNotEmpty && !widget.task.archiverIdees(widget.idees, ymd(widget.day))) {
       Navigator.of(context).pop(false);
       return;
     }
@@ -845,28 +845,30 @@ class _CountSheetState extends State<CountSheet> {
   }
 }
 
-/// Coche une tâche : d'un geste si elle dit juste oui ou non, par la fenêtre du compte si
-/// elle demande un nombre.
+/// Coche une tâche : d'un geste si elle dit juste oui ou non, par ses idées si elle en a (chacune
+/// vaut ses points), par la fenêtre du compte si elle demande un nombre.
 Future<void> tickTask(BuildContext context, Task t, {DateTime? day}) async {
   final d = day ?? DateTime.now();
-  String? choice;
-  if (!store.isDone(t,d) && ymd(d)==ymd(DateTime.now()) && !t.sujetSuivi(d) &&
+  bool tient() => context.mounted && !store.isDone(t, d);
+  var idees = const <String>{};
+  if (!store.isDone(t, d) &&
+      ymd(d) == ymd(DateTime.now()) &&
+      !t.sujetSuivi(d) &&
       (t.faceCam || t.suggestions.isNotEmpty)) {
-    if(t.faceCam){
-      final videos=await sheet<Set<String>>(context,Idees(task:t),fixe:true);
-      if(videos==null || !context.mounted || store.isDone(t,d) || ymd(d)!=ymd(DateTime.now()))return;
-      if(t.archiverVideos(videos,ymd(d)))store.setCount(t,videos.length,day:d);
+    final choix = await sheet<Set<String>>(context, Idees(task: t), fixe: true);
+    if (choix == null || !tient() || ymd(d) != ymd(DateTime.now())) return;
+    idees = choix;
+    if (idees.isNotEmpty && t.ideesComptent) {
+      if (t.archiverIdees(idees, ymd(d))) store.setCount(t, idees.length, day: d);
       return;
     }
-    final result=await sheet<String>(context, Idees(task:t),fixe:true);
-    if(result==null || !context.mounted || store.isDone(t,d))return;
-    if(result.isNotEmpty)choice=result;
   }
   if (t.counts && !store.isDone(t, d)) {
-    await sheet<bool>(context, CountSheet(t, d,idea:choice));
+    if (!context.mounted) return;
+    await sheet<bool>(context, CountSheet(t, d, idees: idees));
     return;
   }
-  if(choice!=null && !t.archiverIdee(choice,ymd(d)))return;
+  if (idees.isNotEmpty && !t.archiverIdees(idees, ymd(d))) return;
   store.toggleDone(t, d);
 }
 
@@ -1080,7 +1082,7 @@ class _TaskLineState extends State<TaskLine> {
             ),
             JourPose(t),
             if (t.runs) Padding(padding: const EdgeInsets.only(left: 6), child: DeadlineChip(t)),
-            if (t.counts)
+            if (t.counts && (t.countGoal > 0 || t.countOn(now) > 0))
               Padding(
                 padding: const EdgeInsets.only(left: 6),
                 child: Text(

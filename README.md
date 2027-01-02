@@ -93,6 +93,11 @@ vlog, maxime). Le bouton au bout de chaque ligne archive l'idée, ou la ressort 
 Chaque idée a sa priorité, de P0 à P4 (`priorite`, 2 par défaut), qui range la liste et la filtre ; `ordreIdee` départage deux idées de même priorité. Trois volets :
 Idées, Archives (mises de côté) et Corbeille (réalisées, ou écartées avec `corbeilleLe`). On en ressort une idée telle qu'elle était, priorité comprise.
 
+Cocher une tâche à idées (story, trame, montage, face cam…) ouvre ses idées, une ligne et une case chacune : on en coche autant qu'on en a fait, on en
+écrit d'autres à la suite. **Chacune vaut les points de la tâche** : dix stories, dix points. Le nombre va dans `meta.nombres`, même si la tâche n'a pas
+d'unité (`meta.compte`). Avec une unité, « Terminer sans idée » demande combien. Quand elle compte des gens (approches, conversations, participants), ses
+idées ne disent pas combien : le nombre se demande après (`ideesComptent`, `ideasCount`). Écran : `lib/idees.dart` et `bureau/src/lib/Idees.svelte`.
+
 Une face cam a toujours la même trame, que Marouane remplit : besoin primaire, question, hook, le chat dans le four (le mystère laissé ouvert), thèse et
 antithèse en puces, sa conclusion, et du perso si besoin. Elle est gardée sur l'idée (`trame` : {case: texte}, un point par ligne) ; mêmes cases dans
 `lib/trame.dart` et `bureau/src/lib/trame.js`.

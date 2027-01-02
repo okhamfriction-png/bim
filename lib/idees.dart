@@ -9,6 +9,7 @@ import 'models.dart';
 import 'store.dart';
 import 'themes.dart';
 import 'tout.dart';
+import 'trame.dart';
 import 'ui.dart';
 export 'carnet_idees.dart';
 export 'file_idees.dart';
@@ -57,7 +58,8 @@ mixin RangeeIci<W extends StatefulWidget> on State<W> {
   }
 }
 
-/// Cocher une tâche de contenu : ce qu'on a tourné, pris dans ses idées ou écrit sur le moment.
+/// Cocher une tâche de contenu : ce qu'on a fait, pris dans ses idées ou écrit sur le moment. Une ligne par
+/// idée, autant de cases qu'on veut. Rend les idées réalisées ; aucune : la tâche est faite sans idée.
 class Idees extends StatefulWidget {
   final Task task;
   const Idees({super.key, required this.task});
@@ -69,14 +71,14 @@ class _IdeesState extends State<Idees> with RangeeIci {
   Task get t => widget.task;
   final jour = DateTime.now();
   // Ce qui était prévu aujourd'hui est déjà coché.
-  late final videos = {
-    if (t.faceCam)
-      for (final i in t.suggestions) if (t.themesOn(jour).contains(i['texte'])) '${i['texte']}',
+  late final cochees = {
+    for (final i in t.suggestions)
+      if (t.themesOn(jour).contains(i['texte'])) '${i['texte']}',
   };
   // Écrites ici, au moment de cocher : elles n'entrent dans la tâche qu'une fois validées.
   final neuves = <String>[];
   final champ = TextEditingController();
-  bool all = false;
+  String? depliee;
 
   @override
   void dispose() {
@@ -93,26 +95,28 @@ class _IdeesState extends State<Idees> with RangeeIci {
     return texte.isEmpty ? null : texte;
   }
 
-  /// Une vidéo de plus dans la liste, déjà cochée ; le champ se vide pour la suivante.
+  Set<String> get choix => {...cochees, ?ecrite};
+
+  /// Une idée de plus dans la liste, déjà cochée ; le champ se vide pour la suivante.
   void ajouter() {
     final texte = ecrite;
     if (texte == null) return;
     setState(() {
-      if (t.ideeDite(texte) == null && !neuves.contains(texte)) neuves.add(texte);
-      videos.add(texte);
+      if (t.ideeDite(texte) == null && !neuves.contains(texte)) neuves.insert(0, texte);
+      cochees.add(texte);
       champ.clear();
     });
   }
 
   void valider() {
-    final choix = {if (t.faceCam) ...videos, ?ecrite};
-    if (choix.isEmpty) return;
+    final faites = choix;
+    if (faites.isEmpty) return;
     var neuf = false;
-    for (final x in choix) {
+    for (final x in faites) {
       if (t.ajouterIdee(x)) neuf = true;
     }
     if (neuf) store.touch(t);
-    Navigator.pop(context, t.faceCam ? choix : choix.first);
+    Navigator.pop(context, faites);
   }
 
   @override
@@ -144,18 +148,18 @@ class _IdeesState extends State<Idees> with RangeeIci {
     ),
   );
 
-  /// Ce qu'on a tourné n'était pas dans la liste : on l'écrit, et on valide.
+  /// Ce qu'on a fait n'était pas dans la liste : on l'écrit, une idée après l'autre.
   Widget nouvelle() {
     final deja = t.ideeDite(champ.text);
     return TextField(
       controller: champ,
-      minLines: 1,
-      maxLines: 3,
       keyboardType: TextInputType.text,
       textInputAction: TextInputAction.done,
       textCapitalization: TextCapitalization.sentences,
       onChanged: (_) => setState(() {}),
-      onSubmitted: (_) => t.faceCam ? ajouter() : valider(),
+      // Le clavier reste ouvert pour la suivante ; sur un champ vide, il se ferme.
+      onEditingComplete: () =>
+          champ.text.trim().isEmpty ? FocusManager.instance.primaryFocus?.unfocus() : ajouter(),
       decoration: InputDecoration(
         hintText: 'Idée nouvelle',
         errorText: deja?['etat'] != 'faite'
@@ -164,9 +168,9 @@ class _IdeesState extends State<Idees> with RangeeIci {
             ? 'Cette idée est dans tes archives'
             : 'Cette idée est déjà faite',
         prefixIcon: const Icon(Icons.lightbulb_rounded, color: Color(0xFFE9A217), size: 22),
-        suffixIcon: t.faceCam && ecrite != null
+        suffixIcon: ecrite != null
             ? IconButton(
-                tooltip: 'Ajouter une autre vidéo',
+                tooltip: 'En ajouter une autre',
                 onPressed: ajouter,
                 icon: const Icon(Icons.add_circle_rounded),
               )
@@ -176,77 +180,89 @@ class _IdeesState extends State<Idees> with RangeeIci {
   }
 
   Widget pied() {
-    if (t.faceCam) {
-      final n = {...videos, ?ecrite}.length;
-      return FilledButton(
-        onPressed: n == 0 ? null : valider,
-        child: Text('Enregistrer · $n pt${n > 1 ? "s" : ""}'),
+    final n = choix.length;
+    if (n == 0 && !t.faceCam) {
+      return TextButton(
+        onPressed: () => Navigator.pop(context, <String>{}),
+        child: const Text('Terminer sans idée'),
       );
     }
-    return ecrite != null
-        ? FilledButton(onPressed: valider, child: const Text('Enregistrer'))
-        : TextButton(
-            onPressed: () => Navigator.pop(context, ''),
-            child: const Text('Terminer sans archiver'),
-          );
-  }
-
-  Widget liste(BuildContext context) {
-    final items = [
-      for (final x in neuves) {'texte': x},
-      ...t.suggestionsLe(jour).where((i) => !neuves.contains(i['texte'])),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ...avecAnnuler([
-          for (final (n, i) in items.take(t.faceCam || all ? items.length : 3).indexed)
-            t.faceCam ? aCocher(context, i, n) : aOuvrir(context, i, n),
-        ]),
-        if (!t.faceCam && items.length > 3)
-          TextButton(
-            onPressed: () => setState(() {
-              all = !all;
-              oublierRangee();
-            }),
-            child: Text(all ? 'Voir les trois premières' : 'Toutes les idées (${items.length})'),
-          ),
-      ],
+    final pts = n * store.unitPoints(t);
+    return FilledButton(
+      onPressed: n == 0 ? null : valider,
+      child: Text(
+        t.ideesComptent
+            ? 'Enregistrer · $pts pt${pts > 1 ? "s" : ""}'
+            // Le nombre de gens se demande juste après.
+            : 'Continuer · $n idée${n > 1 ? "s" : ""}',
+      ),
     );
   }
 
-  Widget aCocher(BuildContext context, Map<String, dynamic> i, int n) => CheckboxListTile(
-    key: ValueKey(i['texte']),
-    contentPadding: EdgeInsets.zero,
-    controlAffinity: ListTileControlAffinity.leading,
-    title: SujetIdee(i, t),
-    subtitle: sousIdee(context, i, t),
-    value: videos.contains(i['texte']),
-    // Écrite à l'instant, elle n'est pas encore dans la liste : la décocher suffit.
-    secondary: neuves.contains(i['texte'])
-        ? null
-        : BoutonRanger(() {
-            videos.remove(i['texte']);
-            ranger(t, i, n);
-          }),
-    onChanged: (v) => setState(() => v == true ? videos.add(i['texte']) : videos.remove(i['texte'])),
+  Widget liste(BuildContext context) => ListTileTheme.merge(
+    horizontalTitleGap: 4,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: avecAnnuler([
+        for (final (n, i) in [
+          for (final x in neuves) {'texte': x},
+          ...t.suggestionsLe(jour).where((i) => !neuves.contains(i['texte'])),
+        ].indexed)
+          ligne(context, i, n),
+      ]),
+    ),
   );
 
-  Widget aOuvrir(BuildContext context, Map<String, dynamic> i, int n) => ExpansionTile(
-    key: ValueKey(i['texte']),
-    initiallyExpanded: t.themesOn(jour).contains(i['texte']),
-    tilePadding: EdgeInsets.zero,
-    title: SujetIdee(i, t),
-    subtitle: sousIdee(context, i, t),
-    trailing: BoutonRanger(() => ranger(t, i, n)),
-    children: [
-      Fiche(t, idea: i),
-      FilledButton(
-        onPressed: () => Navigator.pop(context, i['texte']),
-        child: const Text('J’ai réalisé cette idée'),
-      ),
-    ],
-  );
+  /// Une idée, une ligne. Ce qu'elle dit de plus se déplie au bout.
+  Widget ligne(BuildContext context, Map<String, dynamic> i, int n) {
+    final texte = '${i['texte']}', ouverte = depliee == texte;
+    final neuve = neuves.contains(texte);
+    return Column(
+      key: ValueKey(texte),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          dense: true,
+          visualDensity: VisualDensity.compact,
+          title: SujetIdee(i, t, lignes: ouverte ? null : 1),
+          value: cochees.contains(texte),
+          // Écrite à l'instant, elle n'est pas encore dans la liste : la décocher suffit.
+          secondary: neuve
+              ? null
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (texte.length > 34 || trameDite(i).isNotEmpty)
+                      SizedBox(
+                        width: 32,
+                        child: IconButton(
+                          tooltip: ouverte ? 'Replier' : 'Lire en entier',
+                          onPressed: () => setState(() => depliee = ouverte ? null : texte),
+                          icon: Icon(
+                            ouverte ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                            size: 22,
+                            color: Pal.of(context).sub,
+                          ),
+                          padding: EdgeInsets.zero,
+                        ),
+                      ),
+                    SizedBox(
+                      width: 38,
+                      child: BoutonRanger(() {
+                        cochees.remove(texte);
+                        ranger(t, i, n);
+                      }),
+                    ),
+                  ],
+                ),
+          onChanged: (v) => setState(() => v == true ? cochees.add(texte) : cochees.remove(texte)),
+        ),
+        if (ouverte) Padding(padding: const EdgeInsets.fromLTRB(12, 0, 4, 10), child: Fiche(t, idea: i)),
+      ],
+    );
+  }
 }
 
 /// Le sujet d'une idée, avec l'icône de sa catégorie quand la tâche ne la dit pas déjà.
@@ -254,11 +270,17 @@ class SujetIdee extends StatelessWidget {
   final Map<String, dynamic> idee;
   final Task tache;
   final TextStyle style;
-  const SujetIdee(this.idee, this.tache, {this.style = const TextStyle(fontSize: 14), super.key});
+  final int? lignes;
+  const SujetIdee(this.idee, this.tache, {this.style = const TextStyle(fontSize: 14), this.lignes, super.key});
   @override
   Widget build(BuildContext context) {
     final k = iconeIdee(idee, tache);
-    final texte = Text(sujet(idee), style: style);
+    final texte = Text(
+      sujet(idee),
+      style: style,
+      maxLines: lignes,
+      overflow: lignes == null ? null : TextOverflow.ellipsis,
+    );
     return k == null
         ? texte
         : Row(children: [TypeDot(k, size: 22), const SizedBox(width: 9), Expanded(child: texte)]);
