@@ -22,7 +22,19 @@ class CarnetIdees extends StatefulWidget {
 }
 
 class _CarnetIdeesState extends State<CarnetIdees> with RangeeIci {
-  bool archives = false;
+  int volet = 0;
+  bool get archives => volet != 0;
+  int? filtrePrio;
+  void modifier(Task t, Map<String, dynamic> i, int? niveau) {
+    filtrer(() {
+      if (niveau == null) {
+        t.jeterIdee(i['texte']);
+      } else {
+        t.remettreIdee({...i, 'priorite': niveau}..remove('ordreIdee'));
+      }
+      store.touch(t);
+    });
+  }
 
   /// Le filtre (`formatsIdees`), puis sa précision (`genresIdee`) ; rien, c'est tout.
   String? format, genre;
@@ -36,9 +48,16 @@ class _CarnetIdeesState extends State<CarnetIdees> with RangeeIci {
       for (final t in carnetsIdees())
         for (final i in archives ? t.archivees : t.suggestions) (t, i),
     ];
-    if (!archives) return l;
+    if (!archives) {
+      final rang = {for (final (n, x) in l.indexed) x: n};
+      return l..sort((a, b) {
+        final c = scoreIdee(a.$2).compareTo(scoreIdee(b.$2));
+        return c == 0 ? rang[a]!.compareTo(rang[b]!) : c;
+      });
+    }
     // La dernière archivée d'abord.
-    String quand((Task, Map<String, dynamic>) x) => '${x.$2['realiseeLe'] ?? x.$2['rangeeLe'] ?? ''}';
+    String quand((Task, Map<String, dynamic>) x) =>
+        '${x.$2['corbeilleLe'] ?? x.$2['realiseeLe'] ?? x.$2['rangeeLe'] ?? ''}';
     final rang = {for (final (n, x) in l.indexed) x: n};
     return l..sort((a, b) {
       final c = quand(b).compareTo(quand(a));
@@ -48,7 +67,8 @@ class _CarnetIdeesState extends State<CarnetIdees> with RangeeIci {
 
   bool garde((Task, Map<String, dynamic>) x) {
     final g = genreIdee(x.$2, x.$1);
-    return format == null || (genre != null ? g == genre : formatsIdees[format]!.$3.contains(g));
+    return format == null ||
+        (genre != null ? g == genre : formatsIdees[format]!.$3.contains(g));
   }
 
   void filtrer(VoidCallback change) {
@@ -63,7 +83,8 @@ class _CarnetIdeesState extends State<CarnetIdees> with RangeeIci {
   void montrer(Task t, String texte, String g) {
     setState(() {
       oublierRangee();
-      archives = false;
+      volet = 0;
+      filtrePrio = null;
       posee = (t.id, texte);
       // Elle a changé de place : le filtre la suit.
       if (!garde((t, t.ideeDe(texte)))) {
@@ -74,18 +95,25 @@ class _CarnetIdeesState extends State<CarnetIdees> with RangeeIci {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final c = la.currentContext;
       if (c == null || !c.mounted) return;
-      Scrollable.ensureVisible(c,
-          alignment: .4, duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
+      Scrollable.ensureVisible(
+        c,
+        alignment: .4,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+      );
     });
   }
 
   Future<void> ajouter() async {
     final carnets = carnetsIdees();
-    final de = carnets.where((t) => genreDe(t) == 'youtube').firstOrNull ??
+    final de =
+        carnets.where((t) => genreDe(t) == 'youtube').firstOrNull ??
         carnets.where((t) => genreDe(t) != null).firstOrNull ??
         carnets.first;
     final r = await sheet<(Task, String)>(
-        context, NouvelleIdee(de, genre: genre ?? (format == 'short' ? null : format)));
+      context,
+      NouvelleIdee(de, genre: genre ?? (format == 'short' ? null : format)),
+    );
     if (r == null || !mounted) return;
     final (t, texte) = r;
     final g = genreIdee(t.ideeDe(texte), t)!;
@@ -99,85 +127,197 @@ class _CarnetIdeesState extends State<CarnetIdees> with RangeeIci {
     listenable: store,
     builder: (context, _) {
       final p = Pal.of(context);
-      final idees = toutes(false), rangees = toutes(true);
-      final toute = archives ? rangees : idees;
-      final l = toute.where(garde).toList();
+      final idees = toutes(false), passees = toutes(true);
+      final rangees = passees.where((x) => !enCorbeille(x.$2)).toList();
+      final corbeille = passees.where((x) => enCorbeille(x.$2)).toList();
+      final toute = volet == 2
+          ? corbeille
+          : archives
+          ? rangees
+          : idees;
+      final vues = toute.where(garde).toList();
+      final l = vues
+          .where(
+            (x) =>
+                archives ||
+                filtrePrio == null ||
+                prioriteIdee(x.$2) == filtrePrio,
+          )
+          .toList();
       int nombre(Iterable<String> genres) =>
           toute.where((x) => genres.contains(genreIdee(x.$2, x.$1))).length;
       // Archiver la dernière d'une sorte ne fait pas bouger les filtres : la liste reste sous le doigt.
-      final connues = {for (final (t, i) in [...idees, ...rangees]) genreIdee(i, t)};
+      final connues = {
+        for (final (t, i) in [...idees, ...passees]) genreIdee(i, t),
+      };
       final sortes = formatsIdees['short']!.$3.where(connues.contains).toList();
       return SizedBox(
         height: MediaQuery.sizeOf(context).height * .86,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(children: [
-              const Icon(Icons.lightbulb_rounded, color: Color(0xFFE9A217), size: 28),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: SegmentedButton<bool>(
-                      showSelectedIcon: false,
-                      style: const ButtonStyle(visualDensity: VisualDensity.compact),
-                      segments: [
-                        ButtonSegment(value: false, label: Text('Idées ${idees.length}')),
-                        ButtonSegment(value: true, label: Text('Archives ${rangees.length}')),
-                      ],
-                      selected: {archives},
-                      onSelectionChanged: (v) => filtrer(() => archives = v.first),
-                    ),
+            Row(
+              children: [
+                const Icon(
+                  Icons.lightbulb_rounded,
+                  color: Color(0xFFE9A217),
+                  size: 28,
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'Boîte à idées',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
                 ),
+                if (carnetsIdees().isNotEmpty)
+                  AddPlus('Ajouter une idée', const Color(0xFFE9A217), ajouter),
+                IconButton(
+                  tooltip: 'Fermer',
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+            SegmentedButton<int>(
+              expandedInsets: EdgeInsets.zero,
+              showSelectedIcon: false,
+              style: const ButtonStyle(
+                visualDensity: VisualDensity.compact,
+                padding: WidgetStatePropertyAll(
+                  EdgeInsets.symmetric(horizontal: 2),
+                ),
+                textStyle: WidgetStatePropertyAll(
+                  TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
               ),
-              if (carnetsIdees().isNotEmpty) AddPlus('Ajouter une idée', const Color(0xFFE9A217), ajouter),
-              IconButton(
-                tooltip: 'Fermer',
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close),
-              ),
-            ]),
+              segments: [
+                ButtonSegment(value: 0, label: Text('Idées ${idees.length}')),
+                ButtonSegment(
+                  value: 1,
+                  label: Text('Archives ${rangees.length}'),
+                ),
+                ButtonSegment(
+                  value: 2,
+                  label: Text('Corbeille ${corbeille.length}'),
+                ),
+              ],
+              selected: {volet},
+              onSelectionChanged: (v) => filtrer(() {
+                volet = v.first;
+                filtrePrio = null;
+              }),
+            ),
             const SizedBox(height: 12),
-            Row(children: [
-              _Filtre('Tout', Icons.apps_rounded, p.ink, toute.length, format == null,
-                  () => filtrer(() => format = genre = null)),
-              for (final MapEntry(:key, value: (nom, look, genres)) in formatsIdees.entries)
-                _Filtre(nom, lookIcon(look), lookColor(look), nombre(genres), format == key,
+            Row(
+              children: [
+                _Filtre(
+                  'Tout',
+                  Icons.apps_rounded,
+                  p.ink,
+                  toute.length,
+                  format == null,
+                  () => filtrer(() => format = genre = null),
+                ),
+                for (final MapEntry(:key, value: (nom, look, genres))
+                    in formatsIdees.entries)
+                  _Filtre(
+                    nom,
+                    lookIcon(look),
+                    lookColor(look),
+                    nombre(genres),
+                    format == key,
                     () => filtrer(() {
-                          format = key;
-                          genre = null;
-                        })),
-            ]),
+                      format = key;
+                      genre = null;
+                    }),
+                  ),
+              ],
+            ),
             if (format == 'short' && sortes.length > 1)
               Padding(
                 padding: const EdgeInsets.only(top: 10),
-                child: Wrap(spacing: 6, runSpacing: 6, children: [
-                  _Sorte('Tous', null, null, genre == null, () => filtrer(() => genre = null)),
-                  for (final g in sortes)
-                    _Sorte(genresIdee[g]!.$1, genresIdee[g]!.$2, nombre([g]), genre == g,
-                        () => filtrer(() => genre = g)),
-                ]),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    _Sorte(
+                      'Tous',
+                      null,
+                      null,
+                      genre == null,
+                      () => filtrer(() => genre = null),
+                    ),
+                    for (final g in sortes)
+                      _Sorte(
+                        genresIdee[g]!.$1,
+                        genresIdee[g]!.$2,
+                        nombre([g]),
+                        genre == g,
+                        () => filtrer(() => genre = g),
+                      ),
+                  ],
+                ),
+              ),
+            if (!archives)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  children: [
+                    for (final j in [0, 1, 2, 3, 4])
+                      Expanded(
+                        child: Builder(
+                          builder: (context) {
+                            final k = j;
+                            return TextButton(
+                              style: TextButton.styleFrom(
+                                padding: EdgeInsets.zero,
+                                backgroundColor: filtrePrio == k ? p.ink : null,
+                                foregroundColor: filtrePrio == k
+                                    ? p.card
+                                    : p.ink,
+                              ),
+                              onPressed: () => filtrer(
+                                () => filtrePrio = filtrePrio == k ? null : k,
+                              ),
+                              child: Text(
+                                'P$k · ${vues.where((x) => prioriteIdee(x.$2) == k).length}',
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
               ),
             const SizedBox(height: 8),
             Expanded(
               child: SingleChildScrollView(
                 // Un filtre ouvre sa liste par le haut.
-                key: ValueKey((archives, format, genre)),
+                key: ValueKey((volet, format, genre, filtrePrio)),
                 child: ListTileTheme.merge(
                   horizontalTitleGap: 11,
                   minLeadingWidth: 0,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      ...avecAnnuler([for (final (n, (t, i)) in l.indexed) ligne(context, t, i, n)]),
+                      ...avecAnnuler([
+                        for (final (n, (t, i)) in l.indexed)
+                          ligne(context, t, i, n),
+                      ]),
                       if (l.isEmpty)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 28),
-                          child: Text(archives ? 'Aucune idée archivée' : 'Aucune idée ici',
-                              textAlign: TextAlign.center, style: TextStyle(color: p.sub)),
+                          child: Text(
+                            volet == 2
+                                ? 'Corbeille vide'
+                                : archives
+                                ? 'Aucune idée archivée'
+                                : 'Aucune idée ici',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: p.sub),
+                          ),
                         ),
                     ],
                   ),
@@ -202,17 +342,78 @@ class _CarnetIdeesState extends State<CarnetIdees> with RangeeIci {
         tilePadding: EdgeInsets.zero,
         dense: true,
         visualDensity: VisualDensity.compact,
-        leading: dite ? null : TypeDot(g == null ? lookOf(t) : genresIdee[g]!.$2, size: 28),
-        title: Text(sujet(i), style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
+        leading: !archives
+            ? Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: const [
+                    Color(0xffffd6d6),
+                    Color(0xffffe2bf),
+                    Color(0xffdae7ff),
+                    Color(0xffe6def6),
+                    Color(0xffe1e4e9),
+                  ][prioriteIdee(i)],
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Text(
+                  'P${prioriteIdee(i)}',
+                  style: const TextStyle(
+                    color: Color(0xff202634),
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              )
+            : dite
+            ? null
+            : TypeDot(g == null ? lookOf(t) : genresIdee[g]!.$2, size: 28),
+        title: Text(
+          sujet(i),
+          style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+        ),
         subtitle: sousIdee(context, i, t),
         trailing: BoutonRanger(() => ranger(t, i, n), archivee: archives),
         expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (!archives)
+            Row(
+              children: [
+                for (final k in [0, 1, 2, 3, 4])
+                  Expanded(
+                    child: TextButton(
+                      style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                      onPressed: () => modifier(t, i, k),
+                      child: Text(
+                        'P$k',
+                        style: TextStyle(
+                          fontWeight: prioriteIdee(i) == k
+                              ? FontWeight.w900
+                              : FontWeight.normal,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          if (volet != 2)
+            TextButton.icon(
+              icon: const Icon(Icons.delete_outline),
+              label: const Text('Mettre à la corbeille'),
+              onPressed: () => modifier(t, i, null),
+            )
+          else
+            Text(
+              i['realiseeLe'] != null
+                  ? 'Réalisée le ${i['realiseeLe']}'
+                  : 'Écartée le ${i['corbeilleLe']}',
+            ),
           Fiche(t, idea: i),
           if (!archives)
             Padding(
               padding: const EdgeInsets.fromLTRB(0, 4, 0, 14),
-              child: GenresIdee(g, (x) => montrer(changerGenre(texte, x, t), texte, x)),
+              child: GenresIdee(
+                g,
+                (x) => montrer(changerGenre(texte, x, t), texte, x),
+              ),
             ),
         ],
       ),
@@ -228,11 +429,22 @@ class _Filtre extends StatelessWidget {
   final int n;
   final bool choisi;
   final VoidCallback onTap;
-  const _Filtre(this.nom, this.icone, this.couleur, this.n, this.choisi, this.onTap);
+  const _Filtre(
+    this.nom,
+    this.icone,
+    this.couleur,
+    this.n,
+    this.choisi,
+    this.onTap,
+  );
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
-    final encre = !choisi ? couleur : couleur.computeLuminance() > .5 ? Colors.black : Colors.white;
+    final encre = !choisi
+        ? couleur
+        : couleur.computeLuminance() > .5
+        ? Colors.black
+        : Colors.white;
     return Expanded(
       child: Semantics(
         button: true,
@@ -245,39 +457,51 @@ class _Filtre extends StatelessWidget {
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 3),
-            child: Column(children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                height: 42,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  color: choisi ? couleur : couleur.withValues(alpha: .13),
-                ),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Row(children: [
-                      Icon(icone, size: 21, color: encre),
-                      const SizedBox(width: 5),
-                      Text('$n',
-                          style: TextStyle(
-                              fontSize: 15, fontWeight: FontWeight.w900, color: choisi ? encre : p.ink)),
-                    ]),
+            child: Column(
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  height: 42,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    color: choisi ? couleur : couleur.withValues(alpha: .13),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Row(
+                        children: [
+                          Icon(icone, size: 21, color: encre),
+                          const SizedBox(width: 5),
+                          Text(
+                            '$n',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w900,
+                              color: choisi ? encre : p.ink,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(nom,
+                const SizedBox(height: 4),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    nom,
                     style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: choisi ? FontWeight.w900 : FontWeight.w600,
-                        color: choisi ? p.ink : p.sub)),
-              ),
-            ]),
+                      fontSize: 12,
+                      fontWeight: choisi ? FontWeight.w900 : FontWeight.w600,
+                      color: choisi ? p.ink : p.sub,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -314,12 +538,23 @@ class _Sorte extends StatelessWidget {
             color: choisi ? c.withValues(alpha: .2) : Colors.transparent,
             border: Border.all(color: choisi ? c : p.line, width: 1.5),
           ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (look != null) ...[Icon(lookIcon(look!), size: 16, color: c), const SizedBox(width: 5)],
-            Text(n == null ? nom : '$nom $n',
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (look != null) ...[
+                Icon(lookIcon(look!), size: 16, color: c),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                n == null ? nom : '$nom $n',
                 style: TextStyle(
-                    fontSize: 13, fontWeight: choisi ? FontWeight.w900 : FontWeight.w700, color: p.ink)),
-          ]),
+                  fontSize: 13,
+                  fontWeight: choisi ? FontWeight.w900 : FontWeight.w700,
+                  color: p.ink,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -363,8 +598,11 @@ class _NouvelleIdeeState extends State<NouvelleIdee> {
     }
     final t = noterIdee(texte, g, widget.de);
     if (t == null) {
-      final faite = carnetPour(g, widget.de).ideeDite(texte)?['etat'] == 'faite';
-      setState(() => erreur = faite ? 'Déjà dans tes archives' : 'Déjà dans tes idées');
+      final faite =
+          carnetPour(g, widget.de).ideeDite(texte)?['etat'] == 'faite';
+      setState(
+        () => erreur = faite ? 'Déjà dans tes archives' : 'Déjà dans tes idées',
+      );
       focus.requestFocus();
       return;
     }
@@ -381,12 +619,20 @@ class _NouvelleIdeeState extends State<NouvelleIdee> {
       children: [
         Row(
           children: [
-            const Icon(Icons.lightbulb_rounded, color: Color(0xFFE9A217), size: 26),
+            const Icon(
+              Icons.lightbulb_rounded,
+              color: Color(0xFFE9A217),
+              size: 26,
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 'Idée de vidéo',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: p.ink),
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
+                  color: p.ink,
+                ),
               ),
             ),
             IconButton(
@@ -411,7 +657,10 @@ class _NouvelleIdeeState extends State<NouvelleIdee> {
           },
           // La touche « OK » garde le clavier tant qu'il manque quelque chose.
           onEditingComplete: ajouter,
-          decoration: InputDecoration(hintText: 'Écris ton idée ici', errorText: erreur),
+          decoration: InputDecoration(
+            hintText: 'Écris ton idée ici',
+            errorText: erreur,
+          ),
         ),
         const SizedBox(height: 12),
         GenresIdee(
@@ -426,7 +675,10 @@ class _NouvelleIdeeState extends State<NouvelleIdee> {
             padding: const EdgeInsets.only(top: 6),
             child: Text(
               'Choisis sa catégorie',
-              style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.error),
+              style: TextStyle(
+                fontSize: 12.5,
+                color: Theme.of(context).colorScheme.error,
+              ),
             ),
           ),
         const SizedBox(height: 12),

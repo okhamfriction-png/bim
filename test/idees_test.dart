@@ -31,6 +31,39 @@ void main() {
     return t;
   }
 
+  testWidgets('P0 avant P4, archives et corbeille restaurable sur téléphone', (tester) async {
+    tester.view.physicalSize=const Size(375,780);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    store.tasks.clear();
+    final t=example();
+    t.remettreIdee({...t.ideeDe('A'),'priorite':4});
+    t.remettreIdee({...t.ideeDe('B'),'priorite':0});
+    t.archiverIdee('C');
+    t.archiverIdee('D','2026-12-30');
+    store.add(t);
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:CarnetIdees())));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('B')).dy,lessThan(tester.getTopLeft(find.text('A')).dy));
+    await tester.tap(find.text('P0 · 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('A'),findsNothing);
+    await tester.tap(find.text('Corbeille 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('D'),findsOneWidget);
+    expect(find.text('C'),findsNothing);
+    await tester.tap(find.byTooltip('Remettre dans les idées'));
+    await tester.pumpAndSettle();
+    expect(t.suggestions.any((i)=>i['texte']=='D'),isTrue);
+    t.jeterIdee('A');
+    expect(enCorbeille(t.ideeDe('A')),isTrue);
+    t.restaurerIdee('A');
+    expect(t.ideeDe('A')['priorite'],4);
+    expect(tester.takeException(),isNull);
+    await tester.pump(const Duration(seconds:5));
+  });
+
   test('annulation restaure seulement le choix du jour', () {
     final t = example();
     expect(t.ajouterIdee(' A '), isFalse);

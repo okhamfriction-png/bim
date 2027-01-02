@@ -13,12 +13,24 @@
   import { LOOKS } from './icones.js';
   import { lookOf } from './types.js';
   import { GENRES_IDEE, FORMATS_IDEES, formatDe, carnetsIdees, carnetPour, genreDe, genreIdee, noterIdee, changerGenre, rangerIdee } from './genres.js';
-  import { cleanIdea, sameIdea, ideaTitle, archivedIdeas, suggestions } from './idees.js';
+  import { touch } from './store.svelte.js';
+  import { priorityOf, score, inTrash, putBackIdea, trashIdea, cleanIdea, sameIdea, ideaTitle, archivedIdeas, suggestions } from './idees.js';
   import { ideaOf } from './themes.js';
   import { sousIdee } from './trame.js';
   let { close } = $props();
   let dialog, liste = $state();
-  let archives = $state(false);
+  let view = $state(0);
+  const archives = $derived(view !== 0);
+  let prio = $state(null);
+  function change({t,i},p){
+    gone=null;
+    if(p===null) trashIdea(t,i);
+    else {
+      const {ordreIdee,...rest}=i;
+      putBackIdea(t,{...rest,priorite:p});
+    }
+    touch(t);
+  }
   // Le filtre (FORMATS_IDEES), puis sa précision (GENRES_IDEE) ; rien, c'est tout.
   let format = $state(null);
   let genre = $state(null);
@@ -34,15 +46,18 @@
   let gone = $state.raw(null);
 
   const key = (x) => x.t.id + '|' + x.i.texte;
-  const when = ({ i }) => i.realiseeLe ?? i.rangeeLe ?? '';
+  const when = ({ i }) => i.corbeilleLe ?? i.realiseeLe ?? i.rangeeLe ?? '';
   const carnets = $derived(carnetsIdees());
-  const live = $derived(carnets.flatMap((t) => suggestions(t).map((i) => ({ t, i, g: genreIdee(i, t) }))));
+  const live = $derived(carnets.flatMap((t) => suggestions(t).map((i) => ({ t, i, g: genreIdee(i, t) }))).sort((a,b)=>score(a.i)-score(b.i)));
   // La dernière archivée d'abord.
   const old = $derived(carnets.flatMap((t) => archivedIdeas(t).map((i) => ({ t, i, g: genreIdee(i, t) })))
     .sort((a, b) => when(b).localeCompare(when(a))));
-  const every = $derived(archives ? old : live);
+  const trash=$derived(old.filter(x=>inTrash(x.i)));
+  const kept=$derived(old.filter(x=>!inTrash(x.i)));
+  const every = $derived(view===2 ? trash : archives ? kept : live);
   const keeps = (g) => !format || (genre ? g === genre : FORMATS_IDEES[format][2].includes(g));
-  const list = $derived(every.filter((x) => keeps(x.g)));
+  const visible = $derived(every.filter(x=>keeps(x.g)));
+  const list=$derived(visible.filter(x=>prio===null||priorityOf(x.i)===prio));
   const count = (genres) => every.filter((x) => genres.includes(x.g)).length;
   // Archiver la dernière d'une sorte ne fait pas bouger les filtres : la liste reste sous la souris.
   const kinds = $derived(FORMATS_IDEES.short[2].filter((g) => [...live, ...old].some((x) => x.g === g)));
@@ -55,7 +70,7 @@
     liste?.scrollTo(0, 0);
   }
   async function show(t, texte, g) {
-    gone = null; archives = false;
+    gone = null; view=0; prio=null;
     // Elle a changé de place : le filtre la suit.
     if (!keeps(genreIdee(ideaOf(t, texte), t))) { format = formatDe(g); genre = null; }
     placed = t.id + '|' + texte;
@@ -92,8 +107,9 @@
   <header>
     <Icone k="lightbulb" c="#e9a217" />
     <nav>
-      <button aria-pressed={!archives} onclick={() => { archives = false; filter(format, genre); }}>Idées {live.length}</button>
-      <button aria-pressed={archives} onclick={() => { archives = true; filter(format, genre); }}>Archives {old.length}</button>
+      <button aria-pressed={!archives} onclick={() => { view=0; prio=null; filter(format, genre); }}>Idées {live.length}</button>
+      <button aria-pressed={view===1} onclick={() => { view=1; prio=null; filter(format, genre); }}>Archives {kept.length}</button>
+      <button aria-pressed={view===2} onclick={()=>{view=2;prio=null;filter(format,genre)}}>Corbeille {trash.length}</button>
     </nav>
     <span></span>
     {#if carnets.length}<Plus tip="Ajouter une idée" color="#e9a217" onclick={start} />{/if}
@@ -115,6 +131,13 @@
       {/each}
     </div>
   {/if}
+  {#if !archives}
+    <nav class="priorites" aria-label="Priorités">
+      {#each [0,1,2,3,4] as p}
+        <button aria-pressed={prio===p} onclick={()=>{prio=prio===p?null:p;filter(format,genre)}}>P{p} · {visible.filter(x=>priorityOf(x.i)===p).length}</button>
+      {/each}
+    </nav>
+  {/if}
   {#if adding}
     <form class="add" onsubmit={(e) => { e.preventDefault(); add(); }}>
       <input aria-label="Idée de vidéo" bind:value={draft} oninput={() => (missing = '')} placeholder="Idée de vidéo" autocapitalize="sentences" />
@@ -130,21 +153,35 @@
       <li class:placed={placed === key(x)}>
         <details open={writing === key(x)}>
           <summary>
+            {#if !archives}<b class="prio" data-n={priorityOf(x.i)}>P{priorityOf(x.i)}</b>{/if}
             {#if !told}<Pastille k={x.g ? GENRES_IDEE[x.g][1] : lookOf(x.t)} size={28} />{/if}
             <span>{ideaTitle(x.i)}{#if sous}<small>{sous}</small>{/if}</span>
             <Ranger archivee={archives} onclick={() => away(x, n)} />
           </summary>
+          <div class="sortes">
+            {#if !archives}
+              {#each [0,1,2,3,4] as p}<button class:on={priorityOf(x.i)===p} style="--c:var(--ink)" onclick={()=>change(x,p)}>P{p}</button>{/each}
+            {/if}
+            {#if view!==2}<button onclick={()=>change(x,null)}>Mettre à la corbeille</button>
+            {:else}<small>{x.i.realiseeLe?'Réalisée':'Écartée'} le {when(x)}</small>{/if}
+          </div>
           <Fiche task={x.t} idea={x.i} ecrire={writing === key(x)} />
           {#if !archives}<GenresIdee genre={x.g} choisir={(g) => sort(x.t, x.i.texte, g)} />{/if}
         </details>
       </li>
     {/each}
     {#if gone && gone.n >= list.length}{@render annuler()}{/if}
-    {#if !list.length}<li class="vide">{archives ? 'Aucune idée archivée' : 'Aucune idée ici'}</li>{/if}
+    {#if !list.length}<li class="vide">{view===2?'Corbeille vide':archives ? 'Aucune idée archivée' : 'Aucune idée ici'}</li>{/if}
   </ul>
 </dialog>
 
 <style>
+  .priorites{margin-top:8px}.priorites button{flex:1;padding:4px 1px}
+  .prio{font-size:12px;padding:5px;border-radius:8px;color:#202634;background:#e1e4e9}
+  .prio[data-n="0"]{background:#ffd6d6}.prio[data-n="1"]{background:#ffe2bf}
+  .prio[data-n="2"]{background:#dae7ff}.prio[data-n="3"]{background:#e6def6}
+  @media(max-width:500px){header{flex-wrap:wrap}header nav{width:100%;order:4}header nav button{flex:1;padding:4px 1px}}
+
   dialog { width: min(94vw, 560px); height: 85dvh; margin: auto; padding: 0 18px; box-sizing: border-box; border: none; border-radius: 20px;
            background: var(--card); color: var(--ink); overflow: hidden; }
   dialog[open] { display: flex; flex-direction: column; }

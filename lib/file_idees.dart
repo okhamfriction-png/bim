@@ -9,7 +9,9 @@ extension IdeesTache on Task {
   ];
   bool ajouterIdee(String valeur, {String? genre}) {
     final texte = valeur.trim().replaceAll(RegExp(r'\s+'), ' ');
-    if (texte.isEmpty || idees.any((i) => i['texte'] == texte || i['texte'] == valeur)) return false;
+    if (texte.isEmpty ||
+        idees.any((i) => i['texte'] == texte || i['texte'] == valeur))
+      return false;
     meta['idees'] = [
       ...idees,
       {'texte': texte, 'etat': 'reserve', 'genre': ?genre},
@@ -20,7 +22,9 @@ extension IdeesTache on Task {
   /// L'idée de la liste qui dit déjà ça, aux majuscules près.
   Map<String, dynamic>? ideeDite(String valeur) {
     final dite = ideePropre(valeur).toLowerCase();
-    return idees.where((i) => '${i['texte']}'.toLowerCase() == dite).firstOrNull;
+    return idees
+        .where((i) => '${i['texte']}'.toLowerCase() == dite)
+        .firstOrNull;
   }
 
   List<Map<String, dynamic>> get suggestions {
@@ -43,7 +47,8 @@ extension IdeesTache on Task {
     if (item == null) return false;
     item['avantArchive'] = item['etat'];
     item['etat'] = 'faite';
-    item[jour == null ? 'rangeeLe' : 'realiseeLe'] = jour ?? ymd(DateTime.now());
+    item[jour == null ? 'rangeeLe' : 'realiseeLe'] =
+        jour ?? ymd(DateTime.now());
     meta['idees'] = list;
     return true;
   }
@@ -57,13 +62,25 @@ extension IdeesTache on Task {
     item['etat'] = item.remove('avantArchive') ?? 'reserve';
     item
       ..remove('realiseeLe')
-      ..remove('rangeeLe');
+      ..remove('rangeeLe')
+      ..remove('corbeilleLe');
     meta['idees'] = list;
   }
 
   /// Ce qui se relit dans les archives : pas une idée devenue vidéo, elle vit dans sa tâche.
   List<Map<String, dynamic>> get archivees =>
       idees.where((i) => i['etat'] == 'faite' && i['video'] == null).toList();
+
+  void jeterIdee(String texte) {
+    final item = idees
+        .where((x) => x['texte'] == texte && x['video'] == null)
+        .firstOrNull;
+    if (item == null) return;
+    if (item['etat'] != 'faite') item['avantArchive'] = item['etat'];
+    item['etat'] = 'faite';
+    item['corbeilleLe'] = ymd(DateTime.now());
+    remettreIdee(item);
+  }
 
   /// Remet une idée telle qu'elle était : c'est « Annuler ».
   void remettreIdee(Map<String, dynamic> avant) => meta['idees'] = [
@@ -98,7 +115,9 @@ extension IdeesTache on Task {
             : note)
         .split('\n')
         // « Maison · Étendre le linge » sous « Étendre le linge » : le titre le dit déjà.
-        .where((l) => !legacy.contains(l) && l.split(' · ').last.trim() != title)
+        .where(
+          (l) => !legacy.contains(l) && l.split(' · ').last.trim() != title,
+        )
         .join('\n')
         .trim();
   }
@@ -129,10 +148,16 @@ String titreDuJour(Task t, DateTime jour, Iterable<Task> toutes) {
   final titres = t.meta['titresJour'];
   if (titres is! Map) return t.title;
   if (t.meta['formatIdees'] == 'youtube') {
-    final encours = [
-      for (final v in toutes)
-        if (v.open && v.video['format'] == 'youtube' && v.nextSub != null) v,
-    ]..sort((a, b) => a.prio != b.prio ? a.prio.compareTo(b.prio) : a.rank.compareTo(b.rank));
+    final encours =
+        [
+          for (final v in toutes)
+            if (v.open && v.video['format'] == 'youtube' && v.nextSub != null)
+              v,
+        ]..sort(
+          (a, b) => a.prio != b.prio
+              ? a.prio.compareTo(b.prio)
+              : a.rank.compareTo(b.rank),
+        );
     final geste = _gestes[encours.firstOrNull?.nextSub?.title];
     if (geste != null) return 'YouTube · $geste';
   }
@@ -158,24 +183,28 @@ String sujet(Map<String, dynamic> item) {
 /// La ligne sous le sujet : le début de ce que l'idée dit de plus ; vide si elle tient dans son sujet.
 String ligneIdee(Map<String, dynamic> item) {
   final texte = (item['texte'] as String).trim(), titre = sujet(item);
-  final debut = titre.endsWith('…') ? titre.substring(0, titre.length - 1) : titre;
+  final debut = titre.endsWith('…')
+      ? titre.substring(0, titre.length - 1)
+      : titre;
   final reste = texte.startsWith(debut)
       ? texte.substring(debut.length).replaceFirst(RegExp(r'^[\s—.:-]+'), '')
       : texte;
   return reste.replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 
+bool enCorbeille(Map i) => i['realiseeLe'] != null || i['corbeilleLe'] != null;
+
+int prioriteIdee(Map i) {
+  final p = i['priorite'];
+  return p is int && p >= 0 && p <= 4
+      ? p
+      : i['etat'] == 'prevue'
+      ? 0
+      : 2;
+}
+
 int scoreIdee(Map<String, dynamic> i) {
-  final priority =
-      i['priorite'] ??
-      (i['etat'] == 'prevue'
-          ? 0
-          : RegExp(
-              'atelier|impro|peur|oser|rencontre|compliment|conversation|bonjour|soirée|regard|blanc',
-              caseSensitive: false,
-            ).hasMatch(sujet(i))
-          ? 1
-          : 2);
+  final priority = prioriteIdee(i);
   final effort =
       i['effort'] ??
       (RegExp(
@@ -189,5 +218,6 @@ int scoreIdee(Map<String, dynamic> i) {
             ).hasMatch(i['texte'])
           ? 2
           : 1);
-  return priority * 10 + effort;
+  return priority * 10000 +
+      ((i['ordreIdee'] as int?) ?? 100 + (effort as int)).clamp(0, 9999);
 }
