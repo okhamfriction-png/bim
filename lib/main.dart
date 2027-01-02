@@ -13,6 +13,7 @@ import 'panier.dart';
 import 'rangs.dart';
 import 'liaison.dart';
 import 'liaison_code.dart';
+import 'mise_a_jour.dart';
 import 'notes.dart';
 import 'notes_screen.dart';
 import 'rappels.dart';
@@ -48,6 +49,7 @@ Future<void> rafraichir() async {
   } catch (_) {
     // Pas de réseau : ce qui est déjà prévu reste prévu.
   }
+  await miseAJour.chercher(fond: true);
   await const MethodChannel('bim/widget').invokeMethod('fini');
 }
 
@@ -167,6 +169,7 @@ class _ShellState extends State<Shell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       fromWidget();
       alertes.lire();
+      miseAJour.revenir();
     });
     _life = AppLifecycleListener(onResume: () {
       fromWidget();
@@ -176,6 +179,7 @@ class _ShellState extends State<Shell> {
       courses.sync();
       agendas.sync();
       alertes.lire();
+      miseAJour.revenir();
       consignes.refresh();
     });
   }
@@ -232,7 +236,7 @@ class _ShellState extends State<Shell> {
                                 setState(() => refreshing = true);
                                 try {
                                   await Future.wait(
-                                      [store.sync(), agendas.sync(), notes.sync(), courses.sync()]);
+                                      [store.sync(), agendas.sync(), notes.sync(), courses.sync(), miseAJour.chercher()]);
                                 } catch (_) {}
                                 reloadPage();
                                 if (mounted) setState(() => refreshing = false);
@@ -309,6 +313,7 @@ class _ShellState extends State<Shell> {
                     ]),
                   ),
                 ),
+                const MiseAJourBande(),
                 const ConsignesBanner(),
                 Expanded(
                   // Changer de vue : la nouvelle apparaît en fondu, à peine agrandie.

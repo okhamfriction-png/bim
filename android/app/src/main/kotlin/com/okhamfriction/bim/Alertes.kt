@@ -186,6 +186,7 @@ object Alertes {
 class AlertesReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Alertes.ESSAI) return Alertes.essai(context)
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) MiseAJour.posee(context)
         Alertes.actualiser(context)
         Rafraichir.programmer(context)
     }

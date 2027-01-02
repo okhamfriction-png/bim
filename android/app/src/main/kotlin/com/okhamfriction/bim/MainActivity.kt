@@ -27,6 +27,7 @@ class MainActivity : FlutterActivity() {
     override fun onStart() {
         super.onStart()
         visible = true
+        MiseAJour.vue(this)
     }
 
     override fun onStop() {
@@ -96,6 +97,8 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        // Une nouvelle version : la repérer, la poser.
+        MiseAJour.brancher(flutterEngine.dartExecutor.binaryMessenger, applicationContext, this)
         // Un numéro pris dans les contacts : le carnet d'Android s'ouvre, et seul le contact
         // choisi revient (pas besoin de la permission de lire tout le carnet).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "bim/contacts")
@@ -110,6 +113,11 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
             }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        MiseAJour.debrancher()
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {

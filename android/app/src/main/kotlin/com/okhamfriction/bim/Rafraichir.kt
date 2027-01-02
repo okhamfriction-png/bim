@@ -16,7 +16,7 @@ import io.flutter.plugin.common.MethodChannel
 /**
  * Appli fermée, relit les données tous les quarts d'heure : une tâche cochée, déplacée ou échangée sur le Mac ne doit
  * pas sonner comme si de rien n'était. L'appli tourne sans écran (`rafraichir`, lib/main.dart), n'écrit rien dans les
- * données, et met à jour le widget et les alertes.
+ * données, met à jour le widget et les alertes, et dit s'il y a une nouvelle version de Bim (MiseAJour.kt).
  */
 class Rafraichir : JobService() {
     private var moteur: FlutterEngine? = null
@@ -44,6 +44,7 @@ class Rafraichir : JobService() {
                     else -> result.notImplemented()
                 }
             }
+            MiseAJour.brancher(m.dartExecutor.binaryMessenger, applicationContext, null)
             m.dartExecutor.executeDartEntrypoint(DartEntrypoint(l.findAppBundlePath(), "rafraichir"))
             fil.postDelayed({ finir(params) }, 60_000)
             true

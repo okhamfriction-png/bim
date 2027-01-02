@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
 import 'alertes.dart';
+import 'mise_a_jour.dart';
 import 'google.dart';
 import 'idees.dart';
 import 'liaison.dart';
@@ -1080,7 +1081,7 @@ class _SyncSheetState extends State<SyncSheet> {
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([store, alertes]),
+      listenable: Listenable.merge([store, alertes, miseAJour]),
       builder: (context, _) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
         const Text('Réglages', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
         _label(context, 'APPARENCE'),
@@ -1107,6 +1108,10 @@ class _SyncSheetState extends State<SyncSheet> {
         if (alertes.connu) ...[
           _label(context, 'NOTIFICATIONS'),
           const AlertesReglages(),
+        ],
+        if (miseAJour.installee != null) ...[
+          _label(context, 'VERSION'),
+          const MiseAJourReglages(),
         ],
         _label(context, 'AGENDAS GOOGLE'),
         const GoogleSection(),
