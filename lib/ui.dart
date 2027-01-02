@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
+import 'alertes.dart';
 import 'google.dart';
 import 'idees.dart';
 import 'liaison.dart';
@@ -1079,7 +1080,7 @@ class _SyncSheetState extends State<SyncSheet> {
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     return ListenableBuilder(
-      listenable: store,
+      listenable: Listenable.merge([store, alertes]),
       builder: (context, _) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
         const Text('Réglages', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
         _label(context, 'APPARENCE'),
@@ -1103,6 +1104,10 @@ class _SyncSheetState extends State<SyncSheet> {
           ])
             Pick(v.$2, store.agendaView == v.$1, () => store.setAgendaView(v.$1)),
         ]),
+        if (alertes.connu) ...[
+          _label(context, 'NOTIFICATIONS'),
+          const AlertesReglages(),
+        ],
         _label(context, 'AGENDAS GOOGLE'),
         const GoogleSection(),
         _label(context, 'WIDGET ANDROID'),

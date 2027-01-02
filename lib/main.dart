@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'ajout.dart';
+import 'alertes.dart';
 import 'consignes.dart';
 import 'courses.dart';
 import 'google.dart';
@@ -14,7 +15,6 @@ import 'liaison.dart';
 import 'liaison_code.dart';
 import 'notes.dart';
 import 'notes_screen.dart';
-import 'notifs.dart';
 import 'rappels.dart';
 import 'recap.dart';
 import 'screens.dart';
@@ -36,6 +36,19 @@ Future<void> main() async {
   await agendas.load();
   consignes.start();
   runApp(const BimApp());
+}
+
+/// Appli fermée, sans écran : Android la lance tous les quarts d'heure pour que le widget et les alertes suivent ce qui
+/// a changé ailleurs (Rafraichir.kt).
+@pragma('vm:entry-point')
+Future<void> rafraichir() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await store.relire();
+  } catch (_) {
+    // Pas de réseau : ce qui est déjà prévu reste prévu.
+  }
+  await const MethodChannel('bim/widget').invokeMethod('fini');
 }
 
 ThemeData _theme(Pal p, Brightness b) => ThemeData(
@@ -151,7 +164,10 @@ class _ShellState extends State<Shell> {
         if (mounted) sheet(context, ReceiveLinkSheet(code: code));
       });
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) => fromWidget());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      fromWidget();
+      alertes.lire();
+    });
     _life = AppLifecycleListener(onResume: () {
       fromWidget();
       store.loadWidgetConfig();
@@ -159,8 +175,7 @@ class _ShellState extends State<Shell> {
       notes.sync();
       courses.sync();
       agendas.sync();
-      // Les rappels à venir sont posés auprès d'Android : ils sonneront appli fermée.
-      syncNotifs(store.reminders);
+      alertes.lire();
       consignes.refresh();
     });
   }

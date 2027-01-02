@@ -1,3 +1,4 @@
+import 'alertes.dart';
 import 'fiche.dart';
 // L'ordre du jour : ce qu'il y a à faire aujourd'hui, de haut en bas et en deux secondes.
 // 1. Today, la journée heure par heure (journee.dart), 2. À venir, 3. To do, 4. la santé, repliée sur la
@@ -486,6 +487,7 @@ class ToutScreen extends StatelessWidget {
         padding: const EdgeInsets.only(top: 2, bottom: dockSpace),
         children: const [
           _NotLinked(),
+          AlertesBande(),
           _CutQuestion(),
           RangsBande(),
           Journee(),

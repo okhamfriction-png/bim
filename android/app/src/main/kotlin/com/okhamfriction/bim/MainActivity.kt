@@ -24,6 +24,16 @@ class MainActivity : FlutterActivity() {
         asked(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        visible = true
+    }
+
+    override fun onStop() {
+        visible = false
+        super.onStop()
+    }
+
     private fun asked(intent: Intent) {
         if (intent.action == BimWidget.PLUS) plus = intent.getStringExtra(BimWidget.PLUS)
     }
@@ -36,6 +46,7 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "refresh" -> {
                         BimWidget.refresh(applicationContext)
+                        Alertes.actualiser(applicationContext, true)
                         result.success(null)
                     }
                     // Le « + » du widget qui vient d'ouvrir l'appli : dit une fois, puis oublié.
@@ -56,6 +67,30 @@ class MainActivity : FlutterActivity() {
                             call.argument<Int>("alpha") ?: 100,
                             call.argument<List<Int>>("prios") ?: listOf(0)
                         )
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        // Les alertes à l'heure : ce que le téléphone permet, et de quoi l'autoriser.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "bim/alertes")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "etat" -> {
+                        Alertes.actualiser(applicationContext, true) // un accès vient peut-être d'être donné
+                        Rafraichir.programmer(applicationContext)
+                        result.success(Alertes.etat(applicationContext))
+                    }
+                    "demander" -> {
+                        Alertes.demander(this)
+                        result.success(null)
+                    }
+                    "autoriser" -> {
+                        Alertes.autoriser(this)
+                        result.success(null)
+                    }
+                    "essayer" -> {
+                        Alertes.essayer(applicationContext)
                         result.success(null)
                     }
                     else -> result.notImplemented()
@@ -98,5 +133,9 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val PICK = 4207
+
+        /** À l'écran en ce moment ? La relecture en arrière-plan (Rafraichir) ne sert alors à rien. */
+        var visible = false
+            private set
     }
 }

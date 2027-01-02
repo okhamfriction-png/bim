@@ -7,13 +7,13 @@ import 'package:flutter/widgets.dart' show EditableText, FocusManager;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'alertes.dart';
 import 'file_idees.dart';
 import 'google.dart';
 import 'heures.dart';
 import 'icones.dart';
 import 'jours.dart';
 import 'models.dart';
-import 'notifs.dart';
 import 'series.dart';
 import 'themes.dart';
 import 'types.dart';
@@ -108,6 +108,36 @@ class Store extends ChangeNotifier {
   bool _syncing = false;
 
   Future<void> load() async {
+    await _ouvrir();
+    _purge();
+    _newDay();
+    await loadWidgetConfig();
+    Timer.periodic(const Duration(seconds: 30), (_) {
+      _newDay();
+      notifyListeners();
+    });
+    Timer.periodic(const Duration(seconds: 90), (_) => sync());
+    feedWidget();
+    sync();
+  }
+
+  /// Appli fermée, sans écran (Rafraichir.kt) : ce qui a changé ailleurs arrive au widget et aux alertes. Rien n'est
+  /// écrit dans les données, ni ici ni dans le dépôt : l'appli, à son ouverture, fera comme si de rien n'était.
+  Future<void> relire() async {
+    _lecture = true;
+    await _ouvrir();
+    await agendas.relire();
+    if (linked) {
+      final (_, texte) = await _telecharger();
+      if (texte != null) _merge(Doc.fromJson(jsonDecode(texte) as Map<String, dynamic>));
+    }
+    _newDay();
+    await feedWidget();
+  }
+
+  bool _lecture = false;
+
+  Future<void> _ouvrir() async {
     _prefs = await SharedPreferences.getInstance();
     repo = _prefs.getString('repo') ?? '';
     token = _prefs.getString('token') ?? '';
@@ -127,16 +157,6 @@ class Store extends ChangeNotifier {
         schedule = d.schedule;
       } catch (_) {}
     }
-    _purge();
-    _newDay();
-    await loadWidgetConfig();
-    Timer.periodic(const Duration(seconds: 30), (_) {
-      _newDay();
-      notifyListeners();
-    });
-    Timer.periodic(const Duration(seconds: 90), (_) => sync());
-    feedWidget();
-    sync();
   }
 
   void setAgendaView(String v) {
@@ -1547,8 +1567,9 @@ class Store extends ChangeNotifier {
     return all == 0 ? null : (100 * done / all).round();
   }
 
-  /// Résumé lu par le widget d'écran d'accueil Android : la journée heure par heure des 14 prochains
-  /// jours (le widget choisit la sienne, même si l'appli n'a pas été rouverte), puis le To do.
+  /// Ce que lit Android, appli fermée : les alertes à l'heure de chaque ligne (alertes.dart), et le widget d'écran
+  /// d'accueil, la journée heure par heure des 14 prochains jours (il choisit la sienne, même si l'appli n'a pas été
+  /// rouverte), puis le To do.
   Future<void> feedWidget() async {
     if (kIsWeb) return;
     final now = DateTime.now();
@@ -1564,10 +1585,12 @@ class Store extends ChangeNotifier {
             ? '${t.countOn(d)}${t.countGoal > 0 ? '/${t.countGoal}' : ''}'
             : '';
     final days = <String, dynamic>{};
+    final annonces = <Map<String, dynamic>>[];
     for (var i = 0; i < 14; i++) {
       final d = DateTime(now.year, now.month, now.day + i);
       final w = schedule.weekOf(d);
       final l = journee(d);
+      annonces.addAll(alertesDuJour(l, d, tasks));
       // Une journée entière (Jour de l'an) n'est pas à faire : elle se lit dans l'appli, au-dessus de Today.
       final reste = [for (final x in l) if (!x.faite && !x.entiere) x];
       final courts = nomsWidget([for (final x in reste) ?x.tache], d, tasks).iterator;
@@ -1592,6 +1615,8 @@ class Store extends ChangeNotifier {
         ],
       };
     }
+    // Android prévient à ces heures-là, appli fermée (Alertes.kt).
+    await _prefs.setString('alertes', jsonEncode(annonces));
     await _prefs.setString(
         'widget',
         jsonEncode({
@@ -2061,8 +2086,6 @@ class Store extends ChangeNotifier {
   void _saveSchedule() {
     schedule.updatedAt = nowMs();
     _changed();
-    // Les rappels ont pu bouger : Android repose ses notifications.
-    syncNotifs(reminders);
   }
 
   /// « J'y suis » : enregistre l'heure de l'appui.
@@ -2104,11 +2127,6 @@ class Store extends ChangeNotifier {
       ..sort((a, b) => '${a['date']}${'${a['start']}'.padLeft(4, '0')}'
           .compareTo('${b['date']}${'${b['start']}'.padLeft(4, '0')}'));
   }
-
-  /// Tous les rappels vivants, santé mise à part : ce que les notifications doivent connaître.
-  List<Map<String, dynamic>> get reminders => schedule.events
-      .where((e) => e['rappel'] == true && e['sante'] == null && e['deleted'] != true)
-      .toList();
 
   /// Crée un rappel, ou corrige celui donné. `repeat` : vide (une fois), 'semaine' ou 'mois'.
   /// Chaque semaine : `days`, les jours choisis (1 = lundi … 7 = dimanche). Chaque mois :
@@ -2410,7 +2428,7 @@ class Store extends ChangeNotifier {
         moved = true;
       }
     }
-    if (!moved) return;
+    if (!moved || _lecture) return;
     _prefs.setString('doc', Doc(tasks, schedule).encode());
     feedWidget();
   }
@@ -2543,52 +2561,58 @@ class Store extends ChangeNotifier {
     return o != null && ((o['at'] ?? 0) as num) > ((e['at'] ?? 0) as num) ? o : e;
   }
 
+  String get _adresse => 'https://api.github.com/repos/$repo/contents/backlog.json';
+  Map<String, String> get _entetes => {
+        'Authorization': 'Bearer $token',
+        'Accept': 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+      };
+
+  /// Les données du dépôt et leur version ; rien s'il n'y en a pas encore.
+  Future<(String?, String?)> _telecharger() async {
+    final r = await http
+        .get(Uri.parse('$_adresse?t=${nowMs()}'), headers: _entetes)
+        .timeout(const Duration(seconds: 20));
+    if (r.statusCode == 200) {
+      final j = jsonDecode(r.body) as Map<String, dynamic>;
+      return (
+        j['sha'] as String,
+        utf8.decode(base64.decode((j['content'] as String).replaceAll('\n', '')))
+      );
+    }
+    if (r.statusCode == 401) throw 'GitHub ne reconnaît pas ce jeton : il est mal copié ou expiré.';
+    if (r.statusCode != 404) throw 'GitHub a répondu ${r.statusCode}';
+    // Fichier absent (premier lancement) ou dépôt invisible pour ce jeton ?
+    final depot = await http
+        .get(Uri.parse('https://api.github.com/repos/$repo'), headers: _entetes)
+        .timeout(const Duration(seconds: 20));
+    if (depot.statusCode != 200) {
+      throw 'Ce jeton ne voit pas le dépôt $repo. Sur GitHub, modifie le jeton : '
+          '« Only select repositories » → bim-data, puis Contents → « Read and write ».';
+    }
+    return (null, null);
+  }
+
   Future<void> sync() async {
-    if (!linked || _syncing) return;
+    if (!linked || _syncing || _lecture) return;
     _syncing = true;
     syncState = 'sync';
     notifyListeners();
-    final base = 'https://api.github.com/repos/$repo/contents/backlog.json';
-    final headers = {
-      'Authorization': 'Bearer $token',
-      'Accept': 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-    };
     try {
       for (var i = 0; i < 3; i++) {
-        final r = await http
-            .get(Uri.parse('$base?t=${nowMs()}'), headers: headers)
-            .timeout(const Duration(seconds: 20));
-        String? sha;
+        final (sha, text) = await _telecharger();
         String? theirs;
-        if (r.statusCode == 200) {
-          final j = jsonDecode(r.body) as Map<String, dynamic>;
-          sha = j['sha'] as String;
-          final text =
-              utf8.decode(base64.decode((j['content'] as String).replaceAll('\n', '')));
+        if (text != null) {
           final remote = Doc.fromJson(jsonDecode(text) as Map<String, dynamic>);
           theirs = remote.encode();
           _merge(remote);
           _newDay(synced: true);
           _prefs.setString('doc', Doc(tasks, schedule).encode());
-        } else if (r.statusCode == 401) {
-          throw 'GitHub ne reconnaît pas ce jeton : il est mal copié ou expiré.';
-        } else if (r.statusCode == 404) {
-          // Fichier absent (premier lancement) ou dépôt invisible pour ce jeton ?
-          final repoCheck = await http
-              .get(Uri.parse('https://api.github.com/repos/$repo'), headers: headers)
-              .timeout(const Duration(seconds: 20));
-          if (repoCheck.statusCode != 200) {
-            throw 'Ce jeton ne voit pas le dépôt $repo. Sur GitHub, modifie le jeton : '
-                '« Only select repositories » → bim-data, puis Contents → « Read and write ».';
-          }
-        } else {
-          throw 'GitHub a répondu ${r.statusCode}';
         }
         final mine = Doc(tasks, schedule).encode();
         if (mine == theirs) break;
-        final p = await http.put(Uri.parse(base),
-            headers: headers,
+        final p = await http.put(Uri.parse(_adresse),
+            headers: _entetes,
             body: jsonEncode({
               'message': 'bim : synchro',
               'content': base64.encode(utf8.encode(mine)),

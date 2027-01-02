@@ -147,13 +147,25 @@ class Agendas extends ChangeNotifier {
       });
   }
 
-  Future<void> load() async {
+  Future<void> _ouvrir() async {
     _prefs = await SharedPreferences.getInstance();
     try {
       final j = jsonDecode(_prefs!.getString('google') ?? '{}') as Map<String, dynamic>;
       _adopt(j['agendas'], j['google']);
       pending = _maps(j['gestes']);
     } catch (_) {}
+  }
+
+  /// Appli fermée : les événements du moment, sans rien écrire (`Store.relire`).
+  Future<void> relire() async {
+    await _ouvrir();
+    if (!store.linked) return;
+    final (_, read) = await _get('google.json');
+    if (read != null) _adopt(null, jsonDecode(read));
+  }
+
+  Future<void> load() async {
+    await _ouvrir();
     _hushed = (_prefs!.getStringList('gestesVus') ?? []).toSet();
     lastAgenda = _prefs!.getString('agendaDernier') ?? '';
     Timer.periodic(const Duration(seconds: 90), (_) => sync());
@@ -251,47 +263,47 @@ class Agendas extends ChangeNotifier {
     }
   }
 
+  static const _wait = Duration(seconds: 20);
+  String get _base => 'https://api.github.com/repos/${store.repo}/contents';
+  Map<String, String> get _headers => {
+        'Authorization': 'Bearer ${store.token}',
+        'Accept': 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+      };
+
+  Future<(String?, String?)> _get(String file) async {
+    final r =
+        await http.get(Uri.parse('$_base/$file?t=${nowMs()}'), headers: _headers).timeout(_wait);
+    if (r.statusCode == 404) return (null, null);
+    if (r.statusCode != 200) throw 'GitHub a répondu ${r.statusCode}';
+    final j = jsonDecode(r.body) as Map<String, dynamic>;
+    return (
+      j['sha'] as String,
+      utf8.decode(base64.decode((j['content'] as String).replaceAll('\n', '')))
+    );
+  }
+
   Future<void> sync() async {
     if (!store.linked || _syncing) return;
     _syncing = true;
-    final base = 'https://api.github.com/repos/${store.repo}/contents';
-    final headers = {
-      'Authorization': 'Bearer ${store.token}',
-      'Accept': 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-    };
-    const wait = Duration(seconds: 20);
-    Future<(String?, String?)> get(String file) async {
-      final r = await http
-          .get(Uri.parse('$base/$file?t=${nowMs()}'), headers: headers)
-          .timeout(wait);
-      if (r.statusCode == 404) return (null, null);
-      if (r.statusCode != 200) throw 'GitHub a répondu ${r.statusCode}';
-      final j = jsonDecode(r.body) as Map<String, dynamic>;
-      return (
-        j['sha'] as String,
-        utf8.decode(base64.decode((j['content'] as String).replaceAll('\n', '')))
-      );
-    }
-
     /// Lit un fichier, le fait changer, le réécrit ; recommence si un autre appareil est passé avant.
     Future<void> change(
         String file, String message, Map<String, dynamic>? Function(Map<String, dynamic>?) to) async {
       for (var n = 0; n < 3; n++) {
-        final (sha, theirs) = await get(file);
+        final (sha, theirs) = await _get(file);
         final was = theirs == null ? null : jsonDecode(theirs) as Map<String, dynamic>;
         final now = to(was);
         // Écrit seulement si ce qui est dit a changé, pas la façon de l'écrire.
         if (now == null || (was != null && jsonEncode(was) == jsonEncode(now))) return;
         final p = await http
-            .put(Uri.parse('$base/$file'),
-                headers: headers,
+            .put(Uri.parse('$_base/$file'),
+                headers: _headers,
                 body: jsonEncode({
                   'message': message,
                   'content': base64.encode(utf8.encode(const JsonEncoder.withIndent(' ').convert(now))),
                   'sha': ?sha,
                 }))
-            .timeout(wait);
+            .timeout(_wait);
         if (p.statusCode == 200 || p.statusCode == 201) return;
         if (p.statusCode != 409 && p.statusCode != 422) {
           throw 'GitHub a refusé l\'écriture (${p.statusCode})';
@@ -305,7 +317,7 @@ class Agendas extends ChangeNotifier {
         if (was != null) _merge(was);
         return raw.isEmpty ? null : _file;
       });
-      final (_, read) = await get('google.json');
+      final (_, read) = await _get('google.json');
       if (read != null) _adopt(null, jsonDecode(read));
       if (pending.isNotEmpty) {
         await change('gestes.json', 'bim : agenda', (was) {
